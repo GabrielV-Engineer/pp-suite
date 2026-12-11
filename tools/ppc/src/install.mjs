@@ -264,6 +264,21 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     mode: 0o644,
     done: answersIgnored && !answersTracked,
   });
+  // ── the CI workflow, when the CI standard is github (docs/standards.md): written once, never overwritten ──
+  if (adoptedChoice(root, 'ci') === 'github') {
+    const target = join(root, '.github/workflows/pp.yml');
+    const ref = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
+    const origin = probe('git', ['remote', 'get-url', 'origin'], { cwd: suite });
+    const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
+    if (existsSync(target)) {
+      steps.push({ id: 'ci-workflow', title: 'The CI workflow .github/workflows/pp.yml exists; it is never overwritten', target, content: '', mode: 0o644, done: true });
+    } else if (ref?.status === 0 && repository) {
+      const sha = ref.stdout.trim();
+      steps.push({ id: 'ci-workflow', title: `Write the CI workflow .github/workflows/pp.yml (the CI standard is github), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, target, content: ciWorkflow({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+    } else {
+      add({ id: 'ci-workflow', label: 'the CI workflow (the CI standard is github)', status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: 'write .github/workflows/pp.yml by hand: it runs ppc validate . --strict and ppc check-git . on every push' });
+    }
+  }
   if (shim) {
     const dir = pathDirs.find((d) => d === join(home, '.local/bin'));
     const status = checks.find((c) => c.id === 'ppc-on-path').status;
@@ -272,6 +287,60 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     steps.push({ id: 'ppc-shim', title: 'Write the ppc shim', target: join(dir ?? join(home, '.local/bin'), 'ppc'), content: shimText(suite), done: status === 'ok' });
   }
   return { checks, steps, blocked };
+}
+
+/**
+ * The GitHub Actions workflow `ppc init` writes when the CI standard is `github` (layer 7): it checks out the project with its whole
+ * history, since check-git reads every commit, and pp-suite at the commit `ppc init` ran from, then runs the two checks a slice
+ * must pass. Written once; it is the project's file after that.
+ */
+export function ciWorkflow({ repository, ref, node }) {
+  return `name: pp
+
+# Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
+# ppc init never overwrites it. To move pp-suite forward, change \`ref\` to a newer commit of ${repository}.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pp:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: ${repository}
+          ref: ${ref}
+          path: .pp-suite
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${node}
+      - name: Install ppc
+        working-directory: .pp-suite/tools/ppc
+        run: npm ci
+      - name: The design and the plan follow the contract
+        run: node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
+      - name: The audits match git history
+        run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
+`;
+}
+
+/** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */
+function adoptedChoice(root, id) {
+  const file = join(root, '.sddpp/standards.yaml');
+  if (!existsSync(file)) return undefined;
+  try {
+    const entry = (parseYaml(readFileSync(file, 'utf8'))?.standards ?? []).find((e) => e?.id === id && e.decision === 'adopt');
+    return entry?.choice;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

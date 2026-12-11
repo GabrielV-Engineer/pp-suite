@@ -120,13 +120,15 @@ A standard listed twice is `T12`, like any other duplicated id.
 ## What it cannot do
 
 - It cannot tell whether a slice really met a standard. The audit says so, and a person reads it.
-- It does not write a CI workflow, create branches or open pull requests. Those are planned work (`/pp-plan`), or a
-  later step once this has been used.
+- It does not create branches or open pull requests. Those are planned work (`/pp-plan`), or a later step once this has been
+  used. For the CI standard it writes only the GitHub workflow (below).
 - `check-git` does not yet read the git standard. A squash merge still loses the slice's commits, whatever was decided.
 
 ## Not built yet
 
-- `ppc init` offering to write the CI workflow for the chosen platform.
+- `ppc init` writing the GitLab pipeline. For `github` it writes `.github/workflows/pp.yml` once (2026-12-11; tests, not yet run on
+  GitHub from a project): `ppc validate . --strict` and `ppc check-git .` on every push, with pp-suite pinned at the commit `ppc init`
+  ran from. It never overwrites a workflow that exists.
 - `check-git` reading the git standard (warning before a squash, branch names).
 - A team profile file reused across projects.
 

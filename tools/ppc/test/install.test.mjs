@@ -5,7 +5,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, ciWorkflow } from '../src/install.mjs';
+import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
 
@@ -703,4 +704,51 @@ test('apply: the compaction hook is merged when it runs, so the hooks Spec Kit w
   const text = readFileSync(join(fresh, '.claude/settings.json'), 'utf8');
   assert.deepEqual(JSON.parse(text).hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
   assert.equal(compactEntries(text).length, 1);
+});
+
+// ── the CI workflow (layer 7): written once when the CI standard is github, never overwritten ─────
+const suiteGit = (...args) => spawnSync('git', args, { cwd: SUITE, encoding: 'utf8' }).stdout.trim();
+const withCi = (dir, choice) => {
+  mkdirSync(join(dir, '.sddpp'), { recursive: true });
+  writeFileSync(join(dir, '.sddpp/standards.yaml'), `standards:\n  - id: ci\n    decision: adopt\n    choice: ${choice}\n    decided_by: owner\n    decided_on: 2026-12-11\n`);
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'standards'], { cwd: dir });
+  return dir;
+};
+
+test('ciWorkflow: checks out the whole history and pp-suite at one commit, then runs validate --strict and check-git', () => {
+  const text = ciWorkflow({ repository: 'someone/pp-suite', ref: 'a'.repeat(40), node: '24' });
+  const doc = parseYaml(text);
+  const steps = Object.values(doc.jobs)[0].steps;
+  assert.equal(steps[0].with['fetch-depth'], 0, 'check-git reads every commit');
+  assert.deepEqual(steps[1].with, { repository: 'someone/pp-suite', ref: 'a'.repeat(40), path: '.pp-suite' });
+  const runs = steps.map((s) => s.run).filter(Boolean).join('\n');
+  assert.match(runs, /ppc\.mjs validate \. --strict/);
+  assert.match(runs, /ppc\.mjs check-git \./);
+  assert.deepEqual(doc.permissions, { contents: 'read' });
+  assert.match(text, /never overwrites/);
+});
+
+test('plan: the CI standard github writes .github/workflows/pp.yml, pinned to the commit of this pp-suite', (t) => {
+  const dir = withCi(project(t, { specify: true }), 'github');
+  const step = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow');
+  assert.equal(step.target, join(dir, '.github/workflows/pp.yml'));
+  assert.equal(step.done, false);
+  assert.ok(step.content.includes(`ref: ${suiteGit('rev-parse', 'HEAD')}`));
+  const origin = /github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/.exec(suiteGit('remote', 'get-url', 'origin'))?.[1];
+  if (origin) assert.ok(step.content.includes(`repository: ${origin}`), origin);
+});
+
+test('plan: no workflow for another CI choice or no standards, and one that exists is never touched', (t) => {
+  for (const dir of [withCi(project(t, { specify: true }), 'local'), withCi(project(t, { specify: true }), 'gitlab'), project(t, { specify: true })]) {
+    assert.ok(!plan(dir, env(machine(installed))).steps.some((s) => s.id === 'ci-workflow'));
+  }
+  const dir = withCi(project(t, { specify: true }), 'github');
+  mkdirSync(join(dir, '.github/workflows'), { recursive: true });
+  writeFileSync(join(dir, '.github/workflows/pp.yml'), 'name: mine\n');
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'own workflow'], { cwd: dir });
+  assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow').done, true);
+  apply(dir, env(machine(installed)), { run: () => ({ status: 0 }) });
+  assert.equal(readFileSync(join(dir, '.github/workflows/pp.yml'), 'utf8'), 'name: mine\n');
 });
