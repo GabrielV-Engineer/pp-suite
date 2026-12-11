@@ -32,7 +32,7 @@
   },
   "capture": {
     "note": "Recommended, never required: /pp-design ui offers the three for the kind of project when no capture tool is found, and the person decides. `seen` is the latest version on npm on the date in `checked_capture`, not a tested version; null when the tool is not on npm.",
-    "checked_capture": "2026-11-16",
+    "checked_capture": "2026-12-11",
     "tools": {
       "web": [
         {
@@ -41,14 +41,14 @@
           "bin": [
             "playwright-cli"
           ],
-          "seen": "0.1.24",
+          "seen": "0.1.26",
           "home": "https://github.com/microsoft/playwright"
         },
         {
           "name": "Puppeteer",
           "install": "npm install --save-dev puppeteer",
           "bin": [],
-          "seen": "25.17.0",
+          "seen": "26.1.0",
           "home": "https://pptr.dev"
         },
         {
@@ -68,7 +68,7 @@
           "name": "Playwright (Electron)",
           "install": "npm install --save-dev playwright",
           "bin": [],
-          "seen": "1.65.1",
+          "seen": "1.66.0",
           "home": "https://playwright.dev/docs/api/class-electron"
         },
         {
@@ -96,7 +96,7 @@
           "bin": [
             "playwright-cli"
           ],
-          "seen": "0.1.24",
+          "seen": "0.1.26",
           "home": "https://github.com/microsoft/playwright"
         },
         {
@@ -135,7 +135,7 @@
           "bin": [
             "appium"
           ],
-          "seen": "4.0.0",
+          "seen": "4.1.0",
           "home": "https://appium.io"
         },
         {
