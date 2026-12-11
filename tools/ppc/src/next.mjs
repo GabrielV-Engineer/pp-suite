@@ -136,7 +136,22 @@ function answeredOf(model, steps, { answers = [], now = Date.now() / 1000 } = {}
 
 export function nextSteps(model, subjects, errors = [], facts = {}) {
   const steps = stepsOf(model, subjects, errors, facts);
-  return { ...steps, answered: answeredOf(model, steps, facts) };
+  return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects) };
+}
+
+/**
+ * Claude Code commands only the person can type, suggested when the project's state says they help. They are never in
+ * `actions`: `/pp` runs those, and a command there that starts with "/" would be taken for a skill.
+ */
+function suggestionsOf(model, subjects) {
+  const out = [];
+  const slices = model.slices.map((s) => s.data);
+  // A slice was just closed: its record is in `.sddpp/` and git, so a fresh conversation loses nothing and carries less.
+  const justClosed = /^chore\((SL-\d+)\): close slice/.exec(subjects[0] ?? '')?.[1];
+  if (justClosed && slices.find((s) => s.id === justClosed)?.status === 'done' && !slices.some((s) => s.status === 'in_progress')) {
+    out.push({ command: '/clear', why: `${justClosed} is closed and recorded; a fresh conversation starts from \`ppc next\` with less to carry` });
+  }
+  return out;
 }
 
 function stepsOf(model, subjects, errors, facts) {
@@ -285,10 +300,11 @@ function stepsOf(model, subjects, errors, facts) {
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
 
-export function renderNext(next) {
+export function renderNext(next, { suggest = true } = {}) {
   const line = (a) => `  [${a.who}${a.optional ? ', optional' : ''}] ${a.what}\n      ${a.command}`;
   const out = [next.headline, ''];
   if (next.actions.length) out.push('Next:', ...next.actions.map(line), '');
+  if (suggest && next.suggest?.length) out.push('In Claude Code (you type it):', ...next.suggest.map((s) => `  ${s.command}  (${s.why})`), '');
   const waiting = next.waiting.filter((a) => !a.inbox);
   if (waiting.length) out.push('Also waiting for a person:', ...waiting.map(line), '');
   const inbox = inboxOf(next);
@@ -388,5 +404,7 @@ export function nextJson(next) {
     changes: next.changes.map(slim),
     blocked: next.blocked,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),
+    // commands the person types in Claude Code; never run by the agent
+    suggest: (next.suggest ?? []).map((s) => ({ command: s.command, why: s.why })),
   };
 }

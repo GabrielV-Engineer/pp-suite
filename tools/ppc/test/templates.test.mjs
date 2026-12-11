@@ -73,6 +73,17 @@ test('/pp acts on panel answers that were not carried out, and every skill runs 
   assert.match(DECIDES, /right away/i);
 });
 
+// Claude Code commands only the person can type (/clear after a close): /pp says them and never tries to run them; after
+// /rewind, which restores files Claude edited but not git or the slice state, it reads the state again first.
+test('/pp says the suggested Claude Code commands as the person\'s to type, and reads the state again after /rewind', () => {
+  const text = PP();
+  assert.match(text, /`suggest`/);
+  assert.match(text, /only the person can type/i);
+  assert.match(text, /never (try to )?run (them|it)/i);
+  assert.match(text, /\/rewind/);
+  assert.match(text, /active\.json/);
+});
+
 // Found by reading the 9 `fix` slices of the first real project (2026-11-19): a fix slice carried its symptom in free prose, and
 // whether its test failed before the fix was checked by hand in only some audits (SL-024). The contract does not change; the text
 // the agent follows asks for the same three things every time, and `/pp-check analyze` reads for them.

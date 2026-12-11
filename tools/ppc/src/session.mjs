@@ -114,7 +114,8 @@ function stateContext(root, options = {}) {
     if (!model.blueprint) return 'pp-suite: this project has a design file that could not be read. `ppc validate` says why.\n';
     const findings = validateModel(model);
     const next = nextSteps(model, gitSubjects(root), findings.filter((f) => f.severity === 'error'), { ...buildFacts(root), answers: panelAnswers(root) });
-    const body = renderNext(next);
+    // a session that just began has nothing to clear: the suggestions are for a conversation already under way
+    const body = renderNext(next, { suggest: false });
     const text = `pp-suite: ${model.blueprint.data.project.name} (blueprint revision ${model.blueprint.data.revision}). State from \`ppc next\`:\n\n${body}${(() => { const line = sessionMapLine(root, model, options); return line ? `\n${line}` : ''; })()}`;
     return skillsLine(root, next) + (text.length > CAP ? `${text.slice(0, CAP).replace(/\n[^\n]*$/, '')}\n... (shortened; run \`ppc next\` for the rest)\n` : text);
   } catch {

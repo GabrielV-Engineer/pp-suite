@@ -59,7 +59,12 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    `ppc ask <role> --tool <name> --kind <skill|plugin|mcp>` puts a tool you propose from what they have (`ppc tools --have`),
    saying it is your own suggestion that pp-suite did not verify (an MCP server also needs `--access read-only`, or `read-write`
    with `--access-reason`); without a tool, `ppc ask <role>` asks whether it is needed. If they choose Other and name a tool, ask again with it.
-6. End with two lines: what was done in this run, and what happens at the next `/pp`.
+6. End with two lines: what was done in this run, and what happens at the next `/pp`. If `suggest` in `ppc next --json` is
+   not empty, add one line for each: its `command` and its `why`. These are Claude Code commands only the person can type
+   (`/clear` after a slice closed, for example); never try to run them.
+
+If the person says they used `/rewind`, run `ppc next` before anything else: it restores the files Claude edited, but not
+git, `.sddpp/active.json` or what `ppc` wrote, so the state may not match the files any more.
 
 ## When the person decides
 
