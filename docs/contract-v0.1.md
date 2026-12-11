@@ -144,6 +144,14 @@ MCP server used and the slice in progress (`.sddpp/uses.jsonl`, local and kept o
 the slice called for that has a tool, `tools: [{ role, tool, kind, used }]` with `used` true, false, or null when nothing was recorded for the slice. A tool that was
 not used carries the agent's own `reason` (`tools_unused` in the audit input), and `W11` warns when it has none. This says that the tool was used, not that it helped.
 
+## Steps (`audit.steps`, `calls_llm`)
+
+The Claude Code commands a slice runs come from one table in [`steps.mjs`](../tools/ppc/src/steps.mjs), not from a file of the
+project: what the project decides is the `code-review` standard and, on a component of the design, `calls_llm: true` when its
+own code calls a language model (optional, a boolean). At the close `ppc finish` writes `audit.steps`: for each step the slice
+called for, its `id`, its `command` and `used` (true, false, or null when nothing was recorded for the slice). No rule reads it: a
+step skipped on purpose is a deviation in words. See [how it works](how-it-works.md#steps).
+
 ## Interface (`.architect/ui.md`)
 
 Optional, and expected when the design has a `frontend` component (`U01`). Its frontmatter (`ui.schema.json`) lists the screens:

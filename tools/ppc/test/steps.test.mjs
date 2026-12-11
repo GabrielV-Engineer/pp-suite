@@ -58,6 +58,29 @@ test('stepsFor: /run opens the real app for a slice that builds screens, and not
   assert.deepEqual(ids(m, 'SL-002'), []);
 });
 
+test('stepsFor: a slice that touches a component calling a language model builds an eval for it, first, in the build phase', () => {
+  const m = withReview('light');
+  m.blueprint.data.components.find((c) => c.id === 'backend').calls_llm = true;
+  const steps = stepsFor(m, slice(m, 'SL-002'));
+  assert.deepEqual(steps.map((s) => s.id), ['llm-eval', 'code-review', 'run']);
+  assert.equal(steps[0].phase, 'build');
+  assert.equal(steps[0].command, '/claude-api build-eval');
+  m.blueprint.data.components.find((c) => c.id === 'backend').calls_llm = false;
+  assert.ok(!ids(m, 'SL-002').includes('llm-eval'));
+  const spike = withReview('none');
+  spike.blueprint.data.components.find((c) => c.id === 'backend').calls_llm = true;
+  slice(spike, 'SL-002').type = 'spike';
+  assert.ok(!ids(spike, 'SL-002').includes('llm-eval'), 'a spike only explores');
+});
+
+test('calls_llm is an optional yes or no on a component, and the contract says so', () => {
+  const m = base();
+  m.blueprint.data.components[1].calls_llm = true;
+  assert.ok(!validateModel(m).some((f) => f.rule === 'SCHEMA'));
+  m.blueprint.data.components[1].calls_llm = 'yes';
+  assert.ok(validateModel(m).some((f) => f.rule === 'SCHEMA'));
+});
+
 test('the slice card has a Steps row with each command, its phase and why', () => {
   const card = renderDecision(withReview('light'), 'SL-002');
   assert.match(card, /Steps:?\s*\n\s+- \/code-review low \(audit\): /);

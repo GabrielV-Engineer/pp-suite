@@ -4,16 +4,28 @@
 // Whether each step ran is read from `.sddpp/uses.jsonl` at the close, like the tools: no rule makes a step mandatory, and a step that
 // was skipped is a deviation the audit says in words.
 
-/** What decides whether a step applies to a slice: its type, its screens and the code-review choice (`none` when undecided). */
+/**
+ * What decides whether a step applies to a slice: its type, its screens, the code-review choice (`none` when undecided) and whether a
+ * component it touches calls a language model (`calls_llm` in the design).
+ */
 export function stepFacts(model, slice) {
   const adopted = (model.standards?.data?.standards ?? []).find((s) => s.id === 'code-review' && s.decision === 'adopt');
-  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none' };
+  const llm = new Set((model.blueprint?.data.components ?? []).filter((c) => c.calls_llm === true).map((c) => c.id));
+  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none', llm: (slice.components ?? []).some((c) => llm.has(c)) };
 }
 
 // the slice types that add or change behavior; a spike only explores, and a refactor keeps behavior with its tests locked
 const ADDS_BEHAVIOR = new Set(['skeleton', 'feature', 'fix']);
 
 export const STEPS = [
+  {
+    id: 'llm-eval',
+    phase: 'build',
+    skill: 'claude-api',
+    command: '/claude-api build-eval',
+    applies: (f) => f.llm && (ADDS_BEHAVIOR.has(f.type) || f.type === 'refactor'),
+    why: 'a component of this slice calls a language model: an eval measures those calls, so a prompt change is checked, not guessed; once one exists, /claude-api hillclimb improves against it',
+  },
   {
     id: 'simplify',
     phase: 'audit',

@@ -79,6 +79,9 @@ a command to type in a terminal. Instead:
    Skill tool, and use an MCP server only with the access recorded for it (read-only means it never changes anything). If a role
    says "no decision yet", do not choose a tool yourself: build without one and say in your report that the role was left
    undecided. A chosen tool that is not available in this session is a line in your report too, not a reason to stop.
+   **Steps.** `ppc show <id>` lists, under "Steps", Claude Code commands this slice runs, each with its phase. Run the ones marked
+   `(build)` with the Skill tool while you build (`/claude-api build-eval` is the skill `claude-api` with the argument `build-eval`):
+   the eval it writes is part of the slice. The `(audit)` steps are for `/pp-audit`, not now.
 3. For each acceptance criterion, in small steps: write a test that expresses it, watch it fail for the right
    reason, write the least code that passes it, run all the tests.
 4. Commit in small steps with the message `build(<id>): <what now works>`, keeping a test and the code it checks in

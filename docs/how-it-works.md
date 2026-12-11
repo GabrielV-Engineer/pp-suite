@@ -201,18 +201,19 @@ assistant typed it. Writing a decision into the file by hand stays blocked.
 
 ## Steps
 
-Claude Code ships commands the model can run itself: `/code-review` (bugs in a diff), `/simplify` (cleanups, no bug hunting) and
-`/run` (opens the real app). They are steps of the cycle, not tools a person chooses among, so they are rows of one table
+Claude Code ships commands the model can run itself: `/code-review` (bugs in a diff), `/simplify` (cleanups, no bug hunting),
+`/run` (opens the real app) and `/claude-api build-eval` (an eval for code that calls a language model). They are steps of the cycle, not tools a person chooses among, so they are rows of one table
 (`tools/ppc/src/steps.mjs`) instead of tool roles (decided 2026-12-11). Each row says in which phase it runs and for which slices:
 
 | Step | Phase | Runs for |
 |---|---|---|
+| `/claude-api build-eval` | build | the slice touches a component with `calls_llm: true` in the design, and is not a spike |
 | `/simplify` | audit | the `code-review` standard is `full`, and the slice is a skeleton, feature, fix or refactor |
 | `/code-review low` | audit | the `code-review` standard is `light` or `full`, and the slice is a skeleton, feature or fix |
 | `/run` | audit | the slice builds screens |
 
 The slice's card (`ppc show <id>`) lists the steps that apply under "Steps", and `ppc next --json` gives them as `steps` for the
-slice in progress; `/pp-audit` runs them from there. The [code-review standard](standards.md#code-review-the-sixth-standard) turns
+slice in progress; `/pp-build` runs the build steps and `/pp-audit` the audit steps. The [code-review standard](standards.md#code-review-the-sixth-standard) turns
 the review rows off (`none`) or on; there is nothing else to configure. At the close `ppc finish` writes into the audit whether
 each step ran (`steps`, `used` true or false), from the same record the tools are counted from (`.sddpp/uses.jsonl`), and null
 when nothing was recorded for the slice. No rule makes a step mandatory: a step skipped on purpose is a deviation in words. The
