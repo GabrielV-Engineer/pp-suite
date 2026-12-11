@@ -5,6 +5,13 @@ ask for the right one (a modern-frontend skill instead of a technical prompt tha
 the new ones that appear every week. pp-suite knows what each slice builds (its components, screens and capabilities), so it
 can connect a tool to a slice without relying on anyone's memory. **A person always decides which tool a project uses.**
 
+**A role is not a step.** A role chooses among tools the person has (which skill designs the interface, which MCP server reads the
+database), so it needs a question and a decision. Claude Code's own commands that the model can run (`/code-review`, `/simplify`,
+`/run`, `/claude-api build-eval`) come with every Claude Code: there is nothing to choose, so they are rows of the cycle's
+[steps table](how-it-works.md#steps), and one standard (`code-review`) turns the review rows on or off. `security-review` stays a
+role, since it was built and tested as one. The commands only the person can type (`/clear`, `/compact`) are neither: `ppc next`
+suggests them.
+
 ## What exists
 
 | Part | Status |
