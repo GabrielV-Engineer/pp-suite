@@ -153,7 +153,7 @@ You rarely need more than `/pp`. The others run one phase on purpose.
 | `/pp-plan` | Thin vertical slices from the design |
 | `/pp-build` | Builds the slice in progress, tests with the code |
 | `/pp-check` | Reviews: `clarify`, `analyze` or `converge`; on request, `prompt-audit` of the project's own instructions to Claude |
-| `/pp-audit` | Records debt and deviations, closes the slice |
+| `/pp-audit` | Runs the closing steps that apply (`/code-review`, `/run`), records debt and deviations, closes the slice |
 | `/pp-change` | Applies an accepted change to the design |
 | `/pp-red`, `/pp-green`, `/pp-refactor` | The strict cycle, when a slice uses it |
 
