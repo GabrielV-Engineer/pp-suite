@@ -28,6 +28,15 @@ test('each short command is a skill whose body is the extension command it stand
   }
 });
 
+// Claude Code applies a skill's `effort` when the model invokes it with the Skill tool (fixed in 2.1.295, the `skill_effort` pin in
+// install/versions.json); `model` does not apply then, so it is never set. Decided 2026-12-11: high where the work is design or a plan,
+// whose mistakes every later slice pays for, and the session's own effort everywhere else.
+test('the commands that design, plan or change the design run at high effort, and no other sets one', () => {
+  const effort = Object.fromEntries(shortSkills(SUITE).map((s) => [s.name, frontmatter(s.content).effort]));
+  assert.deepEqual(Object.entries(effort).filter(([, e]) => e !== undefined), [['pp-design', 'high'], ['pp-plan', 'high'], ['pp-change', 'high']]);
+  for (const s of shortSkills(SUITE)) assert.equal(frontmatter(s.content).model, undefined, s.name);
+});
+
 test('a command that does several things says which part to do, by the word passed or by the state', () => {
   for (const skill of shortSkills(SUITE).filter((s) => SHORT_SKILLS.find((x) => x.name === s.name).parts.length > 1)) {
     const spec = SHORT_SKILLS.find((x) => x.name === skill.name);

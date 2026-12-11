@@ -67,6 +67,10 @@ Before 2026-11-12 these were `/speckit-architect-pp-handoff` and `-apply-cuts` (
 (`/pp-plan`), `-build` and `-prompts` (`/pp-build`), `-clarify`, `-analyze`, `-converge` (`/pp-check`), `-audit`, `-red`, `-green`,
 `-refactor` and `/speckit-architect-pp-apply-change` (`/pp-change`). `ppc init --apply --update` replaces them in a project.
 
+`/pp-design`, `/pp-plan` and `/pp-change` run at high effort (`effort: high` in the skill), since a mistake in a design or a plan is
+paid for by every later slice; the rest run at the session's effort. Claude Code applies a skill's `effort` when the model invokes it
+(2.1.295); it does not apply a skill's `model`, so none is set. Whether high effort makes these better is not measured.
+
 **What counts as a person deciding.** The option of the panel that carries a decision out ends with the exact command it stands for
 (`Yes, approve it — ppc approve SL-001`). When the person picks it, a hook (`record_answer.py`) writes the answer into
 `.sddpp/answers.jsonl`; the guard then lets exactly that command through, once, if the answer came from the same session and is less
