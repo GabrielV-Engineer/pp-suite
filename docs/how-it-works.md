@@ -30,6 +30,9 @@ at the end. Today there is one: right after a slice is closed (the newest commit
 progress), `/clear`, because the slice's record is in `.sddpp/` and git and the session start shows the state again. The session start
 itself leaves the suggestions out, so a session that just began is not told to clear itself. After `/rewind`, which restores the
 files Claude edited but not git, `.sddpp/active.json` or what `ppc` wrote, `/pp` reads `ppc next` again before anything else.
+Two were considered and left out (2026-12-11): `/verify`, because `ppc finish` already asks a slice with screens for its
+`ui_check`; and `/run-skill-generator`, because Claude Code's own `/run`, now a [step](#steps) of every slice with screens, already
+recommends it in its report when the project has no skill of its own for launching the app (seen in the text of Claude Code 2.1.345).
 Status: tested through `ppc next` and the session start on a real repository; whether the person follows the suggestion is not
 measured.
 
