@@ -477,3 +477,53 @@ test('W12: not for a closed fix slice (built before the rule), a dropped one, or
   assert.ok(!has(run(dropped), 'W12'));
   assert.ok(!has(run(base()), 'W12'), 'features and the skeleton carry no bug');
 });
+
+// ── W13: the data contracts a component declares (layer 4) exist once it has a closed slice ─────
+const backendOf = (m) => m.blueprint.data.components.find((c) => c.id === 'backend');
+
+test('W13: a component with a closed slice declares contracts and no tracked file matches one of them', () => {
+  const m = base();
+  backendOf(m).contracts = ['api/openapi.yaml', 'migrations/*.sql'];
+  finish(m, 'SL-001');
+  m.trackedFiles = ['src/server.js', 'migrations/001_init.sql'];
+  const found = run(m).filter((f) => f.rule === 'W13');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].severity, 'warning');
+  assert.match(found[0].message, /backend/);
+  assert.match(found[0].message, /api\/openapi\.yaml/);
+  assert.doesNotMatch(found[0].message, /migrations/);
+});
+
+test('W13: not before the component has a closed slice, not when every glob matches, not outside git', () => {
+  const m = base();
+  backendOf(m).contracts = ['api/openapi.yaml'];
+  m.trackedFiles = [];
+  assert.ok(!has(run(m), 'W13'), 'no slice of it has closed: the contract may be written by the first one');
+  finish(m, 'SL-001');
+  m.trackedFiles = ['api/openapi.yaml'];
+  assert.ok(!has(run(m), 'W13'));
+  m.trackedFiles = null;
+  assert.ok(!has(run(m), 'W13'), 'without git, nothing is known about the files');
+});
+
+test('contracts on a component is an optional list of globs, and load reads the tracked files only when one is declared', () => {
+  const m = base();
+  assert.equal(m.trackedFiles, undefined, 'nothing declares contracts in the example, so git is not asked');
+  backendOf(m).contracts = [];
+  assert.ok(has(run(m), 'SCHEMA'), 'an empty list says nothing');
+  backendOf(m).contracts = ['api/openapi.yaml'];
+  assert.ok(!has(run(m), 'SCHEMA'));
+});
+
+test('W13 end to end: load asks git for the tracked files of a project whose design declares contracts', async (t) => {
+  const { repo } = await import('./helpers.mjs');
+  const { readFileSync: read } = await import('node:fs');
+  const { join } = await import('node:path');
+  const r = repo(t);
+  const bp = join(r.dir, '.architect/blueprint.yaml');
+  r.commit('design: the backend declares its contract', { '.architect/blueprint.yaml': read(bp, 'utf8').replace('    paths: ["src/**"]\n', '    paths: ["src/**"]\n    contracts: ["api/openapi.yaml"]\n') });
+  assert.ok(loadProject(r.dir).trackedFiles.includes('.architect/blueprint.yaml'));
+  assert.ok(!loadProject(r.dir).trackedFiles.includes('api/openapi.yaml'));
+  r.commit('docs(SL-001): the contract', { 'api/openapi.yaml': 'openapi: 3.1.0\n' });
+  assert.ok(loadProject(r.dir).trackedFiles.includes('api/openapi.yaml'));
+});

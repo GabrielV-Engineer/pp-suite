@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { parse as parseYaml } from 'yaml';
@@ -19,6 +20,15 @@ function listFiles(root, dir, ext) {
   const abs = join(root, dir);
   if (!existsSync(abs)) return [];
   return readdirSync(abs).filter((f) => f.endsWith(ext)).sort().map((f) => `${dir}/${f}`);
+}
+
+/** The files git tracks under the project, relative to it; null when it is not in a git repository. */
+function trackedFiles(root) {
+  try {
+    return execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 }).split('\0').filter(Boolean);
+  } catch {
+    return null;
+  }
 }
 
 export function loadProject(root) {
@@ -48,6 +58,9 @@ export function loadProject(root) {
   if (!model.missingFiles.includes('.architect/blueprint.yaml')) {
     try {
       model.blueprint = { file: '.architect/blueprint.yaml', data: parseYaml(read('.architect/blueprint.yaml')) };
+      // W13 needs the files in git, and only when a component declares data contracts: git is not asked otherwise. null outside git.
+      const components = model.blueprint.data?.components;
+      if (Array.isArray(components) && components.some((c) => Array.isArray(c?.contracts))) model.trackedFiles = trackedFiles(root);
     } catch (e) {
       fail('.architect/blueprint.yaml', `invalid YAML: ${e.message}`);
     }

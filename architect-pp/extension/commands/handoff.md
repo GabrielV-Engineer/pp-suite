@@ -64,6 +64,9 @@ the plan**. It is a format conversion, not a redesign: do not improve, add or re
    - `paths` on a component (optional): globs of the files it owns (for example `public/**`, `migrations/**`), only when the
      blueprint says where each component's files live. `ppc check-git` then reports a slice that changes files of a component it does
      not list. Leave it out when the blueprint does not say.
+   - `contracts` on a component (optional): globs of the files that will state its data contracts (an OpenAPI file, a JSON
+     Schema, the migrations), only when the blueprint names them. Once a slice of the component closes, each must match a file
+     in git (`W13`). Leave it out when the blueprint does not say.
    - `calls_llm: true` on a component (optional): only when the blueprint says the component's own code sends requests to a
      language model (a chat, a summary, a classifier). A slice that touches it then builds an eval for those calls. Leave it out
      otherwise; a component that only calls a service which uses a model inside does not count.

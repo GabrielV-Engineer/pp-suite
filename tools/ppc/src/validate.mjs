@@ -2,6 +2,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { matchesGlob } from './globs.mjs';
 import { modeOf, testPolicy, PAYERS, touchesDebt, testsOpen, redrawFirst } from './policy.mjs';
 import { STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
@@ -87,6 +88,7 @@ export const RULES = {
   K02: 'A role decided "later" has a trigger that has now happened, so it should be decided again.',
   U08: 'A slice still to be built names a screen whose approved mockup must be redrawn first (redraw_before in ui.md).',
   W12: 'A fix slice still to be built has no "## Reproduction" section with Severity, Seen by and How to reproduce.',
+  W13: 'A component declares data contracts and, though one of its slices has closed, no file in git matches one of them.',
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
   X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
@@ -218,6 +220,16 @@ export function validateModel(model, { now = new Date() } = {}) {
       if (!dep || depId === c.id) continue;
       if (c.kind === 'frontend' && dep.kind === 'database') error('D02', model.blueprint.file, `${c.id} (frontend) depends directly on ${depId} (database); it should go through a backend`);
       if (c.kind === 'database' && ['frontend', 'backend'].includes(dep.kind)) error('D02', model.blueprint.file, `${c.id} (database) depends on ${depId} (${dep.kind}), which sits above it`);
+    }
+  }
+
+  // ── W13: the data contracts a component declares exist once it has a closed slice (layer 4). Unknown outside git: nothing said ──
+  if (Array.isArray(model.trackedFiles)) {
+    for (const c of bp.components.filter((x) => Array.isArray(x.contracts))) {
+      const closed = model.slices.map((e) => e.data).find((s) => s?.status === 'done' && (s.components ?? []).includes(c.id));
+      if (!closed) continue;
+      const missing = c.contracts.filter((glob) => !model.trackedFiles.some((f) => matchesGlob(glob, f)));
+      if (missing.length) warn('W13', model.blueprint.file, `${c.id} declares the contract ${missing.join(', ')} and no file in git matches it, though ${closed.id} has closed: write it in the next slice of ${c.id}, or change the design through a change request`);
     }
   }
 
