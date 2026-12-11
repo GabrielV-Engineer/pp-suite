@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-// How a project handles security, observability, git and CI (`.sddpp/standards.yaml`). pp-suite does not prescribe the
+// How a project handles security, observability, git, CI, experience and code review (`.sddpp/standards.yaml`). pp-suite does not prescribe the
 // answer: it makes sure each one is asked, recorded, and read by the rest of the flow. See docs/standards.md.
 
 /** The fixed list. `product` standards also belong in the design, as a quality attribute of kind `attribute` (rule S03). */
@@ -59,6 +59,16 @@ export const STANDARDS = [
       glance: 'After a slice, a person looks at what a user would meet (screens, command output, error messages) next to the captures the audit records; it never holds the slice up',
       review: 'Glance, plus a review of the whole against a short rubric when a capability is complete or when asked, where a fresh agent session proposes each finding as debt and the person decides on it',
       external: 'Review, plus a guide for someone other than the builder to try it, where the person decides who and whether, and skipping it blocks nothing',
+    },
+  },
+  {
+    id: 'code-review',
+    title: 'Code review at the close',
+    product: false,
+    choices: {
+      none: 'No review command runs when a slice closes; the tests and ppc check-git are the checks',
+      light: "Claude Code's /code-review at its low level runs before a feature or fix slice closes, and each finding it reports becomes proposed debt",
+      full: "Light, plus Claude Code's /simplify before the audit, which applies its cleanups inside the slice's components; costs more per slice",
     },
   },
 ];
@@ -128,7 +138,10 @@ export function recommend(bp, facts = {}) {
     : has.has('backend') || has.has('library')
       ? { decision: 'adopt', choice: 'glance', why: `The design has a ${named(['backend', 'library'])} component: a person meets it through its API, its output or its errors` }
       : { decision: 'not_needed', reason: 'The design has no frontend, backend or library component', why: 'The design has no frontend, backend or library component: nothing a person uses directly' };
-  return { security, observability, git, ci, experience };
+  const codeReview = has.has('frontend') || has.has('backend') || has.has('library')
+    ? { decision: 'adopt', choice: 'light', why: `The design has a ${named(['frontend', 'backend', 'library'])} component: code a person runs or calls, where a bug the tests miss reaches them` }
+    : { decision: 'adopt', choice: 'none', why: 'The design has no frontend, backend or library component: the tests and ppc check-git are enough' };
+  return { security, observability, git, ci, experience, 'code-review': codeReview };
 }
 
 /** One answer in a few words: "basic", "later: when the repository gets a remote", "not needed: <reason>". */

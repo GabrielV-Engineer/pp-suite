@@ -25,7 +25,7 @@ provides:
       description: "SLICES: plan thin vertical slices from the design (the person approves the list before it is written)"
     - name: "speckit.sddpp-cycle.standards"
       file: "commands/standards.md"
-      description: "STANDARDS: decide with the person how this project handles security, observability, git, CI and experience, in the question panel"
+      description: "STANDARDS: decide with the person how this project handles security, observability, git, CI, experience and code review, in the question panel"
     - name: "speckit.sddpp-cycle.tools"
       file: "commands/tools.md"
       description: "TOOLS: propose, from the skills, plugins and MCP servers the person already has, a tool for each role that slices call for, and put them to the person in one question"

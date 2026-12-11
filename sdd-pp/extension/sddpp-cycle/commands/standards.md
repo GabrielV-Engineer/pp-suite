@@ -1,5 +1,5 @@
 ---
-description: "STANDARDS: decide with the person how this project handles security, observability, git, CI and experience, in the question panel"
+description: "STANDARDS: decide with the person how this project handles security, observability, git, CI, experience and code review, in the question panel"
 ---
 
 ## User input
@@ -8,7 +8,7 @@ description: "STANDARDS: decide with the person how this project handles securit
 $ARGUMENTS
 ```
 
-A standard (`security`, `observability`, `git`, `ci` or `experience`) to decide or change. Empty means every standard still undecided.
+A standard (`security`, `observability`, `git`, `ci`, `experience` or `code-review`) to decide or change. Empty means every standard still undecided.
 
 ## What this step is
 
@@ -31,7 +31,10 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
   saying yes, because the audit of every slice will run it). Offer a list of tools the agent may use to look at or measure what was
   built, chosen from the kinds of component in the design, and ask it with `ppc ask experience --tools "<a,b>"`. Every name is
   **your suggestion, not verified by pp-suite**: say what each is and where it comes from. Both are optional; "none" is an answer.
-- Only these five standards. Anything else the person wants recorded about how they work (a commit message style, a review
+- **Code review runs Claude Code's own commands, and they cost tokens on every slice.** `light` runs `/code-review` at its low
+  level before a feature or fix slice closes; `full` adds `/simplify` before the audit, which changes code. Say that cost
+  when you recommend one; `none` is a fine answer for a small project whose tests are its review.
+- Only these six standards. Anything else the person wants recorded about how they work (a commit message style, a review
   rule) goes in their own part of `CLAUDE.md`, outside the pp-suite block.
 
 ## Steps

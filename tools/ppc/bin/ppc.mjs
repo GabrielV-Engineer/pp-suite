@@ -109,7 +109,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          tool, not needed or not yet; with one, a confirmation that says whether it was found on this machine
     ppc additions [dir]                  the additions in plain words: what needs you, what a recommendation settles
 
-  Standards (security, observability, git, CI: decided per project, see docs/standards.md)
+  Standards (security, observability, git, CI, experience, code review: decided per project, see docs/standards.md)
     ppc rubric [screen|api|cli|docs]     the criteria a review of what people meet applies, each with its source and the words it uses, or marked as pp-suite's own
     ppc standards [dir]                  each standard: what was decided, or what is recommended from the design and the repository, and why
     ppc decide-standard <standard> (--adopt <choice> [--details <text>] | --later --trigger <what> | --not-needed --reason <why>) [--by <name>] [dir]

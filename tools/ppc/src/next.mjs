@@ -259,7 +259,7 @@ function stepsOf(model, subjects, errors, facts) {
         { who: 'agent', what: `Remove ${unapplied.map((a) => a.id).join(', ')} from the design and record them as non-goals`, command: '/pp-design cuts' },
       ]);
     }
-    if (undecidedStandards.length) return result('Before planning: decide how this project handles security, observability, git and CI, so the slices are planned knowing it.', [decideStandards, ...dueAgain]);
+    if (undecidedStandards.length) return result('Before planning: decide how this project handles security, observability, git, CI, experience and code review, so the slices are planned knowing it.', [decideStandards, ...dueAgain]);
     if (dueAgain.length) return result('A standard that waited has its trigger now; decide it again before planning.', dueAgain);
     if (hasFrontend && !model.ui) return result('The design has a frontend and no interface yet; design it before planning, so every slice on a screen is built to an approved mockup.', [designUi]);
     if (unapprovedScreens.length) return result(`${unapprovedScreens.length} screen mockup${unapprovedScreens.length === 1 ? ' waits' : 's wait'} for the person's approval before slices are planned.`, unapprovedScreens.map(screenDecision));

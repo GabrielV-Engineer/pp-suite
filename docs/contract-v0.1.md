@@ -22,7 +22,7 @@ Status: **v0.1, unstable.** Expect breaking changes until v1.0.
   change-requests/CR-0001-*.md   how SDD.PP asks for a blueprint change
   reviews/RV-001-*.md            a review of what people meet, as a whole (the experience standard): how it is done, the rubric, the answers,
                                  and whether someone other than the builder tried it (`outside_by`, `outside_on`, `outside_skipped`, `outside_note`)
-  standards.yaml                 how the project handles security, observability, git, CI and the experience of its users, decided by a person
+  standards.yaml                 how the project handles security, observability, git, CI, the experience of its users and code review at the close, decided by a person
   active.json                    {slice, phase}: machine state read by the test-lock guard
 ```
 
@@ -215,7 +215,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `X05` | error | An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated. |
 | `R01` | error | A review is of a capability the design does not have. |
 | `R02` | error | A finding a review lists is not in the debt register, or that entry does not name this review as its origin. |
-| `S01` | warning | A standard (security, observability, git, CI, experience) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
+| `S01` | warning | A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
 | `S02` | warning | A standard decided `later` has a trigger that has now happened (a remote, a CI configuration, a component of a kind), so it should be decided again. The question offers to wait for the next thing instead (`ci`: a CI configuration; `observability`, `security`: a component of another kind), so it is not asked at every run. |
 | `S03` | warning | Security, observability or experience is adopted and the design has no quality attribute of that kind (`security`, `operability`, `usability`); a change request puts it in the design. |
 | `S04` | warning | The experience standard is adopted, a slice closed against a performance or usability target, and no command that measures is declared: the targets are declared, not measured. A person can decide that none does (`measure_declined`), and `S04` stops. |

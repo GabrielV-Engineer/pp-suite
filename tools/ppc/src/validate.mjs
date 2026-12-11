@@ -80,7 +80,7 @@ export const RULES = {
   S04: 'The experience standard is adopted, a slice closed that meets a performance or usability target, and no command that measures is declared.',
   R01: 'A review is of a capability the design does not have.',
   R02: 'A finding a review lists is not in the debt register, or that entry does not name this review as its origin.',
-  S01: 'A standard (security, observability, git, CI, experience) is undecided, or there is no standards file (always a warning).',
+  S01: 'A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file (always a warning).',
   S02: 'A standard decided "later" has a trigger that has now happened, so it should be decided again.',
   S03: 'Security, observability or experience is adopted and the design has no quality attribute of that kind (security, operability, usability).',
   K01: 'A role in the tools file is not one pp-suite knows, or is listed twice.',
@@ -509,7 +509,7 @@ export function validateModel(model, { now = new Date() } = {}) {
 
   // ── standards: S01 to S03 (all warnings: deciding them never holds the work up) ──
   const standardsFile = '.sddpp/standards.yaml';
-  if (!model.standards) warn('S01', standardsFile, 'no standards are decided (security, observability, git, CI); see them with `ppc standards` and decide them with `ppc ask standards`');
+  if (!model.standards) warn('S01', standardsFile, 'no standards are decided (security, observability, git, CI, experience, code review); see them with `ppc standards` and decide them with `ppc ask standards`');
   else {
     const found = schemaFindings('standards', model.standards.data, standardsFile);
     out.push(...found);
