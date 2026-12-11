@@ -40,9 +40,9 @@ Slices planned against the older revision are flagged (one `W03` warning that na
 `ppc reread --all` (or `ppc reread SL-003 ...`), after `ppc show reread` has told them which change requests were applied since;
 the command changes that one field of unfinished slices and nothing else, and the guard keeps it from an agent like the approvals.
 
-**The project rules.** `ppc constitution` writes one short block (about 1,300 characters) into `CLAUDE.md`, which Claude Code reads at
+**The project rules.** `ppc constitution` writes one short block (under 2,000 characters, which tests hold) into `CLAUDE.md`, which Claude Code reads at
 the start of every session, between `<!-- pp-suite:begin -->` and `<!-- pp-suite:end -->` markers. It says how to work here
-(`ppc next`, what only a person decides, the change request), where the design is (`.architect/`, read-only for the build),
+(`ppc next`, what only a person decides, the change request), that the state is in `.sddpp/` and never saved to Claude Code's auto memory (a note there goes stale and contradicts `ppc next`), where the design is (`.architect/`, read-only for the build),
 the default cycle, the test policy, the slice budget and, in one line, the standards the person adopted
 (`.sddpp/standards.yaml`; deciding one makes the block out of date until `ppc constitution` runs again). It **copies nothing from the design**: decisions, components, quality
 targets and non-goals stay in `.architect/`, which the skills read when they work. It is the same text every time and its

@@ -28,7 +28,7 @@ Moved here from the README so that the front page stays short.
 | **`/pp`** | The one command a person types | A skill that reads `ppc next --json` and does the next step, or shows the next decision in plain words, asks it in the question panel and runs the command the person picked. The `ppc` commands are the engine behind it |
 | **Scripts** (`ppc`) | Plain Node code, no AI | Measures sizes from git, runs each transition, generates the prompts and the rules |
 | **Rules** | `ppc validate` and `ppc check-git` | Check the contract and compare every audit with the real git history |
-| **`CLAUDE.md`** | One short block (about 1,300 characters), generated | Where the design is and how to work: run `ppc next`, what only a person decides. It copies nothing from the design |
+| **`CLAUDE.md`** | One short block (under 2,000 characters), generated | Where the design is and how to work: run `ppc next`, what only a person decides. It copies nothing from the design |
 
 There are no webhooks, servers or network calls of our own: everything runs on your machine, with files, hooks and git.
 The guard is a guard rail, not a security boundary; `ppc check-git` is the backstop.

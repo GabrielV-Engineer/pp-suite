@@ -69,6 +69,14 @@ test('it says that a person decides in the question panel, never in a terminal',
   assert.match(out, /Never send them to a terminal/);
 });
 
+// Claude Code's auto memory keeps notes across sessions (code.claude.com/docs/en/memory). A note such as "SL-012 is in progress"
+// goes stale and contradicts `ppc next` days later, so the rules every session reads say where the state is and keep it out.
+test('it says the state of the project is in files and is never saved to auto memory', () => {
+  const out = text();
+  assert.match(out, /state .*`\.sddpp\/`.*`ppc next`/i);
+  assert.match(out, /never save it to auto memory/i);
+});
+
 test('it states the cycle and the test policy that apply, and changes with them', () => {
   const m = model();
   assert.match(renderConstitution(m), /Default cycle: strict/);
