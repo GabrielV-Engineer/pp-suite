@@ -16,6 +16,17 @@ const fail = (message) => {
 
 export const readPins = (suite) => JSON.parse(readFileSync(join(suite, 'install/versions.json'), 'utf8'));
 
+/** Compares dotted versions number by number ("2.1.95" is older than "2.1.314"); a suffix such as "-beta" is ignored. */
+export function compareVersions(a, b) {
+  const parts = (v) => String(v).split(/[^\d.]/)[0].split('.').map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
 // Where each extension lives in this repository. Architect.PP comes first: it is the first step of a project.
 const EXTENSIONS = [
   { id: 'architect-pp', dir: 'architect-pp/extension' },
@@ -98,7 +109,12 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
 
   const claude = probe('claude', ['--version']);
   const claudeVersion = versionOf(claude?.stdout);
-  add({ id: 'claude', label: 'Claude Code', status: !claudeVersion ? 'missing' : claudeVersion === pins.claude_code.tested ? 'ok' : 'differs', found: claudeVersion, wanted: `${pins.claude_code.tested} is the tested version` });
+  // Informs only. Below the version a feature needs, it names what will not work, so "differs" is not read as harmless.
+  const missingFeatures = claudeVersion ? Object.values(pins.claude_code.min_for ?? {}).filter((f) => compareVersions(claudeVersion, f.version) < 0) : [];
+  add({
+    id: 'claude', label: 'Claude Code', status: !claudeVersion ? 'missing' : claudeVersion === pins.claude_code.tested ? 'ok' : 'differs', found: claudeVersion, wanted: `${pins.claude_code.tested} is the tested version`,
+    ...(missingFeatures.length ? { fix: `update Claude Code; this version lacks ${missingFeatures.map((f) => `${f.what} (from ${f.version})`).join('; ')}` } : {}),
+  });
 
   // ── ppc itself ──
   const depsOk = existsSync(join(suite, 'tools/ppc/node_modules/ajv'));

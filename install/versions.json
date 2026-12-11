@@ -15,7 +15,13 @@
   },
   "claude_code": {
     "tested": "2.1.345",
-    "note": "2026-12-11: one non-interactive orientation run on the scratch project above (2 turns; it ran ppc next and said the approval is the person's). Not an interactive session."
+    "note": "2026-12-11: one non-interactive orientation run on the scratch project above (2 turns; it ran ppc next and said the approval is the person's). Not an interactive session.",
+    "min_for": {
+      "plugin_eval": { "version": "2.1.269", "what": "claude plugin eval, which measures whether the agent calls the right skill", "source": "changelog 2.1.269: Added `claude plugin eval`" },
+      "prompt_audit": { "version": "2.1.283", "what": "/doctor prompt-audit, which finds outdated or conflicting instructions", "source": "changelog 2.1.283: Added `/doctor prompt-audit`" },
+      "skill_effort": { "version": "2.1.295", "what": "a skill's effort level kept when the model invokes it with the Skill tool", "source": "changelog 2.1.295: Fixed a skill's `allowed-tools` and `effort` being dropped when the Skill tool finished before the response stream ended" },
+      "precompact_instructions": { "version": "2.1.314", "what": "the compaction hook, whose output tells the summary what to keep", "source": "changelog 2.1.314: each PreCompact hook's output is now cut at 10,000 characters, where a very large output could make compaction fail or repeat" }
+    }
   },
   "the_architect": {
     "version": "2.6.0",

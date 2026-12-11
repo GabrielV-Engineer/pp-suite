@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions } from '../src/install.mjs';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
 
@@ -110,6 +110,34 @@ test('plan: Claude Code and the Architect only inform, they never block', (t) =>
   assert.equal(check(p, 'claude').status, 'differs');
   assert.ok(!p.blocked.some((b) => b.id === 'claude'));
   assert.equal(check(plan(project(t), env(machine({ claude: null }))), 'claude').status, 'missing');
+});
+
+test('the pins say from which Claude Code version each feature pp-suite relies on works', () => {
+  const min = pins.claude_code.min_for;
+  assert.ok(min && Object.keys(min).length > 0);
+  for (const [feature, entry] of Object.entries(min)) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/, feature);
+    assert.ok(entry.what.length > 20, feature);
+  }
+});
+
+test('plan: a Claude Code older than a feature needs names that feature, and still never blocks', (t) => {
+  const [feature, entry] = Object.entries(pins.claude_code.min_for).sort((a, b) => compareVersions(b[1].version, a[1].version))[0];
+  const older = entry.version.replace(/\d+$/, (n) => String(Number(n) - 1));
+  const p = plan(project(t), env(machine({ claude: `${older} (Claude Code)` })));
+  assert.equal(check(p, 'claude').status, 'differs');
+  assert.ok(check(p, 'claude').fix.includes(entry.what), feature);
+  assert.ok(!p.blocked.some((b) => b.id === 'claude'));
+  // a newer untested version still differs from the tested one, but misses no feature
+  const newer = plan(project(t), env(machine({ claude: '9.9.9 (Claude Code)' })));
+  assert.equal(check(newer, 'claude').status, 'differs');
+  assert.equal(check(newer, 'claude').fix, undefined);
+});
+
+test('compareVersions orders dotted versions by number, not by text', () => {
+  assert.ok(compareVersions('2.1.95', '2.1.314') < 0);
+  assert.ok(compareVersions('2.1.314', '2.1.314') === 0);
+  assert.ok(compareVersions('2.2.0', '2.1.999') > 0);
 });
 
 test('plan: a directory that is not a git repository blocks, since ppc reads git', (t) => {

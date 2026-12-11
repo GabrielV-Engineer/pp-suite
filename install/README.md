@@ -10,7 +10,7 @@ node tools/ppc/bin/ppc.mjs init <project> --apply --shim  # also write ~/.local/
 ```
 
 What it checks: Node (minimum and tested version), git and that the project is a git repository, Python 3 (for the
-guard), Spec Kit at the pinned commit, Claude Code (informs only), the dependencies of ppc, `ppc` on the PATH, and, in the
+guard), Spec Kit at the pinned release, Claude Code (informs only; below the version a feature pp-suite relies on needs, `min_for` in `versions.json`, it names that feature), the dependencies of ppc, `ppc` on the PATH, and, in the
 project, Spec Kit initialized, the three extensions (`architect-pp`, `sddpp-guard`, `sddpp-cycle`) at the version in this repository, the guard script
 (without it the guard fails open), the guard hook and the session-start hook in `.claude/settings.json`.
 
