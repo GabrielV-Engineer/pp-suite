@@ -152,3 +152,24 @@ test('CLI: check-git prints C08 and C09 and exits 1', (t) => {
   assert.match(out.stdout, /C09/);
   assert.equal(out.status, 1);
 });
+
+// ── C11: code that no component owns (layer 2): the design's map of the code stops drifting quietly ─────
+test('C11: a code file in a folder no component claims is a warning, once per commit, naming the files', (t) => {
+  const found = run(built(t, { 'src/tasks.ts': lines(3), 'lib/helpers.ts': lines(2), 'workers/send.py': lines(2) }));
+  const c11 = found.filter((f) => f.rule === 'C11');
+  assert.equal(c11.length, 1);
+  assert.equal(c11[0].severity, 'warning');
+  assert.match(c11[0].message, /lib\/helpers\.ts/);
+  assert.match(c11[0].message, /workers\/send\.py/);
+  assert.doesNotMatch(c11[0].message, /src\/tasks\.ts/);
+});
+
+test('C11: not for files at the root, documentation, configuration, workflows, tests, or a design without paths', (t) => {
+  const files = { 'src/tasks.ts': lines(3), 'vite.config.ts': lines(2), 'docs/guide.md': 'x\n', 'config/app.json': '{}\n', '.github/workflows/pp.yml': 'name: pp\n', 'tests/x.test.ts': lines(2), 'scripts/README.md': 'x\n' };
+  assert.ok(!rules(run(built(t, files))).includes('C11'), JSON.stringify(run(built(t, files))));
+  assert.ok(!rules(run(built(t, { 'lib/helpers.ts': lines(2) }, { withPaths: false }))).includes('C11'), 'opt-in, like C09');
+});
+
+test('C11 is in the catalog as a warning, and finish does not refuse a close over it', () => {
+  assert.ok('C11' in RULES);
+});

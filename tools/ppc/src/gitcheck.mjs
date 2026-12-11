@@ -22,13 +22,20 @@ export const isInstalledPath = (path) => INSTALLED.test(path);
 function foreignFiles(model, s, files, generated = []) {
   const claimed = (model.blueprint?.data.components ?? []).filter((c) => c.paths?.length);
   const foreign = new Map();
-  if (!claimed.length) return { foreign, noPaths: true };
+  const unowned = [];
+  if (!claimed.length) return { foreign, unowned, noPaths: true };
   for (const p of files.filter((x) => !isBookkeeping(x) && !isTestPath(x) && !isGeneratedPath(x, generated))) {
     const owners = claimed.filter((c) => c.paths.some((pattern) => matchesGlob(pattern, p))).map((c) => c.id);
     if (owners.length && !owners.some((id) => s.components.includes(id))) foreign.set(p, owners);
+    if (!owners.length && isUnownedCode(p)) unowned.push(p);
   }
-  return { foreign, noPaths: false };
+  return { foreign, unowned, noPaths: false };
 }
+
+// C11 (a warning): source code in a folder that no component's `paths` claim. Files at the root are configuration as a rule
+// (vite.config.ts), and documentation, data and workflows are not code: a heuristic, so it warns and never holds a close up.
+const CODE = /\.(m?[jt]sx?|cjs|cts|py|go|rs|java|kts?|rb|php|cs|swift|dart|vue|svelte|astro|sql|c|cc|cpp|h|hpp|css|scss|html)$/i;
+const isUnownedCode = (path) => path.includes('/') && CODE.test(path) && !isInstalledPath(path) && !/^\.github\//.test(path);
 
 /**
  * Before any code is written (found in the first real project, F-D8): which components the files a slice is about to change belong
@@ -145,7 +152,7 @@ function commitsBySlice(root) {
 
 export function checkGit(model, root, { tips = new Map() } = {}) {
   const out = [];
-  const add = (rule, file, message) => out.push({ rule, severity: 'error', file, message });
+  const add = (rule, file, message, severity = 'error') => out.push({ rule, severity, file, message });
 
   const generated = generatedGlobs(model.blueprint?.data);
   const named = commitsBySlice(root);
@@ -184,12 +191,13 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       if (design.length) add('C08', file, `${s.id}: ${sha} (${kind}) changes ${design.join(', ')}; the design is read-only for a build: open a change request (ppc change-request) and let Architect.PP revise it`);
       // C09: a slice changes the files of the components it lists. Only components that declare `paths` take part, and tests,
       // documentation and files no component claims are free.
-      const { foreign, noPaths } = foreignFiles(model, s, paths, generated);
+      const { foreign, unowned, noPaths } = foreignFiles(model, s, paths, generated);
       if (!noPaths) {
         if (foreign.size) {
           const names = [...new Set([...foreign.values()].flat())];
           add('C09', file, `${s.id}: ${sha} (${kind}) changes ${[...foreign.keys()].join(', ')}, which belong to ${names.join(', ')}; the slice lists ${s.components.join(', ')}. List the component in the slice or leave the file alone`);
         }
+        if (unowned.length) add('C11', file, `${s.id}: ${sha} (${kind}) changes ${unowned.join(', ')}, code that no component's paths claim: move it under a component, or ask for a change request that gives it one`, 'warning');
       }
       if (kind === 'red' && productionFiles.length) add('C03', file, `${s.id}: ${sha} (red) touches production code: ${productionFiles.join(', ')}`);
     }

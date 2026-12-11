@@ -792,7 +792,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     writeActive(root, null, null);
     ensureValid(root);
 
-    const problems = checkGit(loadProject(root), root, { tips: new Map([[id, 'HEAD']]) });
+    const problems = checkGit(loadProject(root), root, { tips: new Map([[id, 'HEAD']]) }).filter((f) => f.severity === 'error');
     if (problems.length) fail(`the audit does not match git history:\n${describe(problems)}`);
     return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}) };
   });

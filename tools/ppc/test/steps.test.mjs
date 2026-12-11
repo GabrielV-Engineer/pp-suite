@@ -126,3 +126,14 @@ test('finish: the audit says whether each step ran, from the record, and the pro
   assert.deepEqual(done.steps, audit.steps);
   assert.deepEqual(validateModel(loadProject(r.dir)).filter((f) => f.severity === 'error'), []);
 });
+
+test('finish closes a slice whose commit adds code no component owns: C11 is a warning, and check-git shows it', (t) => {
+  const r = repo(t);
+  r.write({ '.architect/blueprint.yaml': readFileSync(join(r.dir, '.architect/blueprint.yaml'), 'utf8').replace('budgets:', 'default_mode: light\nbudgets:') });
+  r.git('add', '-A');
+  r.git('commit', '-q', '-m', 'light by default');
+  start(r.dir, 'SL-001');
+  const sha = r.commit('build(SL-001): health endpoint, a helper and its test', { 'src/health.js': lines(5), 'lib/clock.js': lines(2), 'tests/health.test.js': lines(3) });
+  finish(r.dir, 'SL-001', { commits: [{ sha, kind: 'build' }], tests_added: 1 });
+  assert.equal(loadProject(r.dir).slices.find((s) => s.data.id === 'SL-001').data.status, 'done');
+});
