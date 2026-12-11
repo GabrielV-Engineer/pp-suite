@@ -37,11 +37,12 @@ export const SHORT_SKILLS = [
   },
   {
     name: 'pp-check',
-    description: 'CHECK: review before or after building (what is unclear, what contradicts, whether the code did only what the slice promised)',
+    description: "CHECK: review before or after building (what is unclear, what contradicts, whether the code did only what the slice promised), or audit the project's own instructions to Claude",
     parts: [
       part(CYCLE, 'clarify', 'sddpp-cycle', 'clarify', 'before building: what in a planned slice or the design is vague enough to guess (the default when no slice has code yet)'),
       part(CYCLE, 'analyze', 'sddpp-cycle', 'analyze', 'read-only, any time: contradictions and vague criteria across the design and the slices'),
       part(CYCLE, 'converge', 'sddpp-cycle', 'converge', 'read-only, after building and before the audit: did the code do only what the slice promised (the default when the slice in progress has code)'),
+      part(CYCLE, 'prompt-audit', 'sddpp-cycle', 'prompt-audit', "only when the person asks, or after Claude Code moved to a new model: check the project's own CLAUDE.md, skills and agents for patterns written for older models"),
     ],
   },
   { name: 'pp-audit', parts: [part(CYCLE, 'audit', 'sddpp-cycle', 'audit')] },

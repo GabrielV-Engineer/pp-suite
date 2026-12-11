@@ -32,7 +32,7 @@ const DECIDES = readFileSync(`${SUITE}sdd-pp/shared/when-the-person-decides.md`,
 const CYCLE = (name) => `${SUITE}sdd-pp/extension/sddpp-cycle/commands/${name}.md`;
 const ARCHITECT = (name) => `${SUITE}architect-pp/extension/commands/${name}.md`;
 const MEETS_DECISIONS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience'].map(CYCLE), ARCHITECT('apply-change'), ARCHITECT('ui')];
-const ALL_SKILLS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompts', 'session-start'].map(CYCLE),
+const ALL_SKILLS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompt-audit', 'prompts', 'session-start'].map(CYCLE),
   ...['handoff', 'apply-cuts', 'apply-change', 'ui'].map(ARCHITECT), `${SUITE}sdd-pp/skills/pp/SKILL.md`];
 
 test('every skill that can meet a decision says how to put it to the person, in the same words', () => {

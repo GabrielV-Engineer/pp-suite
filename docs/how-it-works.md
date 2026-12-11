@@ -106,7 +106,7 @@ boundary: an agent that can edit `.claude/settings.json` could register a hook t
 | **5. Close** (`/pp-audit`) | Review the audit and, for a slice with screens, the screenshots of the real app next to the mockups; decide the proposed debt and which slice pays it (`ppc approve DEBT-… --pay-in SL-…`) | Opens the real app for a slice with screens (`ui_check`), records debt and deviations, and says for each debt the slice was to pay whether it paid it; `ppc finish` measures the size from git |
 | **6. Design changes** | Decide (`ppc decide-change`) | If a slice finds the design wrong, it opens a change request; Architect.PP revises the design |
 
-Three optional reviews, all by a model: `/pp-check clarify` (what is unclear before building), `/pp-check analyze` (read-only: contradictions and vague criteria the rules cannot see) and `/pp-check converge` (read-only, before the audit: did the code do only what the slice promised).
+Three optional reviews, all by a model: `/pp-check clarify` (what is unclear before building), `/pp-check analyze` (read-only: contradictions and vague criteria the rules cannot see) and `/pp-check converge` (read-only, before the audit: did the code do only what the slice promised). A fourth, only when the person asks or after Claude Code moves to a new model: `/pp-check prompt-audit` runs `/claude-api prompt-audit` on the project's own `CLAUDE.md`, skills and agents (never on what pp-suite writes there, which is regenerated) and changes only the lines the person approves.
 
 Before each task the agent offers to prepare its prompts (`/pp-build prompts`): the limits of that slice, from the design.
 
