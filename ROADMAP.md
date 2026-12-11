@@ -106,6 +106,7 @@ owns the plan. Done: the design linter rules `D01` to `D03` (tests, each broken 
 | `install/`: one command that checks or installs the base tools at pinned versions | Pin Spec Kit and The Architect |
 | Brownfield: characterization-test slices for existing code | |
 | Contract v1.0 | After M1 and a second real project |
+| **Architecture rules as tests** (layer 2): generate, from each component's `may_depend_on` and `paths`, a dependency test in the project's own stack (dependency-cruiser, import-linter, ArchUnit and the like), so a forbidden import fails in the project's suite and not only in a review | A design spike first (decided 2026-12-11): which tool per stack, who owns the generated test once a change request moves a boundary, and whether `C09` and `C11` already catch enough of it |
 
 ## Open questions
 
