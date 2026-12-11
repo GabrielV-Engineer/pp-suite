@@ -4,6 +4,7 @@ import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
 import { SURFACES, surfacesFor } from './rubric.mjs';
+import { stepsFor } from './steps.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
@@ -68,6 +69,9 @@ function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   // the tools the person chose for the roles this slice calls for (docs/tools.md): where the work happens, so nobody has to remember
   const tooling = toolsFor(model, s);
   if (tooling.length) out.push(row('Tools', ''), ...tooling.map((a) => `      - ${a.id} ${a.text}`));
+  // Claude Code's own commands this slice runs, from the steps table (docs/how-it-works.md#steps)
+  const steps = stepsFor(model, s);
+  if (steps.length) out.push(row('Steps', ''), ...steps.map((x) => `      - ${x.command} (${x.phase}): ${x.why}`));
   const pays = paidBy(model, s);
   if (pays.length) out.push(row('Pays', ''), ...pays.map((e) => `      - ${e.id} ${e.title}`));
   const open = openHere(model, s);

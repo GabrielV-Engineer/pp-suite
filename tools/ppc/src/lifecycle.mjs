@@ -12,6 +12,7 @@ import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
+import { stepsAccount } from './steps.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
@@ -704,6 +705,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     let production_lines = 0;
     let test_lines = 0;
     let toolsRecorded;
+    let stepsRecorded = [];
     if (s.type === 'spike') {
       if (typeof input?.outcome !== 'string') fail('a spike needs "outcome": what it learned');
       editFrontmatter(root, entry.file, (doc) => {
@@ -742,6 +744,8 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
       const suite = suiteOf(model, input);
       const tools = toolsOf(root, model, s, input);
       toolsRecorded = tools;
+      const steps = stepsAccount(model, s, readUses(root));
+      stepsRecorded = steps;
       const debt_created = [...(input.debt_created ?? [])];
       if (withoutTests && policy === 'optional') debt_created.push(proposeTestDebt(root, model, s, now.toISOString().slice(0, 10)));
       const audit = {
@@ -760,6 +764,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
         ...(ui_check ? { ui_check } : {}),
         ...(measurements ? { measurements } : {}),
         ...(tools ? { tools } : {}),
+        ...(steps.length ? { steps } : {}),
         ...(suite ? { suite } : {}),
       };
       editFrontmatter(root, entry.file, (doc) => {
@@ -789,7 +794,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
 
     const problems = checkGit(loadProject(root), root, { tips: new Map([[id, 'HEAD']]) });
     if (problems.length) fail(`the audit does not match git history:\n${describe(problems)}`);
-    return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}) };
+    return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}) };
   });
 }
 

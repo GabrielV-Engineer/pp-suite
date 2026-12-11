@@ -95,6 +95,11 @@ a command to type in a terminal. Instead:
    without a record. If a decision needs an ADR, say so in the deviations; do not write ADRs.
    **Standards.** For each standard the slice's card lists under "Standards" (`ppc show <id>`), say in the deviations
    whether the slice met it. What it did not meet is debt (step 4), with the matching `kind` (`security` for security).
+   **Steps.** Run each command the card lists under "Steps", in its order, with the Skill tool (`/code-review low` is the skill
+   `code-review` with the argument `low`). Fix what `/code-review` finds inside the slice, or record it as debt (step 4); `/simplify`
+   edits only files of the slice's components; `/run` opens the app on the slice's screens and says what you saw. A step you did not
+   run, and why, is a deviation. ppc notes which ran and writes it into the audit (`steps`): do not write `steps` yourself. Never
+   run `/code-review` at `max` or `ultra`: those are the person's to ask for.
 6. Write the audit input as `.sddpp/audit-input.json`:
 
    ```json

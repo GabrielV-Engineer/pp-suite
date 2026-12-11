@@ -13,6 +13,7 @@ import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs
 import { pendingGlances } from './glance.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
 import { pendingOutside } from './guide.mjs';
+import { stepsFor } from './steps.mjs';
 
 const RED = '/pp-red';
 const GREEN = '/pp-green';
@@ -136,7 +137,8 @@ function answeredOf(model, steps, { answers = [], now = Date.now() / 1000 } = {}
 
 export function nextSteps(model, subjects, errors = [], facts = {}) {
   const steps = stepsOf(model, subjects, errors, facts);
-  return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects) };
+  const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
+  return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -406,5 +408,7 @@ export function nextJson(next) {
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),
     // commands the person types in Claude Code; never run by the agent
     suggest: (next.suggest ?? []).map((s) => ({ command: s.command, why: s.why })),
+    // Claude Code commands the slice in progress runs, in their phase (docs/how-it-works.md#steps): read by /pp-build and /pp-audit
+    steps: (next.steps ?? []).map((s) => ({ id: s.id, phase: s.phase, command: s.command, why: s.why })),
   };
 }

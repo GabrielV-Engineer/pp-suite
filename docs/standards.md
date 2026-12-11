@@ -250,7 +250,7 @@ tests. So the choice is one standard, and the commands are rows of a table of st
 | Choice | What runs when a slice closes |
 |---|---|
 | `none` | Nothing beyond the tests and `ppc check-git` |
-| `light` | `/code-review low` before a feature or fix slice closes; each finding it reports becomes proposed debt |
+| `light` | `/code-review low` before a skeleton, feature or fix slice closes; each finding it reports becomes proposed debt |
 | `full` | `light`, plus `/simplify` before the audit, which changes code inside the slice's components |
 | `custom` | The person's own words, for a review done another way |
 
