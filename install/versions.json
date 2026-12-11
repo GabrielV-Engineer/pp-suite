@@ -1,25 +1,28 @@
 {
-  "checked": "2026-10-26",
+  "checked": "2026-12-11",
   "node": {
     "min": 22,
     "tested": "24.21.0"
   },
   "python": {
-    "tested": "3.14.8"
+    "tested": "3.14.10"
   },
   "speckit": {
-    "version": "1.2.4.dev0",
-    "commit": "67e0f7294e6e728ab60bf7b4590deb470448bc2d",
+    "version": "1.5.0",
+    "commit": "5e688358d1b016b4ea9ff0c06d463e0a526bdecf",
     "repository": "https://github.com/github/spec-kit",
-    "note": "Tested at this commit (a development build after release v1.2.3). The published release v1.2.3 was not tested."
+    "note": "Release v1.5.0, tested 2026-12-11: ppc init --apply on a copy of examples/todo-app in a scratch directory (every check ok), and the session-start and guard hooks run through its event dispatcher. The earlier pin was the development build 1.2.4.dev0 (commit 67e0f72)."
   },
   "claude_code": {
-    "tested": "2.1.310"
+    "tested": "2.1.345",
+    "note": "2026-12-11: one non-interactive orientation run on the scratch project above (2 turns; it ran ppc next and said the approval is the person's). Not an interactive session."
   },
   "the_architect": {
     "version": "2.6.0",
-    "commit": "a25b09e85933e227e50464ee007428a59f90aa0b",
-    "repository": "https://github.com/Hainrixz/the-architect"
+    "commit": "40b57bd3006f959ea9f395df8c1dc9ab5871b58e",
+    "repository": "https://github.com/soyenriquerocha/the-architect",
+    "author": "Enrique Rocha (@soyenriquerocha)",
+    "note": "The repository moved from Hainrixz/the-architect. This commit differs from a25b09e, the one the interview was run with, only in LICENSE, a new NOTICE, the README footer and a copyright comment in SKILL.md (read 2026-12-11); the interview was not run again. MIT; its NOTICE asks for visible credit to the author."
   },
   "capture": {
     "note": "Recommended, never required: /pp-design ui offers the three for the kind of project when no capture tool is found, and the person decides. `seen` is the latest version on npm on the date in `checked_capture`, not a tested version; null when the tool is not on npm.",

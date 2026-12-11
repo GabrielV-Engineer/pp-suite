@@ -36,7 +36,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
 }
 
 /** A pretend machine: which commands exist and what they answer. Everything else is "not found". */
-function machine({ specify = `specify ${pins.speckit.version}`, claude = '2.1.310 (Claude Code)', extensions = [], presets = [], python = true, node = '24.21.0' } = {}) {
+function machine({ specify = `specify ${pins.speckit.version}`, claude = `${pins.claude_code.tested} (Claude Code)`, extensions = [], presets = [], python = true, node = '24.21.0' } = {}) {
   const calls = [];
   const probe = (cmd, args, opts) => {
     calls.push([cmd, ...args]);

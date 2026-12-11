@@ -162,9 +162,9 @@ and how they map to Spec Kit and OpenSpec are in [how it works](docs/how-it-work
 
 ## Quick start
 
-Needs [Claude Code](https://code.claude.com) (tried with 2.1.310), Node 22+, Python 3, git, and
-[Spec Kit](https://github.com/github/spec-kit) at the commit in [`install/versions.json`](install/versions.json).
-Install [The Architect](https://github.com/Hainrixz/the-architect) in Claude Code for the design interview.
+Needs [Claude Code](https://code.claude.com) (tried with 2.1.345), Node 22+, Python 3, git, and
+[Spec Kit](https://github.com/github/spec-kit) at the release in [`install/versions.json`](install/versions.json) (v1.5.0).
+Install [The Architect](https://github.com/soyenriquerocha/the-architect), by Enrique Rocha, in Claude Code for the design interview.
 
 ```bash
 git clone https://github.com/GabrielV-Engineer/pp-suite.git
@@ -206,7 +206,7 @@ upgraded on its own.
 | Built on | What it brings to the workflow | Why this one |
 |---|---|---|
 | **[Claude Code](https://code.claude.com)** | Where everything runs: skills carry each step, hooks enforce the rules | A hook runs every time; a request in a prompt can be forgotten. Enforcement is what keeps the agent from drifting, and Claude Code's hooks make it possible |
-| **[The Architect](https://github.com/Hainrixz/the-architect)** | The design interview | It asks the right questions and checks versions live, so the agent starts from facts instead of guesses. We keep its design and drop its build plan, which is ordered by layers |
+| **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | The design interview | It asks the right questions and checks versions live, so the agent starts from facts instead of guesses. We keep its design and drop its build plan, which is ordered by layers |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | The installer that puts our skills and hooks into a project | It is widely used and already does this job well, so we build on it instead of rebuilding it. We pin one tested version |
 | **Plain Node and git** (`ppc`) | The checks, the sizes, whose turn it is | Rules must answer the same way every time, so they are ordinary code, not the agent's judgment; git is the record of what really happened |
 

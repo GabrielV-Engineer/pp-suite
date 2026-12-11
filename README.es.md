@@ -168,9 +168,9 @@ proyecto). La lista completa y su equivalencia con Spec Kit y OpenSpec están en
 
 ## Inicio rápido
 
-Necesitas [Claude Code](https://code.claude.com) (probado con 2.1.310), Node 22+, Python 3, git y
-[Spec Kit](https://github.com/github/spec-kit) en el commit de [`install/versions.json`](install/versions.json).
-Instala [The Architect](https://github.com/Hainrixz/the-architect) en Claude Code para la entrevista de diseño.
+Necesitas [Claude Code](https://code.claude.com) (probado con 2.1.345), Node 22+, Python 3, git y
+[Spec Kit](https://github.com/github/spec-kit) en la versión de [`install/versions.json`](install/versions.json) (v1.5.0).
+Instala [The Architect](https://github.com/soyenriquerocha/the-architect), de Enrique Rocha, en Claude Code para la entrevista de diseño.
 
 ```bash
 git clone https://github.com/GabrielV-Engineer/pp-suite.git
@@ -214,7 +214,7 @@ copiamos código de ninguna, salvo el mapa de Floorplan, adoptado sin cambios y 
 | Construido sobre | Qué aporta al flujo | Por qué esta |
 |---|---|---|
 | **[Claude Code](https://code.claude.com)** | Donde todo corre: las skills llevan cada paso y los hooks hacen cumplir las reglas | Un hook corre siempre; una petición en un prompt se puede olvidar. Hacer cumplir es lo que evita que el agente se desvíe, y los hooks de Claude Code lo hacen posible |
-| **[The Architect](https://github.com/Hainrixz/the-architect)** | La entrevista de diseño | Hace las preguntas correctas y verifica versiones en vivo, así el agente parte de hechos y no de suposiciones. Conservamos su diseño y dejamos su plan de construcción, ordenado por capas |
+| **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | La entrevista de diseño | Hace las preguntas correctas y verifica versiones en vivo, así el agente parte de hechos y no de suposiciones. Conservamos su diseño y dejamos su plan de construcción, ordenado por capas |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | El instalador que pone nuestras skills y hooks en un proyecto | Es muy usado y ya hace bien este trabajo, así que construimos sobre él en vez de rehacerlo. Fijamos una versión probada |
 | **Node y git simples** (`ppc`) | Las verificaciones, los tamaños, a quién le toca | Las reglas deben responder igual cada vez, así que son código común, no el juicio del agente; git es el registro de lo que realmente pasó |
 

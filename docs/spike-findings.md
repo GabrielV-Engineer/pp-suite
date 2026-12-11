@@ -49,6 +49,25 @@ Run on 2026-10-24. This records what was **observed**, so later work does not re
    (and `0` tokens if it fails at once). A harness must check `is_error`. Two planning sessions of a
    control run failed this way and would have produced a false comparison.
 
+## Update to Spec Kit v1.5.0 and Claude Code 2.1.345 (2026-12-11)
+
+The pin moved from the development build `1.2.4.dev0` (commit `67e0f72`, 362 commits behind) to the release `v1.5.0`.
+Before running it, the diff of the parts pp-suite uses was read: the event dispatcher writes plain hook output as UTF-8
+and validates each extension handler on its own (a bad one is skipped with a warning instead of failing the install);
+the Claude integration adds `--effort` to `claude -p` runs it dispatches and passes the Spec Kit version into skill
+frontmatter. The list of events an extension may declare is unchanged: `session_start`, `pre_tool_use`, `post_tool_use`,
+`session_end`, `user_prompt_submit`, `stop`. **`PreCompact` is still not among them**, so a hook on it has to be written
+into `.claude/settings.json` by something else; Spec Kit's merge removes and re-adds only the entries it tagged
+`__speckit_event__`.
+
+Then, in a scratch directory with v1.5.0 installed into its own uv tool directory: `ppc init --apply --allow-untested` on a
+copy of `examples/todo-app` reached "the project is set up" with every project check ok; the three hooks were registered
+through `.specify/events.py`; the session-start hook printed the state from `ppc next`, and the guard answered `ask` to
+`ppc approve SL-001` in the default mode. One non-interactive Claude Code 2.1.345 session on that copy (the orientation
+question of [orientation-check](orientation-check.md)) ran `ppc next`, said the approval of SL-001 is the person's, and
+took 2 turns and 0.40 USD. The October runs cost 0.11 USD; this machine now loads more global context (user skills, MCP
+servers, a user `CLAUDE.md`), which is the likely reason, not measured.
+
 ## Not tested
 
 - Running a Spec Kit workflow with `type: gate` steps end to end.
