@@ -102,6 +102,39 @@ export function sessionContext(root, options = {}) {
   return guardWarning(root) + stateContext(root, options);
 }
 
+// Claude Code cuts a PreCompact hook's output at 10,000 characters (changelog 2.1.314); these instructions stay well under it.
+export const COMPACT_CAP = 2000;
+
+/**
+ * What the summary that replaces the conversation at a compaction should keep (Claude Code's PreCompact hook uses this as
+ * its instructions). Everything pp-suite records is in files and the session start shows the state again afterwards, so the
+ * summary keeps what is only in the conversation and points at the files for the rest. Silent outside a pp-suite project.
+ */
+export function compactInstructions(root) {
+  if (!existsSync(join(root, '.architect/blueprint.yaml'))) return '';
+  let open;
+  try {
+    open = loadProject(root).slices.find((s) => s.data.status === 'in_progress');
+  } catch {
+    open = undefined;
+  }
+  const lines = ['This is a pp-suite project. Its design, plan and decisions are in files; after this summary the session start shows the state from `ppc next` again. In the summary:'];
+  if (open) {
+    const s = open.data;
+    lines.push(
+      `- Keep that slice ${s.id} "${s.title}" is in progress, in the ${s.phase ?? 'unknown'} phase; its file is ${open.file}.`,
+      `- Keep the ids of its acceptance criteria and which of them are met, and its out of scope list: nothing outside it is to be built.`,
+      '- Keep what was tried and failed in this slice, and any error not yet fixed.',
+    );
+  }
+  lines.push(
+    '- Keep every decision the person made in this conversation that is not yet written in a file, in their words, and any question still open.',
+    '- Do not copy the design, the slice files or command output into the summary: name the file instead.',
+    '- Approvals and decisions remain the person\'s: never record one as given unless the person gave it.',
+  );
+  return `${lines.join('\n')}\n`.slice(0, COMPACT_CAP);
+}
+
 function stateContext(root, options = {}) {
   if (!existsSync(join(root, '.architect/blueprint.yaml'))) {
     // set up but not designed yet: the first step, not silence; anywhere else the hook stays silent

@@ -33,6 +33,17 @@ files Claude edited but not git, `.sddpp/active.json` or what `ppc` wrote, `/pp`
 Status: tested through `ppc next` and the session start on a real repository; whether the person follows the suggestion is not
 measured.
 
+**What a compaction keeps.** When Claude Code compacts a long conversation (by itself, or on `/compact`), a `PreCompact` hook's output
+becomes the instructions of the summary. pp-suite's (`precompact.py`, which runs `ppc session --compact`) asks the summary to keep the
+slice in progress, its phase and file, which acceptance criteria are met, its out of scope, what failed, and the person's decisions that
+are not yet in a file; to name files instead of copying them; and never to record an approval the person did not give. It always exits 0,
+so it never blocks a compaction, and says nothing outside a pp-suite project. After the compaction the session start shows `ppc next`
+again. Spec Kit cannot register this hook (its events have no compaction), so `ppc init` writes it into `.claude/settings.json` itself,
+merged with what is there; Spec Kit's own merge keeps it, because it only touches the entries it tagged. Status: tested (the merge
+keeps Spec Kit's hooks even when they are written after the plan), installed against Spec Kit v1.5.0 in a scratch project, kept
+after Spec Kit removed and re-added an extension, and run there with a slice in progress. **Not seen in a real compaction**: what
+the summary keeps is not checked.
+
 The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
 `/pp-audit`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
 command files and removes the long names Spec Kit gives them (`/speckit-sddpp-cycle-build` and the like). The names follow Spec

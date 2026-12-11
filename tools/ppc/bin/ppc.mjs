@@ -15,7 +15,7 @@ import { apply, plan as installPlan, renderPlan, InstallError } from '../src/ins
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { applyChange, decideChange, openChange } from '../src/changes.mjs';
-import { sessionContext, gitSubjects, gitUserName, buildFacts, panelAnswers } from '../src/session.mjs';
+import { sessionContext, compactInstructions, gitSubjects, gitUserName, buildFacts, panelAnswers } from '../src/session.mjs';
 import { renderAdditions } from '../src/additions.mjs';
 import { SURFACES, renderRubric } from '../src/rubric.mjs';
 import { ROLES, renderTools, renderHave, checkTools, renderChecks } from '../src/tools.mjs';
@@ -38,7 +38,8 @@ const USAGE = `ppc — pp-suite contract tool
     ppc rules                            list every rule the checks can emit
 
   Setup
-    ppc session [dir]                    print the state for the start of a session (a hook shows it to the agent); silent outside a project
+    ppc session [dir] [--compact]        print the state for the start of a session (a hook shows it to the agent); silent outside a project
+                                         --compact: what a compaction's summary should keep (the PreCompact hook)
     ppc constitution [dir] [--check]     write the short block of project rules into CLAUDE.md; --check only verifies it is current
     ppc contract                         print where the contract's schemas, document and worked example are
     ppc init [dir] [--apply] [--shim] [--update] [--allow-untested] [--specify <path>]
@@ -169,7 +170,7 @@ const OPTIONS = {
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
   finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
-  constitution: ['--check'], session: [], contract: [], init: ['--apply', '--shim', '--update', '--allow-untested', '--specify'],
+  constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--shim', '--update', '--allow-untested', '--specify'],
   prompt: ['--task', '--stdout', '--force'], status: [],
 };
 
@@ -672,7 +673,7 @@ switch (command) {
     break;
   }
   case 'session':
-    process.stdout.write(sessionContext(dirAt(0)));
+    process.stdout.write(flags.has('--compact') ? compactInstructions(dirAt(0)) : sessionContext(dirAt(0)));
     break;
   case 'contract': {
     const suite = resolve(new URL('../../..', import.meta.url).pathname);

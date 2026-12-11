@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND } from '../src/install.mjs';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
 
@@ -27,6 +27,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
       writeFileSync(join(dir, '.gitignore'), 'node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n');
+      writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
     }
     spawnSync('git', ['add', '-A'], { cwd: dir });
     spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir });
@@ -149,7 +150,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -344,7 +345,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -653,4 +654,53 @@ test('plan: an unreadable tools file is said so without quoting it, and blocks n
   assert.match(check(p, 'tools-inventory').found, /could not be read/);
   assert.doesNotMatch(JSON.stringify(p), /SECRET-TEXT/);
   assert.deepEqual(p.blocked, []);
+});
+
+// ── the compaction hook (PreCompact) ─────────────────────────────
+// Spec Kit's events cannot register it (no compaction event in its list, v1.5.0 included), so init writes it into
+// .claude/settings.json itself, untagged: Spec Kit's merge removes and re-adds only the entries it tagged __speckit_event__.
+const SPECKIT_SETTINGS = { permissions: { allow: ['Bash(ppc next *)'] }, hooks: { SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: 'python3 .specify/events.py speckit.sddpp-cycle.session-start session_start 60', __speckit_event__: true }] }] } };
+const compactEntries = (text) => (JSON.parse(text).hooks?.PreCompact ?? []).flatMap((e) => e.hooks).filter((h) => h.command === COMPACT_HOOK_COMMAND);
+
+test('withCompactHook adds one untagged PreCompact entry and keeps everything else, once', () => {
+  const once = withCompactHook(JSON.stringify(SPECKIT_SETTINGS));
+  const data = JSON.parse(once);
+  assert.deepEqual(data.permissions, SPECKIT_SETTINGS.permissions);
+  assert.deepEqual(data.hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
+  assert.equal(compactEntries(once).length, 1);
+  assert.equal(compactEntries(once)[0].__speckit_event__, undefined);
+  assert.equal(withCompactHook(once), once, 'a second run changes nothing');
+  assert.equal(compactEntries(withCompactHook('')).length, 1, 'no settings file yet');
+});
+
+test('withCompactHook refuses settings that are not JSON, rather than overwrite them', () => {
+  fails(() => withCompactHook('{ "hooks": '), /settings\.json.*not valid JSON/);
+});
+
+test('plan: the compaction hook and its script are verified', (t) => {
+  const dir = project(t, { specify: true });
+  rmSync(join(dir, '.claude/settings.json'));
+  mkdirSync(join(dir, '.specify/extensions/sddpp-cycle/scripts/python'), { recursive: true });
+  const status = () => check(plan(dir, env(machine(installed))), 'compact-hook').status;
+  assert.equal(status(), 'missing');
+  writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(JSON.stringify(SPECKIT_SETTINGS)));
+  assert.equal(status(), 'missing', 'the hook alone is not enough: its script must be there');
+  writeFileSync(join(dir, '.specify/extensions/sddpp-cycle/scripts/python/precompact.py'), '#');
+  assert.equal(status(), 'ok');
+});
+
+test('apply: the compaction hook is merged when it runs, so the hooks Spec Kit wrote in an earlier step survive', (t) => {
+  const fresh = project(t);
+  // the fake `specify extension add` writes Spec Kit's hooks, as the real one does, after the plan was made
+  const run = (command) => {
+    if (command.join(' ').includes('extension add')) {
+      mkdirSync(join(fresh, '.claude'), { recursive: true });
+      writeFileSync(join(fresh, '.claude/settings.json'), JSON.stringify(SPECKIT_SETTINGS));
+    }
+    return { status: 0, stderr: '' };
+  };
+  apply(fresh, env(machine()), { run });
+  const text = readFileSync(join(fresh, '.claude/settings.json'), 'utf8');
+  assert.deepEqual(JSON.parse(text).hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
+  assert.equal(compactEntries(text).length, 1);
 });
