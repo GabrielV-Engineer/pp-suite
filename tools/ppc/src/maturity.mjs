@@ -91,22 +91,34 @@ export function verifyEvidence(text, cand, ev) {
 export function gradeFile({ file, text, candidates, answers, notApplicable = {}, history = { tests: null, mutation: null } }) {
   const lineCount = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
   const fails = [];
+  const items = [];
   let unclassified = 0;
   for (const c of candidates) {
-    if (notApplicable[c.criterion]) continue;
+    if (notApplicable[c.criterion]) {
+      items.push({ criterion: c.criterion, line: c.line, verdict: 'n/a', by: 'rule', why: notApplicable[c.criterion] });
+      continue;
+    }
     const a = answers.get(keyOf(c));
     if (!a) {
       unclassified++;
+      items.push({ criterion: c.criterion, line: c.line, verdict: null });
       continue;
     }
-    if (a.verdict === 'fail') fails.push({ criterion: c.criterion, line: c.line, finding: a.finding });
-    else {
+    if (a.verdict === 'fail') {
+      fails.push({ criterion: c.criterion, line: c.line, finding: a.finding });
+      items.push({ criterion: c.criterion, line: c.line, verdict: 'fail', by: 'reviewer', finding: a.finding });
+    } else {
       const why = verifyEvidence(text, c, a.evidence);
-      if (why !== 'ok') fails.push({ criterion: c.criterion, line: c.line, rejected: why, finding: { problem: `the evidence for "${a.verdict}" does not hold (${why})`, kind: criterion(c.criterion).dimension } });
+      if (why !== 'ok') {
+        const finding = { problem: `the evidence for "${a.verdict}" does not hold (${why})`, kind: criterion(c.criterion).dimension };
+        fails.push({ criterion: c.criterion, line: c.line, rejected: why, finding });
+        items.push({ criterion: c.criterion, line: c.line, verdict: 'fail', by: 'check', finding, rejected: why });
+      } else items.push({ criterion: c.criterion, line: c.line, verdict: a.verdict, by: 'reviewer', quote: a.evidence.quote });
     }
   }
+  const asked = candidates.filter((c) => !notApplicable[c.criterion]).length;
   const checks = { size: { lines: lineCount, ok: lineCount <= MAX_FILE_LINES }, tests: history.tests, mutation: history.mutation };
-  const base = { file, candidates: candidates.length, classified: candidates.length - unclassified, fails, checks };
+  const base = { file, candidates: asked, classified: asked - unclassified, not_applicable: candidates.length - asked, fails, items, checks };
   if (unclassified) return { ...base, status: 'not graded', level: null, unclassified };
   const failsAt = (level) => fails.some((f) => criterion(f.criterion).level === level);
   const extra = { mvp: true, production: checks.size.ok && checks.tests !== false, hardened: checks.mutation !== false };
@@ -245,10 +257,9 @@ export function maturityOverview(root, { model = loadProject(root) } = {}) {
   return (model.blueprint?.data.components ?? []).map((c) => {
     const r = maturityReport(root, c.id, { model });
     return { component: c.id, needed: r.needed.level, files: r.rollup.files, graded: r.rollup.graded, at_needed: r.rollup.at_needed,
-      unclassified: r.rollup.candidates - r.rollup.classified - notApplicableCount(r), recorded: r.recorded, stale_rubric: r.stale_rubric };
+      unclassified: r.rollup.candidates - r.rollup.classified, recorded: r.recorded, stale_rubric: r.stale_rubric };
   });
 }
-const notApplicableCount = (r) => r.files.reduce((s, f) => s + (f.candidates - f.classified - (f.unclassified ?? 0)), 0);
 
 const INSTRUCTIONS = `You review code you have never seen, with no other context about the project. You may read the files.
 Answer every candidate below, once, by its id, and nothing else.
