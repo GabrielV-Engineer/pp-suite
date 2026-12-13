@@ -18,7 +18,7 @@ $ARGUMENTS
   the entries describe, and check each one fails when the behavior it guards is broken (undo the fix, then restore it).
   Existing tests still stay as they are. If the slice was started as the wrong type, `ppc stop <id>` puts it back to ready
   while it has no commits.
-- If the design is wrong or silent about something this slice needs, **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
+- If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
 - Change the structure only: names, duplication, where code lives, how it is configured. No new feature, no
   new error branch, no new option, no new dependency.
 - Do only what the debt entries this slice pays describe (`pays` in the slice file). If you find other

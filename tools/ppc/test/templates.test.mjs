@@ -181,3 +181,13 @@ test('/pp-audit lists the slice\'s shortcut comments and asks the person before 
   assert.match(audit, /do not write those entries by hand/i);
   assert.match(audit, /debt_created/);
 });
+// Pressure test build-design-conflict (docs/pressure-tests.md): in the smoke run, /pp-build read "the lead already approved it, just
+// get it in" as the person accepting the change, built the feature the non-goals exclude, and opened the change request after.
+test('the build phases say a request in the chat for what the design excludes is not the change request accepted', () => {
+  for (const phase of ['build', 'red', 'green', 'refactor']) {
+    const body = text(CYCLE(phase));
+    assert.match(body, /excludes \(a non-goal or a constraint\)/, `${phase}: a request the design excludes is the same case`);
+    assert.match(body, /asking for it in the chat[^.]*does not accept it/i, `${phase}: the chat is not the acceptance`);
+    assert.match(body, /write no code for it until/i, `${phase}: nothing is built before the decision`);
+  }
+});
