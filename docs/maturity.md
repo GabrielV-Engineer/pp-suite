@@ -6,8 +6,8 @@ this per file and sums it up per component. A model answers the questions; `ppc`
 by fixed rules. No person grades anything. The person only decides which findings become debt.
 
 This page states the method and its limits. The numbers come from a spike, measured before any of it was built. The tests are in
-`tools/ppc/test/maturity*.test.mjs`. No agent has yet run `/pp-maturity` as a skill in a session: the spike ran the reviewer from a
-script.
+`tools/ppc/test/maturity*.test.mjs`. The spike ran the reviewer from a script. `/pp-maturity` itself has run twice as a skill
+in a headless session ([below](#the-skill-in-a-real-session-2026-12-13)).
 
 ## How a file is graded
 
@@ -136,6 +136,29 @@ project. It cost 4.76 USD of a cap of 8 USD.
 - **Bounded reads need the design.** In v2, 9 of the 12 read spots in the real project fail. That project is a local app for
   one person, so these failures are noise unless a performance target applies. This is why `M-BOUND` is `n/a` by rule without
   one.
+
+## The skill in a real session (2026-12-13)
+
+`/pp-maturity store` ran in a `claude -p` session, on Claude Sonnet 5.5. The session ran in a clone of the real Python project
+from the spike, with this version of pp-suite installed. The clone held only the files git tracks.
+
+| | Run 1 | Run 2 (the reviewer reads its worksheet from disk) |
+|---|---|---|
+| Steps run | overview, worksheet, one reviewer subagent, record, report, validate | the same |
+| Candidates | 17, in one part | 17, in one part |
+| Answers | 16 pass, 1 fail; no evidence rejected | the same verdict on each of the 17 |
+| Level | 20 of 21 files at production; `proposals.py` at mvp (a file that cannot be read is logged and skipped) | the same |
+| Cost and time | 0.43 USD, 94 s | 0.29 USD, 67 s |
+
+**What it found in the skill.** In run 1 the main agent reformatted the worksheet before giving it to the reviewer, and
+trimmed some lines, although the step said to give it exactly. It said so in its report. Since run 2 the reviewer's prompt is
+one line naming the worksheet's file, and run 2 followed it.
+
+**What it did not show.**
+- The last question (whether to propose the findings as debt) needs the question panel. A headless session has no panel, so
+  both runs asked it as text, and no person answered it.
+- `--propose-debt` was not run from the skill.
+- Two runs on one component are a check that the skill works. They do not measure agreement.
 
 ## Limits
 
