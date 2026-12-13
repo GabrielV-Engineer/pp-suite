@@ -15,7 +15,7 @@ import { apply, plan as installPlan, renderPlan, InstallError } from '../src/ins
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { applyChange, decideChange, openChange } from '../src/changes.mjs';
-import { sessionContext, compactInstructions, gitSubjects, gitUserName, buildFacts, panelAnswers } from '../src/session.mjs';
+import { sessionContext, compactInstructions, gitSubjects, gitUserName, nextFacts } from '../src/session.mjs';
 import { renderAdditions } from '../src/additions.mjs';
 import { SURFACES, renderRubric } from '../src/rubric.mjs';
 import { ROLES, renderTools, renderHave, checkTools, renderChecks } from '../src/tools.mjs';
@@ -565,7 +565,7 @@ switch (command) {
     }
     // not a git repository: the phase alone decides, as if no commit had been made yet
     const subjects = gitSubjects(root);
-    const next = nextSteps(model, subjects, findings.filter((f) => f.severity === 'error'), { ...buildFacts(root), answers: panelAnswers(root) });
+    const next = nextSteps(model, subjects, findings.filter((f) => f.severity === 'error'), nextFacts(root, model));
     const warning = skillsWarning(root, skillCommands(next));
     process.stdout.write(flags.has('--json') ? `${JSON.stringify({ ...nextJson(next), map: mapStatus(root, model), ...(warning ? { warnings: [warning] } : {}) }, null, 2)}\n` : (warning ? `${warning}\n\n` : '') + renderNext(next) + (mapLine(root, model) ? `\n${mapLine(root, model)}` : ''));
     break;

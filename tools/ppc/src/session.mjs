@@ -46,6 +46,11 @@ export function buildFacts(root) {
   return { buildsWithoutTests: new Set([...built].filter((id) => !tested.has(id))) };
 }
 
+/** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
+export function nextFacts(root, model) {
+  return { ...buildFacts(root), answers: panelAnswers(root) };
+}
+
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */
 export function panelAnswers(root) {
   let lines;
@@ -146,7 +151,7 @@ function stateContext(root, options = {}) {
     const model = loadProject(root);
     if (!model.blueprint) return 'pp-suite: this project has a design file that could not be read. `ppc validate` says why.\n';
     const findings = validateModel(model);
-    const next = nextSteps(model, gitSubjects(root), findings.filter((f) => f.severity === 'error'), { ...buildFacts(root), answers: panelAnswers(root) });
+    const next = nextSteps(model, gitSubjects(root), findings.filter((f) => f.severity === 'error'), nextFacts(root, model));
     // a session that just began has nothing to clear: the suggestions are for a conversation already under way
     const body = renderNext(next, { suggest: false });
     const text = `pp-suite: ${model.blueprint.data.project.name} (blueprint revision ${model.blueprint.data.revision}). State from \`ppc next\`:\n\n${body}${(() => { const line = sessionMapLine(root, model, options); return line ? `\n${line}` : ''; })()}`;
