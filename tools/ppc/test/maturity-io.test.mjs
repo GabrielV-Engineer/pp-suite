@@ -68,6 +68,19 @@ test('a file in another language goes through the same review: Go is asked about
   assert.equal(maturityReport(dir, 'backend').files.find((x) => x.file === 'src/cli.go').items[0].rejected, 'not found', 'a quote that is not code does not hold');
 });
 
+test('a language with no profile of its own is read by the generic one, and its comments are not evidence', (t) => {
+  const { dir, commit } = project(t);
+  commit('a job', { 'src/jobs.lua': ['local rows = db:execute("SELECT id FROM jobs WHERE owner = \'" .. owner .. "\'")', '-- bound as a parameter', ''].join('\n') });
+  const r = maturityReport(dir, 'backend');
+  assert.equal(r.rollup.unsupported, 0, 'no code file is left without detectors');
+  const asked = maturityWorksheet(dir, 'backend').candidates;
+  const sql = asked.find((c) => c.file === 'src/jobs.lua' && c.criterion === 'M-SQL');
+  assert.equal(sql.line, 1);
+  const rest = asked.filter((c) => c !== sql).map((c) => pass(c, 4, 'includes(status)'));
+  const out = recordMaturity(dir, 'backend', { answers: [...rest, pass(sql, 2, 'bound as a parameter')] });
+  assert.deepEqual(out.rejected.map((x) => x.why), ['a comment, not code'], 'a Lua comment is a claim, not evidence');
+});
+
 test('the worksheet asks only what is not answered, with the code around each candidate and the questions', (t) => {
   const { dir } = project(t);
   const w = maturityWorksheet(dir, 'backend');

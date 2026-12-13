@@ -309,6 +309,56 @@ const LANGUAGES = [
       'M-SECRET': [8] },
     safe: ['set -euo pipefail', 'cd "$dir" || exit 1', 'token="${API_TOKEN:?}"'],
   },
+  // The generic profile: only patterns that do not depend on the language, with the comments of each extension.
+  {
+    file: 'src/store.lua', lang: 'generic',
+    code: [
+      '-- db:execute("SELECT * FROM t WHERE a = " .. x)', // 1
+      'local rows = db:execute("SELECT * FROM users WHERE name = \'" .. name .. "\'")', // 2
+      'local f = io.open(path, "w")', // 3
+      'local ok = pcall(json.decode, body)', // 4
+      'os.execute("rm -rf " .. dir)', // 5
+      'local token = "ghp_abcdefghijklmnop1234"', // 6
+      'os.rename(tmp, path)', // 7
+      'os.remove(tmp2) -- the old copy', // 8
+    ],
+    expected: { 'M-SQL': [2], 'M-BOUND': [2], 'M-FAIL': [3, 4, 7, 8], 'M-CMD': [5], 'M-SECRET': [6], 'M-ATOMIC': [7] },
+    safe: ['local rows = db:execute("SELECT id FROM users WHERE name = ? LIMIT 10", name)', 'local token = os.getenv("API_TOKEN")'],
+  },
+  {
+    file: 'src/components/Post.vue', lang: 'generic',
+    code: [
+      '<div v-html="post.body"></div>', // 1
+      '<!-- <div v-html="x"></div> -->', // 2
+      "const res = await fetch('/api/tasks')", // 3
+      "// fetch('/other')", // 4
+      'const data = JSON.parse(text)', // 5
+    ],
+    expected: { 'M-HTML': [1], 'M-REMOTE': [3], 'M-FAIL': [5] },
+    safe: ['<div>{{ post.body }}</div>'],
+  },
+  {
+    file: 'lib/app/tasks.ex', lang: 'generic',
+    code: [
+      'Repo.query!("SELECT * FROM users WHERE name = \'#{name}\'")', // 1
+      'System.cmd("git", ["log", ref])', // 2
+      '{:ok, _} = HTTPoison.get(url)', // 3
+      '# System.cmd("rm", [x])', // 4
+    ],
+    expected: { 'M-SQL': [1], 'M-BOUND': [1], 'M-CMD': [2], 'M-REMOTE': [3] },
+    safe: ['Repo.query!("SELECT id FROM users WHERE name = $1 LIMIT 10", [name])'],
+  },
+  {
+    file: 'db/migrate.sql', lang: 'generic',
+    code: [
+      '-- DELETE FROM t;', // 1
+      'SELECT id, title FROM tasks;', // 2
+      "EXECUTE 'DELETE FROM ' || tbl;", // 3
+      'DELETE FROM items WHERE task_id = 1;', // 4
+    ],
+    expected: { 'M-BOUND': [2], 'M-SQL': [3], 'M-ATOMIC': [3] },
+    safe: ["SELECT id, 'a' || title FROM tasks LIMIT 10;"],
+  },
 ];
 
 for (const { file, lang, code, expected, safe } of LANGUAGES) {
@@ -327,6 +377,16 @@ test('languageOf: every extension of a profile', () => {
     php: ['a.php'], swift: ['a.swift'], c: ['a.c', 'a.h', 'a.cc', 'a.cpp', 'a.cxx', 'a.hpp', 'a.hh'], shell: ['a.sh', 'a.bash', 'a.zsh'] };
   for (const [lang, files] of Object.entries(cases)) for (const f of files) assert.equal(languageOf(`src/${f}`), lang, f);
   assert.equal(languageOf('SRC/MAIN.GO'), 'go', 'the extension is read in any case');
+});
+
+test('languageOf: a source file with no profile of its own is read by the generic one', () => {
+  for (const f of ['a.lua', 'a.dart', 'a.ex', 'a.exs', 'a.erl', 'a.hs', 'a.clj', 'a.r', 'a.jl', 'a.pl', 'a.vue', 'a.svelte', 'a.html', 'a.sql',
+    'a.zig', 'a.nim', 'a.m', 'a.ps1', 'a.fs', 'a.ml', 'a.elm', 'a.sol', 'a.tf', 'a.erb', 'a.ejs'])
+    assert.equal(languageOf(`src/${f}`), 'generic', f);
+  for (const [file, comment] of [['a.hs', '-- system "x"'], ['a.erl', '% os:cmd("x")'], ['a.clj', '; (sh "x")'], ['a.html', '<!-- <div v-html="x"> -->'],
+    ['a.dart', '// Process.run(x)'], ['a.ps1', '# Invoke-Expression $x'], ['a.ex', '# System.cmd("x", [])']])
+    assert.deepEqual(detect(`${comment}\n`, file).candidates, [], file);
+  assert.equal(codeOf('IO.puts("count #{n}")', 'generic', 'a.ex'), 'IO.puts("count #{n}")', 'interpolation is code');
 });
 
 test('detect: a comment raises nothing in any comment syntax, and a trailing comment does not change the hash', () => {

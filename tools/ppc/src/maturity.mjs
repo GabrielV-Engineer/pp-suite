@@ -78,7 +78,7 @@ export function verifyEvidence(text, cand, ev) {
   const near = [];
   for (let i = Math.max(0, ev.line - 3); i < Math.min(lines.length, ev.line + 2); i++) near.push(lines[i]);
   for (const line of near) {
-    const code = norm(codeOf(line, lang));
+    const code = norm(codeOf(line, lang, cand.file));
     if (code && (code.includes(quote) || (quote.length > 20 && code.length > 10 && quote.includes(code)))) return 'ok';
   }
   return near.some((line) => norm(line).includes(quote)) ? 'a comment, not code' : 'not found';
@@ -165,12 +165,10 @@ export function rollup(needed, files) {
 
 // ── reading the project ─────────────────────────────────────────────────────────────────────────
 
-// code in a language no detector reads: listed, so its level is not claimed, but never graded
-const OTHER_CODE = ['.sql', '.html', '.vue', '.svelte', '.go', '.rs', '.java', '.kt', '.rb', '.php', '.cs', '.swift', '.c', '.cc', '.cpp', '.h', '.hpp', '.sh'];
 const SNIPPET = 12; // lines of code either side of a candidate in the worksheet
 const FINDING_KINDS = ['security', 'reliability', 'scalability', 'maintainability', 'tests', 'operability'];
 const DEBT_KIND = { security: 'security', reliability: 'reliability', scalability: 'scalability', operability: 'operability', maintainability: 'design', tests: 'test' };
-const isCode = (file) => Boolean(languageOf(file)) || OTHER_CODE.some((ext) => file.toLowerCase().endsWith(ext));
+const isCode = (file) => Boolean(languageOf(file)); // every source file has a profile, its own or the generic one
 const fileOf = (component) => `.sddpp/maturity/${component}.yaml`;
 
 function git(root, args) {

@@ -222,7 +222,60 @@ const PROFILES = [
     },
     writes: [/\b(mv|rm|cp)\s/, /\s>>?\s*(?!\/dev\/|&)["$\w./]/, SQL_WRITE],
   },
+  // Any other source file: only what does not depend on the language (SQL in a string, secrets, well-known names of commands, sinks
+  // and remote calls). It misses more than a profile of its own would; it is there so that no code file goes unasked.
+  {
+    id: 'generic',
+    exts: [], // GENERIC_COMMENTS below
+    comment: null, // by extension: commentOf
+    rules: {
+      'M-IN': [/\b(argv|ARGV|args)\s*\[/, /\b(request|req)\.(body|query|params|form|args|json|input|get)\b/, /\bparams\s*[.[]/,
+        /\b(stdin|readline|read_line|readLine|gets)\b/, /\bSystem\.argv\b|\bcommandArgs\(|\bARGS\b/, /\$_(GET|POST|REQUEST)\b/],
+      'M-SQL': [/\b(SELECT\b.*\bFROM|INSERT INTO|UPDATE \w+ SET|DELETE FROM)\b.*(\$\{|#\{|\\\(|\$[A-Za-z_]|%s|\{[A-Za-z_]\w*\})/i,
+        /\b(SELECT\b.*\bFROM|INSERT INTO|UPDATE \w+ SET|DELETE FROM)\b.*["'`]\s*(\+\+?|\.\.?|<>|&)\s*[A-Za-z_$@(]/i,
+        /\bEXEC(UTE)?\s*(\(|IMMEDIATE\b)?[^;]*(\|\||\+)\s*\w/i],
+      'M-CMD': [/(?<![\w.:>])(system|popen|shell_exec|passthru|spawn|exec)\s*\(/,
+        /\b(os\.execute|io\.popen|System\.cmd|os:cmd|Process\.(run|start|Start)|Invoke-Expression|Start-Process)\b/, /\bshell\s*=\s*(True|true)\b/, /\brun\(`/],
+      'M-HTML': [/\bv-html\b/, /\{@html\b/, /\binnerHTML\s*=/, /\[innerHTML\]/, /\|\s*(safe|raw)\b/, /<%==|<%-|\{\{\{|\{!!/, /\bdangerouslySetInnerHTML\b/,
+        /\.html_safe\b/, /\bset:html\b/],
+      'M-PATH': [/\b(open|File\.(read|open|write)!?|readFile|io\.open|file_get_contents|fopen|readfile|send_file|sendFile)\s*\(?[^)]*\b(req|request|params|argv|ARGV|args|query|input)\b/],
+      'M-SECRET': [SECRET],
+      'M-FAIL': [/\bcatch\s*(\([^)]*\))?\s*\{\s*\}/, /\brescue\s+nil\b/, /\bpcall\(/, /\b(json|JSON|Json|Jason)\s*[.:]+\s*(parse|decode|loads?|read)!?\s*\(/,
+        /\bjson_?decode\(/i, /\b(File|file|io|fs|os)\s*[.:]+\s*(read|write|open|delete|rename|remove|unlink)\w*!?\s*\(/,
+        /\b(fopen|readFile|writeFile|file_get_contents|file_put_contents)\(/, /-ErrorAction\s+SilentlyContinue/],
+      'M-REMOTE': [/\bfetch\(/, /\baxios\b/, /\b(HTTPoison|Req|Tesla|Finch)\.\w+/, /\bhttpc:request\b/, /\bInvoke-(WebRequest|RestMethod)\b/,
+        /\bLWP::UserAgent\b/, /\bsocket\.http\b/, /\bhttp\.(get|post|put|delete|request)\(/, /\bHttpClient\b/, /\bdio\.(get|post)\(/i],
+      'M-BOUND': [SELECT_UNBOUNDED, /\.(findAll|fetchAll|fetchall)\(\s*\)/, /\bRepo\.all\b/, /\b(readdir|readDir|listdir|list_dir|wildcard|Get-ChildItem)\b/,
+        /\bFile\.ls!?\b/, /\bglob\(/],
+    },
+    writes: [SQL_WRITE, /\b(File|file|fs|io|os)\s*[.:]+\s*(write|rename|remove|delete|unlink|move)\w*!?\s*\(/, /\b(file_put_contents|writeFile|unlink|rename)\(/,
+      /\bRepo\.(insert|update|delete)\w*!?\(/],
+  },
 ];
+
+// The extensions the generic profile reads, by how their comments start.
+const GENERIC_COMMENTS = [
+  [['//'], ['.dart', '.zig', '.sol', '.d', '.fs', '.fsx', '.m', '.mm', '.cu', '.ino', '.pas', '.move', '.cairo', '.gleam', '.odin', '.hx', '.vala']],
+  [['#'], ['.ex', '.exs', '.r', '.jl', '.pl', '.pm', '.nim', '.ps1', '.psm1', '.cr', '.tcl', '.gd', '.nix', '.vy', '.coffee', '.raku', '.awk', '.fish']],
+  [['--'], ['.lua', '.hs', '.elm', '.sql', '.adb', '.ads', '.purs']],
+  [['%'], ['.erl', '.hrl']],
+  [[';'], ['.clj', '.cljs', '.cljc', '.lisp', '.el', '.scm', '.rkt']],
+  [["'"], ['.vb', '.bas', '.vbs']],
+  [['(*'], ['.ml', '.mli', '.sml']],
+  [['<!--', '//'], ['.vue', '.svelte', '.astro', '.html', '.htm']],
+  [['<!--', '<%#', '//'], ['.erb', '.ejs']],
+  [['<!--', '{{!'], ['.hbs', '.handlebars', '.mustache']],
+  [['<!--', '{#'], ['.twig', '.jinja', '.j2', '.njk']],
+  [['#', '//'], ['.tf', '.hcl']],
+];
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const GENERIC_BY_EXT = new Map();
+for (const [marks, exts] of GENERIC_COMMENTS) {
+  const alts = marks.map((m) => (m === '#' ? '#(?!\\{)' : escape(m))).join('|');
+  const block = marks.includes('//') ? '|\\*|\\/\\*' : '';
+  const comment = { full: new RegExp(`^\\s*(${alts}${block})`), trailing: new RegExp(`\\s+(${alts}).*$`) };
+  for (const ext of exts) GENERIC_BY_EXT.set(ext, comment);
+}
 const BY_ID = new Map(PROFILES.map((p) => [p.id, p]));
 const ATOMIC_WINDOW = 30; // two writes this close are treated as one multi-step write
 
@@ -232,15 +285,17 @@ const extOf = (file) => {
   return dot < 0 ? '' : name.slice(dot).toLowerCase();
 };
 
-/** The id of the profile that reads a file, or null for a file no detector reads. */
+/** The id of the profile that reads a file ('generic' for a source file with no profile of its own), or null for a file that is not code. */
 export function languageOf(file) {
   const ext = extOf(file);
-  return PROFILES.find((p) => p.exts.includes(ext))?.id ?? null;
+  return PROFILES.find((p) => p.exts.includes(ext))?.id ?? (GENERIC_BY_EXT.has(ext) ? 'generic' : null);
 }
 
-/** The code part of a line: a trailing comment is a claim, not code. */
-export function codeOf(line, lang) {
-  const { comment } = BY_ID.get(lang) ?? { comment: SLASH };
+const commentOf = (lang, file) => (lang === 'generic' ? GENERIC_BY_EXT.get(extOf(file ?? '')) : BY_ID.get(lang)?.comment) ?? SLASH;
+
+/** The code part of a line: a trailing comment is a claim, not code. The generic profile needs the file, for its comments. */
+export function codeOf(line, lang, file) {
+  const comment = commentOf(lang, file);
   return comment.full.test(line) ? '' : line.replace(comment.trailing, '').trim();
 }
 
@@ -253,7 +308,7 @@ export function detect(text, file) {
   const lang = languageOf(file);
   if (!lang) return { supported: false, candidates: [] };
   const profile = BY_ID.get(lang);
-  const lines = text.split('\n').map((l) => codeOf(l, lang));
+  const lines = text.split('\n').map((l) => codeOf(l, lang, file));
   const candidates = [];
   const seen = new Map();
   const add = (criterion, i) => {
