@@ -199,6 +199,8 @@ test('/pp-maturity gives the reviewer only the worksheet, keeps its answers as t
   assert.match(body, /Never change a verdict, an evidence quote or a finding/);
   assert.match(body, /The level is what `ppc maturity` prints/);
   assert.match(body, /only\s+\*proposed\*/, 'proposed debt is decided by the person later, not here');
+  assert.match(body, /--part <n>/, 'ppc splits the worksheet; the agent does not cut the JSON by hand');
+  assert.match(body, /left_for_later/, 'what one review does not ask is said, and waits for the next');
 });
 
 test('/pp-build holds new code to the maturity checklist the card shows, and leaves existing fails to the slice that pays them', () => {

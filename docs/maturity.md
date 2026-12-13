@@ -70,9 +70,9 @@ one with the longest literal part. If two patterns tie, it belongs to the one li
 | Where | What |
 |---|---|
 | `ppc maturity` | One line per component: the level it needs, and how many of its files reach it or how many candidates are left to classify |
-| `ppc maturity --component <id>` | The report: the level needed and why, the files at that level, the levels found, the modules, the fails by dimension, and the weakest files with their findings. `--file <path>` gives one file's answers and what it takes to reach the next level |
-| `/pp-maturity <id>\|changed\|all` | Runs the review. `ppc maturity --worksheet` writes the questions, a new subagent with no design, no `CLAUDE.md` and no conversation answers them, and `ppc maturity --record` keeps the answers, all or nothing. It then asks one question: whether to propose the findings as debt (`--propose-debt`, one proposed entry per kind, decided later like any debt) |
-| The slice card (`ppc show <id>`) | Once any component is graded: a "Maturity" row with the level each of the slice's components needs and how far it is |
+| `ppc maturity --component <id>` | The report: the level needed and why, the files at that level, the levels found, the modules, the fails by dimension, and the weakest files with their findings. When a file was read by detectors no reviewer was measured on (every profile but JavaScript and Python), a "Read by" line says so, and a file the generic profile read is marked `[generic]`. `--file <path>` gives one file's answers, which detectors read it, and what it takes to reach the next level |
+| `/pp-maturity <id>\|changed\|all` | Runs the review. `ppc maturity --worksheet` writes the questions, a new subagent with no design, no `CLAUDE.md` and no conversation answers them, and `ppc maturity --record` keeps the answers, all or nothing. One review asks at most 300 candidates, in parts of 60 that `ppc` cuts (`--part <n>`), one subagent each; the rest waits for the next review. It then asks one question: whether to propose the findings as debt (`--propose-debt`, one proposed entry per kind, decided later like any debt) |
+| The slice card (`ppc show <id>`) | Once any component is graded: a "Maturity" row with the level each of the slice's components needs and how far it is, and how many of its files were read by detectors not measured |
 | `/pp-build` | The code a slice adds must pass the checklist of the level its card shows. Existing fails are the work of the slice that pays their debt |
 | The audit (`/pp-audit`) | A slice that adds behavior to a graded component runs `/pp-maturity changed`, which asks only about the candidates whose code changed |
 | `ppc next` | Once any component is graded, it names the components not graded yet. It reads only `.sddpp/maturity/`, never the code |
@@ -154,3 +154,5 @@ project. It cost 4.76 USD of a cap of 8 USD.
 - **The generic profile misses more.** It knows no framework, so input, failures and paths are found only by common names.
   A language that matters to a project is worth a profile of its own.
 - **A file whose extension no profile lists is not code to `ppc`**, and it is not listed at all.
+- **A review has a cost cap, not a time cap.** At most 300 candidates per review, about 1.6 USD at the spike's price (0.29 USD for
+  53 candidates); a component with more is graded over several reviews, and is "not graded" until the last one.

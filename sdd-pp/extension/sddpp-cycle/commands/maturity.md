@@ -38,13 +38,16 @@ questions to the reviewer and the answers back. You never answer a candidate you
 1. Run `ppc maturity`. Pick the components: the one in `$ARGUMENTS`; for `changed`, the components of the slice in progress (`ppc
    status`), or of the slice that closed last; for `all`, every component that has candidates to classify. Say in one line which,
    and how many candidates each has. A component with nothing to classify is only reported (step 5).
-2. For each component, run `ppc maturity --worksheet --component <id>` and save the JSON to a file in your scratch folder. More than
-   60 candidates: split the `candidates` list into parts of at most 60, each with the same `instructions` and `questions`.
-3. For each worksheet (or part), start **one new subagent** with the Agent tool. Give it exactly this prompt: the worksheet's
-   `instructions`, then its `questions`, then its `candidates`, as they are in the JSON, and ask it to return only the JSON the
-   instructions describe. Run the parts in parallel when there are several. Do not add anything about the project.
-4. Save each answer as JSON in your scratch folder (join the parts into one `{ "model": ..., "answers": [...] }`) and run
-   `ppc maturity --record <file> --component <id>`. It says how many answers it kept and which evidence does not hold.
+2. For each component, run `ppc maturity --worksheet --component <id>` and save the JSON to a file in your scratch folder. It is
+   part 1 of `parts`. `ppc` splits the worksheet; never cut the JSON yourself. For each other part, run the same command with
+   `--part <n>` (2 up to `parts`) and save it. Get every part before you record anything: a record changes what is left to ask,
+   and so the parts. If `left_for_later` is not 0, this review asks only `asked` of the `total` candidates, which bounds its
+   cost. Say so in one line. The rest is asked the next time `/pp-maturity` runs on this component.
+3. For each part, start **one new subagent** with the Agent tool. Give it exactly this prompt: the part's `instructions`, then
+   its `questions`, then its `candidates`, as they are in the JSON. Ask it to return only the JSON the instructions describe.
+   Run the parts in parallel. Do not add anything about the project.
+4. Save the answers in your scratch folder as one JSON, `{ "model": ..., "answers": [...] }`, joining the answers of every part.
+   Then run `ppc maturity --record <file> --component <id>`. It says how many answers it kept and which evidence does not hold.
 5. Run `ppc maturity --component <id>` and tell the person, in a few lines: the level the component needs and why, how many of its
    files reach it, the weakest files and, for each finding, the problem and the fix in plain words. Say the line "Not a security
    audit" as it prints. Evidence that did not hold counts as a fail: say so where it happened.

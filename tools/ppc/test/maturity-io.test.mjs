@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import { loadProject } from '../src/load.mjs';
 import { validateModel } from '../src/validate.mjs';
-import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
+import { MAX_PER_REVIEW, PART_SIZE, maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
 import { repo } from './helpers.mjs';
 
 // The example's backend owns src/** and needs production (lite project, justified by the security target QA-004); the database owns
@@ -79,6 +79,29 @@ test('a language with no profile of its own is read by the generic one, and its 
   const rest = asked.filter((c) => c !== sql).map((c) => pass(c, 4, 'includes(status)'));
   const out = recordMaturity(dir, 'backend', { answers: [...rest, pass(sql, 2, 'bound as a parameter')] });
   assert.deepEqual(out.rejected.map((x) => x.why), ['a comment, not code'], 'a Lua comment is a claim, not evidence');
+});
+
+test('the worksheet comes in parts of PART_SIZE, and one review asks at most MAX_PER_REVIEW candidates', (t) => {
+  assert.equal(PART_SIZE, 60);
+  assert.equal(MAX_PER_REVIEW, 300);
+  const { dir, commit } = project(t);
+  const inputs = (n) => Array.from({ length: n }, (_, i) => `export const a${i} = (req) => req.body.a${i};`).join('\n') + '\n';
+  commit('many inputs', { 'src/many.ts': inputs(127) });
+  const one = maturityWorksheet(dir, 'backend');
+  assert.deepEqual([one.total, one.asked, one.part, one.parts, one.left_for_later, one.candidates.length], [130, 130, 1, 3, 0, 60]);
+  const all = [1, 2, 3].flatMap((part) => maturityWorksheet(dir, 'backend', { part }).candidates.map((c) => c.id));
+  assert.equal(new Set(all).size, 130, 'the parts do not overlap and together hold every candidate');
+  assert.equal(maturityWorksheet(dir, 'backend', { part: 3 }).candidates.length, 10);
+  assert.throws(() => maturityWorksheet(dir, 'backend', { part: 4 }), /part 4 of 3/);
+  assert.throws(() => maturityWorksheet(dir, 'backend', { part: 0 }), /part 0 of 3/);
+
+  commit('more inputs', { 'src/many.ts': inputs(400) });
+  const capped = maturityWorksheet(dir, 'backend');
+  assert.deepEqual([capped.total, capped.asked, capped.parts, capped.left_for_later], [403, 300, 5, 103], 'the rest waits for the next review');
+  const first = [1, 2, 3, 4, 5].flatMap((part) => maturityWorksheet(dir, 'backend', { part }).candidates);
+  recordMaturity(dir, 'backend', { answers: first.map((c) => pass(c, c.line, `req.body.a${c.line - 1}`)) });
+  const next = maturityWorksheet(dir, 'backend');
+  assert.deepEqual([next.total, next.asked, next.parts, next.left_for_later], [103, 103, 2, 0], 'the next review asks what the first left');
 });
 
 test('the worksheet asks only what is not answered, with the code around each candidate and the questions', (t) => {

@@ -73,6 +73,11 @@ test('ppc maturity refuses what it cannot do, and writes nothing', (t) => {
   assert.match(rec.stderr, /not a candidate/);
   assert.ok(!existsSync(join(dir, '.sddpp/maturity/backend.yaml')));
   assert.equal(ppc(dir, '--worksheet').status, 2, 'the worksheet is for one component');
+  const part = ppc(dir, '--worksheet', '--component', 'backend', '--part', '2');
+  assert.equal(part.status, 1);
+  assert.match(part.stderr, /part 2 of 1/);
+  const sheet = JSON.parse(ppc(dir, '--worksheet', '--component', 'backend', '--part', '1').stdout);
+  assert.deepEqual([sheet.part, sheet.parts, sheet.total], [1, 1, 3]);
 });
 
 test('ppc maturity: Go, Ruby and Lua go through the CLI like TypeScript, and none is left without detectors', (t) => {
