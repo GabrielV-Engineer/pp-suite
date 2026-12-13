@@ -116,7 +116,7 @@ everything else: one tool for one role, named because it was read, not because i
   component, kind `design`, origin `shortcut`. Done (tests; a shortcut from before the slice, one the slice added and removed, and an
   unknown `file:line` each tested; three mutations caught). **Not seen in a session.**
 - **The existing files on the card** (`src/fileindex.mjs`): its second rung, "is it already in the codebase?", is what the card of a
-  slice in progress answers (see [how it works](how-it-works.md)).
+  slice in progress answers (see [commands](commands.md)).
 
 **A pilot of the files on the card (2026-12-13), and what it does not show.** Run in a scratch directory with `claude -p` (Claude Code
 2.1.345, `claude-sonnet-5-5`), 3 runs per arm, 1.17 USD in all, with the stop rule written before any run. Both arms had pp-suite

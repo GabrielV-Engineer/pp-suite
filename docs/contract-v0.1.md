@@ -99,7 +99,7 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
   "Test policy" below.
 - Only one slice may be in progress at a time, and `.sddpp/active.json` must match it.
 - Transitions are made with `ppc approve-slice`, `start`, `approve-red`, `refactor` and `finish` (see
-  [how-it-works](how-it-works.md)); each one changes the project or, if the result would be invalid, nothing.
+  [commands](commands.md)); each one changes the project or, if the result would be invalid, nothing.
 
 ## Technical debt
 
