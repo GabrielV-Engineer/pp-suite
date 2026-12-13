@@ -219,6 +219,7 @@ Claude Code ships commands the model can run itself: `/code-review` (bugs in a d
 |---|---|---|
 | `/claude-api build-eval` | build | the slice touches a component with `calls_llm: true` in the design, and is not a spike |
 | `/simplify` | audit | the `code-review` standard is `full`, and the slice is a skeleton, feature, fix or refactor |
+| `/pp-maturity changed` | audit | a component of the slice has a maturity file (someone graded it), and the slice is a skeleton, feature or fix; pp-suite's own command, see [maturity](maturity.md) |
 | `/code-review low` | audit | the `code-review` standard is `light` or `full`, and the slice is a skeleton, feature or fix |
 | `/run` | audit | the slice builds screens |
 

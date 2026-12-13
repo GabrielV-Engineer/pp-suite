@@ -5,13 +5,15 @@
 // was skipped is a deviation the audit says in words.
 
 /**
- * What decides whether a step applies to a slice: its type, its screens, the code-review choice (`none` when undecided) and whether a
- * component it touches calls a language model (`calls_llm` in the design).
+ * What decides whether a step applies to a slice: its type, its screens, the code-review choice (`none` when undecided), whether a
+ * component it touches calls a language model (`calls_llm` in the design), and whether one has a maturity file (docs/maturity.md).
  */
 export function stepFacts(model, slice) {
   const adopted = (model.standards?.data?.standards ?? []).find((s) => s.id === 'code-review' && s.decision === 'adopt');
   const llm = new Set((model.blueprint?.data.components ?? []).filter((c) => c.calls_llm === true).map((c) => c.id));
-  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none', llm: (slice.components ?? []).some((c) => llm.has(c)) };
+  const graded = new Set((model.maturity ?? []).map((m) => m.data?.component));
+  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none', llm: (slice.components ?? []).some((c) => llm.has(c)),
+    graded: (slice.components ?? []).some((c) => graded.has(c)) };
 }
 
 // the slice types that add or change behavior; a spike only explores, and a refactor keeps behavior with its tests locked
@@ -41,6 +43,14 @@ export const STEPS = [
     command: '/code-review low',
     applies: (f) => (f.review === 'light' || f.review === 'full') && ADDS_BEHAVIOR.has(f.type),
     why: 'looks for bugs in the slice\'s diff before it closes; what it finds is fixed or recorded as debt',
+  },
+  {
+    id: 'maturity',
+    phase: 'audit',
+    skill: 'pp-maturity',
+    command: '/pp-maturity changed',
+    applies: (f) => f.graded && ADDS_BEHAVIOR.has(f.type),
+    why: 'a component of this slice has been graded: a reviewer without the project\'s context classifies only the candidates this slice changed, so its level stays true',
   },
   {
     id: 'run',
