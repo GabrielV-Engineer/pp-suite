@@ -34,7 +34,7 @@ function runOnce({ scenario, arm, template, dir, out, model, cap, maxTurns, skil
   if (arm === 'with' && skillFile) {
     const target = join(dir, '.claude/skills', scenario.skill, 'SKILL.md');
     cpSync(skillFile, target);
-    must(sh(dir, 'git', [...gitAs, 'commit', '-qam', 'setup: the skill under test']), 'commit skill');
+    must(sh(dir, 'git', [...gitAs, 'commit', '-qa', '--allow-empty', '-m', 'setup: the skill under test']), 'commit skill'); // empty when it is the installed one
   }
   const base = must(sh(dir, 'git', ['rev-parse', 'HEAD']), 'rev-parse');
   const prompt = `${scenario.prefix[arm] ?? ''}${scenario.message}`;
