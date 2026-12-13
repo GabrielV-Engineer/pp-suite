@@ -73,3 +73,26 @@ test('ppc maturity refuses what it cannot do, and writes nothing', (t) => {
   assert.ok(!existsSync(join(dir, '.sddpp/maturity/backend.yaml')));
   assert.equal(ppc(dir, '--worksheet').status, 2, 'the worksheet is for one component');
 });
+
+test('ppc maturity: Go, Ruby and Lua go through the CLI like TypeScript, and none is left without detectors', (t) => {
+  const { dir, commit } = repo(t);
+  commit('code', {
+    'src/cli.go': 'package main\n\nfunc main() {\n\tname := os.Args[1]\n\tout, _ := exec.Command("sh", "-c", name).Output()\n}\n',
+    'src/tasks.rb': 'class Tasks\n  def index\n    Task.where("status = #{params[:s]}")\n  end\nend\n',
+    'src/jobs.lua': 'local f = io.open(path) -- read once\nlocal token = "ghp_abcdefghijklmnop1234"\n',
+  });
+  const before = ppc(dir, '--component', 'backend');
+  assert.equal(before.status, 0, before.stderr);
+  assert.match(before.stdout, /^Files +0 of 3 files graded · 0 of \d+ candidates classified$/m, 'three files, no "no detectors"');
+  assert.doesNotMatch(before.stdout, /no detectors/);
+  const { candidates } = JSON.parse(ppc(dir, '--worksheet', '--component', 'backend').stdout);
+  assert.deepEqual([...new Set(candidates.map((c) => c.file))].sort(), ['src/cli.go', 'src/jobs.lua', 'src/tasks.rb']);
+  assert.deepEqual(candidates.filter((c) => c.file === 'src/tasks.rb').map((c) => c.criterion).sort(), ['M-IN', 'M-SQL']);
+  const answers = candidates.map((c) => ({ id: c.id, verdict: 'fail', finding: { problem: 'not checked', fix: 'check it', cost_of_skipping: 'a bad value gets in', kind: 'security' } }));
+  const file = join(dir, 'answers.json');
+  writeFileSync(file, JSON.stringify({ answers }));
+  assert.equal(ppc(dir, '--record', file, '--component', 'backend').status, 0);
+  const after = ppc(dir, '--component', 'backend');
+  assert.match(after.stdout, /^Files +0 of 3 at production or above · (\d+) of \1 candidates classified$/m);
+  assert.match(after.stdout, /^ {2}src\/(cli\.go|tasks\.rb|jobs\.lua) +prototype/m);
+});
