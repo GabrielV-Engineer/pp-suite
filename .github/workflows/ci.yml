@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 22 is the minimum the README states; 24 is the version in install/versions.json.
-        node: [22, 24]
+        # 22 is the minimum the README states; 24 is the version in install/versions.json; 26 is the current LTS.
+        node: [22, 24, 26]
     name: contract (Node ${{ matrix.node }})
     steps:
       - uses: actions/checkout@v7

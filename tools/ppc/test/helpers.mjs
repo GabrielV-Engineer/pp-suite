@@ -3,6 +3,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writ
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeConstitution } from '../src/constitution.mjs';
 
 export const EXAMPLE = fileURLToPath(new URL('../../../examples/todo-app/', import.meta.url));
 export const CLI = fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url));
@@ -14,7 +15,7 @@ export const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).joi
  * they build to, so closing one needs a check of the real app (ui_check); most tests are about something else, so the copy drops
  * `screens` unless `{ screens: true }` asks to keep them (a slice without screens is only a U06 warning).
  */
-export function repo(t, { screens = false } = {}) {
+export function repo(t, { screens = false, constitution = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ppc-git-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   cpSync(EXAMPLE, dir, { recursive: true });
@@ -22,6 +23,10 @@ export function repo(t, { screens = false } = {}) {
     const slices = join(dir, '.sddpp/slices');
     for (const f of readdirSync(slices)) writeFileSync(join(slices, f), readFileSync(join(slices, f), 'utf8').replace(/^screens: .*\n/m, ''));
   }
+  // a project after the hand-off has its project rules in CLAUDE.md (the example itself has none: a CLAUDE.md inside pp-suite would be
+  // loaded into the sessions that work on pp-suite); without them, `ppc next` would put `ppc constitution` first in every test.
+  // `{ constitution: false }` leaves CLAUDE.md out, for the tests of writing it.
+  if (constitution) writeConstitution(dir);
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   git('config', 'user.email', 'test@example.com');

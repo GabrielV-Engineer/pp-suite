@@ -5,7 +5,8 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, ciWorkflow } from '../src/install.mjs';
+import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
 
@@ -27,6 +28,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
       writeFileSync(join(dir, '.gitignore'), 'node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n');
+      writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
     }
     spawnSync('git', ['add', '-A'], { cwd: dir });
     spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir });
@@ -36,7 +38,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
 }
 
 /** A pretend machine: which commands exist and what they answer. Everything else is "not found". */
-function machine({ specify = `specify ${pins.speckit.version}`, claude = '2.1.310 (Claude Code)', extensions = [], presets = [], python = true, node = '24.21.0' } = {}) {
+function machine({ specify = `specify ${pins.speckit.version}`, claude = `${pins.claude_code.tested} (Claude Code)`, extensions = [], presets = [], python = true, node = '24.21.0' } = {}) {
   const calls = [];
   const probe = (cmd, args, opts) => {
     calls.push([cmd, ...args]);
@@ -112,6 +114,34 @@ test('plan: Claude Code and the Architect only inform, they never block', (t) =>
   assert.equal(check(plan(project(t), env(machine({ claude: null }))), 'claude').status, 'missing');
 });
 
+test('the pins say from which Claude Code version each feature pp-suite relies on works', () => {
+  const min = pins.claude_code.min_for;
+  assert.ok(min && Object.keys(min).length > 0);
+  for (const [feature, entry] of Object.entries(min)) {
+    assert.match(entry.version, /^\d+\.\d+\.\d+$/, feature);
+    assert.ok(entry.what.length > 20, feature);
+  }
+});
+
+test('plan: a Claude Code older than a feature needs names that feature, and still never blocks', (t) => {
+  const [feature, entry] = Object.entries(pins.claude_code.min_for).sort((a, b) => compareVersions(b[1].version, a[1].version))[0];
+  const older = entry.version.replace(/\d+$/, (n) => String(Number(n) - 1));
+  const p = plan(project(t), env(machine({ claude: `${older} (Claude Code)` })));
+  assert.equal(check(p, 'claude').status, 'differs');
+  assert.ok(check(p, 'claude').fix.includes(entry.what), feature);
+  assert.ok(!p.blocked.some((b) => b.id === 'claude'));
+  // a newer untested version still differs from the tested one, but misses no feature
+  const newer = plan(project(t), env(machine({ claude: '9.9.9 (Claude Code)' })));
+  assert.equal(check(newer, 'claude').status, 'differs');
+  assert.equal(check(newer, 'claude').fix, undefined);
+});
+
+test('compareVersions orders dotted versions by number, not by text', () => {
+  assert.ok(compareVersions('2.1.95', '2.1.314') < 0);
+  assert.ok(compareVersions('2.1.314', '2.1.314') === 0);
+  assert.ok(compareVersions('2.2.0', '2.1.999') > 0);
+});
+
 test('plan: a directory that is not a git repository blocks, since ppc reads git', (t) => {
   const p = plan(project(t, { git: false }), env(machine(installed)));
   assert.ok(p.blocked.some((b) => b.id === 'git-repo'));
@@ -121,7 +151,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -316,7 +346,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -625,4 +655,100 @@ test('plan: an unreadable tools file is said so without quoting it, and blocks n
   assert.match(check(p, 'tools-inventory').found, /could not be read/);
   assert.doesNotMatch(JSON.stringify(p), /SECRET-TEXT/);
   assert.deepEqual(p.blocked, []);
+});
+
+// ── the compaction hook (PreCompact) ─────────────────────────────
+// Spec Kit's events cannot register it (no compaction event in its list, v1.5.0 included), so init writes it into
+// .claude/settings.json itself, untagged: Spec Kit's merge removes and re-adds only the entries it tagged __speckit_event__.
+const SPECKIT_SETTINGS = { permissions: { allow: ['Bash(ppc next *)'] }, hooks: { SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: 'python3 .specify/events.py speckit.sddpp-cycle.session-start session_start 60', __speckit_event__: true }] }] } };
+const compactEntries = (text) => (JSON.parse(text).hooks?.PreCompact ?? []).flatMap((e) => e.hooks).filter((h) => h.command === COMPACT_HOOK_COMMAND);
+
+test('withCompactHook adds one untagged PreCompact entry and keeps everything else, once', () => {
+  const once = withCompactHook(JSON.stringify(SPECKIT_SETTINGS));
+  const data = JSON.parse(once);
+  assert.deepEqual(data.permissions, SPECKIT_SETTINGS.permissions);
+  assert.deepEqual(data.hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
+  assert.equal(compactEntries(once).length, 1);
+  assert.equal(compactEntries(once)[0].__speckit_event__, undefined);
+  assert.equal(withCompactHook(once), once, 'a second run changes nothing');
+  assert.equal(compactEntries(withCompactHook('')).length, 1, 'no settings file yet');
+});
+
+test('withCompactHook refuses settings that are not JSON, rather than overwrite them', () => {
+  fails(() => withCompactHook('{ "hooks": '), /settings\.json.*not valid JSON/);
+});
+
+test('plan: the compaction hook and its script are verified', (t) => {
+  const dir = project(t, { specify: true });
+  rmSync(join(dir, '.claude/settings.json'));
+  mkdirSync(join(dir, '.specify/extensions/sddpp-cycle/scripts/python'), { recursive: true });
+  const status = () => check(plan(dir, env(machine(installed))), 'compact-hook').status;
+  assert.equal(status(), 'missing');
+  writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(JSON.stringify(SPECKIT_SETTINGS)));
+  assert.equal(status(), 'missing', 'the hook alone is not enough: its script must be there');
+  writeFileSync(join(dir, '.specify/extensions/sddpp-cycle/scripts/python/precompact.py'), '#');
+  assert.equal(status(), 'ok');
+});
+
+test('apply: the compaction hook is merged when it runs, so the hooks Spec Kit wrote in an earlier step survive', (t) => {
+  const fresh = project(t);
+  // the fake `specify extension add` writes Spec Kit's hooks, as the real one does, after the plan was made
+  const run = (command) => {
+    if (command.join(' ').includes('extension add')) {
+      mkdirSync(join(fresh, '.claude'), { recursive: true });
+      writeFileSync(join(fresh, '.claude/settings.json'), JSON.stringify(SPECKIT_SETTINGS));
+    }
+    return { status: 0, stderr: '' };
+  };
+  apply(fresh, env(machine()), { run });
+  const text = readFileSync(join(fresh, '.claude/settings.json'), 'utf8');
+  assert.deepEqual(JSON.parse(text).hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
+  assert.equal(compactEntries(text).length, 1);
+});
+
+// ── the CI workflow (layer 7): written once when the CI standard is github, never overwritten ─────
+const suiteGit = (...args) => spawnSync('git', args, { cwd: SUITE, encoding: 'utf8' }).stdout.trim();
+const withCi = (dir, choice) => {
+  mkdirSync(join(dir, '.sddpp'), { recursive: true });
+  writeFileSync(join(dir, '.sddpp/standards.yaml'), `standards:\n  - id: ci\n    decision: adopt\n    choice: ${choice}\n    decided_by: owner\n    decided_on: 2026-12-11\n`);
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'standards'], { cwd: dir });
+  return dir;
+};
+
+test('ciWorkflow: checks out the whole history and pp-suite at one commit, then runs validate --strict and check-git', () => {
+  const text = ciWorkflow({ repository: 'someone/pp-suite', ref: 'a'.repeat(40), node: '24' });
+  const doc = parseYaml(text);
+  const steps = Object.values(doc.jobs)[0].steps;
+  assert.equal(steps[0].with['fetch-depth'], 0, 'check-git reads every commit');
+  assert.deepEqual(steps[1].with, { repository: 'someone/pp-suite', ref: 'a'.repeat(40), path: '.pp-suite' });
+  const runs = steps.map((s) => s.run).filter(Boolean).join('\n');
+  assert.match(runs, /ppc\.mjs validate \. --strict/);
+  assert.match(runs, /ppc\.mjs check-git \./);
+  assert.deepEqual(doc.permissions, { contents: 'read' });
+  assert.match(text, /never overwrites/);
+});
+
+test('plan: the CI standard github writes .github/workflows/pp.yml, pinned to the commit of this pp-suite', (t) => {
+  const dir = withCi(project(t, { specify: true }), 'github');
+  const step = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow');
+  assert.equal(step.target, join(dir, '.github/workflows/pp.yml'));
+  assert.equal(step.done, false);
+  assert.ok(step.content.includes(`ref: ${suiteGit('rev-parse', 'HEAD')}`));
+  const origin = /github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/.exec(suiteGit('remote', 'get-url', 'origin'))?.[1];
+  if (origin) assert.ok(step.content.includes(`repository: ${origin}`), origin);
+});
+
+test('plan: no workflow for another CI choice or no standards, and one that exists is never touched', (t) => {
+  for (const dir of [withCi(project(t, { specify: true }), 'local'), withCi(project(t, { specify: true }), 'gitlab'), project(t, { specify: true })]) {
+    assert.ok(!plan(dir, env(machine(installed))).steps.some((s) => s.id === 'ci-workflow'));
+  }
+  const dir = withCi(project(t, { specify: true }), 'github');
+  mkdirSync(join(dir, '.github/workflows'), { recursive: true });
+  writeFileSync(join(dir, '.github/workflows/pp.yml'), 'name: mine\n');
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'own workflow'], { cwd: dir });
+  assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow').done, true);
+  apply(dir, env(machine(installed)), { run: () => ({ status: 0 }) });
+  assert.equal(readFileSync(join(dir, '.github/workflows/pp.yml'), 'utf8'), 'name: mine\n');
 });

@@ -2,6 +2,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { matchesGlob } from './globs.mjs';
 import { modeOf, testPolicy, PAYERS, touchesDebt, testsOpen, redrawFirst } from './policy.mjs';
 import { STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
@@ -55,6 +56,7 @@ export const RULES = {
   C08: 'A commit of a slice changes the design (.architect/), which is read-only for a build.',
   C09: 'A commit of a slice changes files that belong to a component the slice does not list.',
   C10: 'A commit named for a slice (build, red, green, refactor or structural) changes hand-written code and is not in its audit.',
+  C11: 'A commit of a slice changes source code in a folder that no component claims, when the components declare paths.',
   A01: 'An ADR lacks a required section.',
   W01: 'A work slice does not state what it leaves out of scope.',
   W02: 'Evidence has expired and must be re-checked.',
@@ -80,13 +82,14 @@ export const RULES = {
   S04: 'The experience standard is adopted, a slice closed that meets a performance or usability target, and no command that measures is declared.',
   R01: 'A review is of a capability the design does not have.',
   R02: 'A finding a review lists is not in the debt register, or that entry does not name this review as its origin.',
-  S01: 'A standard (security, observability, git, CI, experience) is undecided, or there is no standards file (always a warning).',
+  S01: 'A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file (always a warning).',
   S02: 'A standard decided "later" has a trigger that has now happened, so it should be decided again.',
   S03: 'Security, observability or experience is adopted and the design has no quality attribute of that kind (security, operability, usability).',
   K01: 'A role in the tools file is not one pp-suite knows, or is listed twice.',
   K02: 'A role decided "later" has a trigger that has now happened, so it should be decided again.',
   U08: 'A slice still to be built names a screen whose approved mockup must be redrawn first (redraw_before in ui.md).',
   W12: 'A fix slice still to be built has no "## Reproduction" section with Severity, Seen by and How to reproduce.',
+  W13: 'A component declares data contracts and, though one of its slices has closed, no file in git matches one of them.',
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
   X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
@@ -218,6 +221,16 @@ export function validateModel(model, { now = new Date() } = {}) {
       if (!dep || depId === c.id) continue;
       if (c.kind === 'frontend' && dep.kind === 'database') error('D02', model.blueprint.file, `${c.id} (frontend) depends directly on ${depId} (database); it should go through a backend`);
       if (c.kind === 'database' && ['frontend', 'backend'].includes(dep.kind)) error('D02', model.blueprint.file, `${c.id} (database) depends on ${depId} (${dep.kind}), which sits above it`);
+    }
+  }
+
+  // ── W13: the data contracts a component declares exist once it has a closed slice (layer 4). Unknown outside git: nothing said ──
+  if (Array.isArray(model.trackedFiles)) {
+    for (const c of bp.components.filter((x) => Array.isArray(x.contracts))) {
+      const closed = model.slices.map((e) => e.data).find((s) => s?.status === 'done' && (s.components ?? []).includes(c.id));
+      if (!closed) continue;
+      const missing = c.contracts.filter((glob) => !model.trackedFiles.some((f) => matchesGlob(glob, f)));
+      if (missing.length) warn('W13', model.blueprint.file, `${c.id} declares the contract ${missing.join(', ')} and no file in git matches it, though ${closed.id} has closed: write it in the next slice of ${c.id}, or change the design through a change request`);
     }
   }
 
@@ -509,7 +522,7 @@ export function validateModel(model, { now = new Date() } = {}) {
 
   // ── standards: S01 to S03 (all warnings: deciding them never holds the work up) ──
   const standardsFile = '.sddpp/standards.yaml';
-  if (!model.standards) warn('S01', standardsFile, 'no standards are decided (security, observability, git, CI); see them with `ppc standards` and decide them with `ppc ask standards`');
+  if (!model.standards) warn('S01', standardsFile, 'no standards are decided (security, observability, git, CI, experience, code review); see them with `ppc standards` and decide them with `ppc ask standards`');
   else {
     const found = schemaFindings('standards', model.standards.data, standardsFile);
     out.push(...found);

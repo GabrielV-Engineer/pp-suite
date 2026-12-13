@@ -99,6 +99,20 @@
             "allOf": [{ "if": { "properties": { "used": { "const": false } }, "required": ["used"] }, "else": { "not": { "required": ["reason"] } } }]
           }
         },
+        "steps": {
+          "type": "array",
+          "description": "For each Claude Code command the cycle's steps table called for in this slice (docs/how-it-works.md#steps): whether it ran, from the record the hook keeps. `used` is null when nothing was recorded for the slice. A step skipped on purpose is said in `deviations`.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "command", "used"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+              "command": { "type": "string", "pattern": "^/[a-z]" },
+              "used": { "type": ["boolean", "null"] }
+            }
+          }
+        },
         "suite": {
           "type": "object",
           "additionalProperties": false,

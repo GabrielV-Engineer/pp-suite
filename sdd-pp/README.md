@@ -41,5 +41,5 @@ specify extension add /path/to/pp-suite/sdd-pp/extension/sddpp-guard --dev
 specify extension add /path/to/pp-suite/sdd-pp/extension/sddpp-cycle --dev
 ```
 
-Tested against Spec Kit at commit `67e0f72` (`1.2.4.dev0`). Pin the version you use. Read the guard
+Tested against Spec Kit release `v1.5.0` (commit `5e68835`); earlier against the development build `1.2.4.dev0`. Pin the version you use. Read the guard
 script before installing it: extensions run code on your machine.

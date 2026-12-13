@@ -23,6 +23,38 @@ building, the debt of an audit, the approval of the slices just planned) asks it
 (`sdd-pp/shared/when-the-person-decides.md`); none sends the person to a terminal.
 
 The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
+**Claude Code commands only the person can type.** Some of Claude Code's own commands help the flow and cannot be run by the
+agent: `/clear`, `/compact`, `/rewind` and the like are typed by the person. `ppc next` suggests one when the project's state says it
+helps, under "In Claude Code (you type it):" and in `suggest` of `--json`, never in the steps `/pp` runs; `/pp` says each in a line
+at the end. Today there is one: right after a slice is closed (the newest commit is `chore(SL-…): close slice` and no slice is in
+progress), `/clear`, because the slice's record is in `.sddpp/` and git and the session start shows the state again. The session start
+itself leaves the suggestions out, so a session that just began is not told to clear itself. After `/rewind`, which restores the
+files Claude edited but not git, `.sddpp/active.json` or what `ppc` wrote, `/pp` reads `ppc next` again before anything else.
+Two were considered and left out (2026-12-11): `/verify`, because `ppc finish` already asks a slice with screens for its
+`ui_check`; and `/run-skill-generator`, because Claude Code's own `/run`, now a [step](#steps) of every slice with screens, already
+recommends it in its report when the project has no skill of its own for launching the app (seen in the text of Claude Code 2.1.345).
+Status: tested through `ppc next` and the session start on a real repository; whether the person follows the suggestion is not
+measured.
+
+**The project rules stay current.** The block in `CLAUDE.md` is what every session loads, and `ppc constitution` generates it from
+the design, the standards, the tools and pp-suite's own text. `ppc next` and the session start generate it again in memory and compare
+it with the text between the markers: no dates, no stored hashes, no model. When it differs (the design moved to a new revision, a
+standard or a tool was decided, pp-suite was updated, someone edited inside the markers) or is missing, the first step is
+`ppc constitution`, which `/pp` runs like any plain command; text outside the markers is never compared or touched. A design with
+errors is left out, since the errors come first. Status: tested, end to end on a real repository; not seen in a session.
+
+**What a compaction keeps.** When Claude Code compacts a long conversation (by itself, or on `/compact`), a `PreCompact` hook's output
+becomes the instructions of the summary. pp-suite's (`precompact.py`, which runs `ppc session --compact`) asks the summary to keep the
+slice in progress, its phase and file, which acceptance criteria are met, its out of scope, what failed, and the person's decisions that
+are not yet in a file; to name files instead of copying them; and never to record an approval the person did not give. It always exits 0,
+so it never blocks a compaction, and says nothing outside a pp-suite project. After the compaction the session start shows `ppc next`
+again. Spec Kit cannot register this hook (its events have no compaction), so `ppc init` writes it into `.claude/settings.json` itself,
+merged with what is there; Spec Kit's own merge keeps it, because it only touches the entries it tagged. Status: tested (the merge
+keeps Spec Kit's hooks even when they are written after the plan), installed against Spec Kit v1.5.0 in a scratch project, kept
+after Spec Kit removed and re-added an extension, and run there with a slice in progress. **Not seen in a real compaction**: what
+the summary keeps is not checked.
+
+The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
 `/pp-audit`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
 command files and removes the long names Spec Kit gives them (`/speckit-sddpp-cycle-build` and the like). The names follow Spec
 Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
@@ -44,6 +76,10 @@ Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 Before 2026-11-12 these were `/speckit-architect-pp-handoff` and `-apply-cuts` (now `/pp-design`), `/speckit-sddpp-cycle-slices`
 (`/pp-plan`), `-build` and `-prompts` (`/pp-build`), `-clarify`, `-analyze`, `-converge` (`/pp-check`), `-audit`, `-red`, `-green`,
 `-refactor` and `/speckit-architect-pp-apply-change` (`/pp-change`). `ppc init --apply --update` replaces them in a project.
+
+`/pp-design`, `/pp-plan` and `/pp-change` run at high effort (`effort: high` in the skill), since a mistake in a design or a plan is
+paid for by every later slice; the rest run at the session's effort. Claude Code applies a skill's `effort` when the model invokes it
+(2.1.295); it does not apply a skill's `model`, so none is set. Whether high effort makes these better is not measured.
 
 **What counts as a person deciding.** The option of the panel that carries a decision out ends with the exact command it stands for
 (`Yes, approve it — ppc approve SL-001`). When the person picks it, a hook (`record_answer.py`) writes the answer into
@@ -80,7 +116,7 @@ boundary: an agent that can edit `.claude/settings.json` could register a hook t
 | **5. Close** (`/pp-audit`) | Review the audit and, for a slice with screens, the screenshots of the real app next to the mockups; decide the proposed debt and which slice pays it (`ppc approve DEBT-… --pay-in SL-…`) | Opens the real app for a slice with screens (`ui_check`), records debt and deviations, and says for each debt the slice was to pay whether it paid it; `ppc finish` measures the size from git |
 | **6. Design changes** | Decide (`ppc decide-change`) | If a slice finds the design wrong, it opens a change request; Architect.PP revises the design |
 
-Three optional reviews, all by a model: `/pp-check clarify` (what is unclear before building), `/pp-check analyze` (read-only: contradictions and vague criteria the rules cannot see) and `/pp-check converge` (read-only, before the audit: did the code do only what the slice promised).
+Three optional reviews, all by a model: `/pp-check clarify` (what is unclear before building), `/pp-check analyze` (read-only: contradictions and vague criteria the rules cannot see) and `/pp-check converge` (read-only, before the audit: did the code do only what the slice promised). A fourth, only when the person asks or after Claude Code moves to a new model: `/pp-check prompt-audit` runs `/claude-api prompt-audit` on the project's own `CLAUDE.md`, skills and agents (never on what pp-suite writes there, which is regenerated) and changes only the lines the person approves.
 
 Before each task the agent offers to prepare its prompts (`/pp-build prompts`): the limits of that slice, from the design.
 
@@ -144,7 +180,7 @@ The engine behind `/pp`; a person rarely types these. Each command either change
 | `ppc change-request (--slice ... \| --standard ... \| --design) --problem ... --proposal ... (--component ... \| --adr ... \| --qa ... \| --budgets)` | anyone | A slice asks for a design change, or so does an adopted standard whose gap the design must close (`--standard observability`, which needs nothing else named), or the design itself when nobody was building (`--design`); `--budgets` is for a change to the budgets or generated-file globs, which belong to no component. Records the revision it was opened at |
 | `ppc decide-change CR-NNNN --accept \| --reject --reason ... --by <name>` | **a human** | Accepts or rejects it |
 | `ppc apply-change CR-NNNN` | anyone | Marks an accepted request applied, once the design revision rose and the constitution is current |
-| `ppc constitution [--check]` | anyone | Writes the short block of project rules (about 1,300 characters, nothing copied from the design) into `CLAUDE.md` |
+| `ppc constitution [--check]` | anyone | Writes the short block of project rules (under 2,000 characters, nothing copied from the design) into `CLAUDE.md` |
 | `ppc session` | the hook | Prints the state for the start of a session; first a warning when the guard is registered but its script is missing (the dispatcher then fails open) (what `ppc next` says, including "no design yet" in a project that is set up); silent where pp-suite is not installed. Claude Code adds it to the conversation |
 | `ppc init [--apply] [--shim]` | anyone | Checks the machine and project against pinned versions; sets them up. It adds `.sddpp/uses.jsonl` and `.sddpp/answers.jsonl` to `.gitignore`: one names the MCP servers a person uses, the other holds each panel question, the option chosen and the Claude Code session id, and the guard reads it on this machine only. When the answers file is already in git, the report says so with `git rm --cached .sddpp/answers.jsonl` (found in the first real project, where it was in 100 commits) |
 | `ppc prompt [<slice>] [--task <t>]` | anyone | Writes the system, negative and (when it applies) design prompt for one task under `.sddpp/prompts/`. Offered files: edit or ignore them; it will not overwrite without `--force` |
@@ -173,6 +209,26 @@ about the additions counts as permission, so the guard lets the assistant run th
 for what the person said. Nothing checks that it was said, and nothing in `additions.yaml` records whether the person or the
 assistant typed it. Writing a decision into the file by hand stays blocked.
 
+## Steps
+
+Claude Code ships commands the model can run itself: `/code-review` (bugs in a diff), `/simplify` (cleanups, no bug hunting),
+`/run` (opens the real app) and `/claude-api build-eval` (an eval for code that calls a language model). They are steps of the cycle, not tools a person chooses among, so they are rows of one table
+(`tools/ppc/src/steps.mjs`) instead of tool roles (decided 2026-12-11). Each row says in which phase it runs and for which slices:
+
+| Step | Phase | Runs for |
+|---|---|---|
+| `/claude-api build-eval` | build | the slice touches a component with `calls_llm: true` in the design, and is not a spike |
+| `/simplify` | audit | the `code-review` standard is `full`, and the slice is a skeleton, feature, fix or refactor |
+| `/code-review low` | audit | the `code-review` standard is `light` or `full`, and the slice is a skeleton, feature or fix |
+| `/run` | audit | the slice builds screens |
+
+The slice's card (`ppc show <id>`) lists the steps that apply under "Steps", and `ppc next --json` gives them as `steps` for the
+slice in progress; `/pp-build` runs the build steps and `/pp-audit` the audit steps. The [code-review standard](standards.md#code-review-the-sixth-standard) turns
+the review rows off (`none`) or on; there is nothing else to configure. At the close `ppc finish` writes into the audit whether
+each step ran (`steps`, `used` true or false), from the same record the tools are counted from (`.sddpp/uses.jsonl`), and null
+when nothing was recorded for the slice. No rule makes a step mandatory: a step skipped on purpose is a deviation in words. The
+`max` and `ultra` levels of `/code-review` never run from the flow. Whether these steps find what the tests miss is not measured.
+
 ## Where things live
 
 Everything is files in the repository, so a session can end and the next one picks up from `ppc next`
@@ -196,3 +252,4 @@ and the slice files. See [contract-v0.1.md](contract-v0.1.md) for the layout.
 | Tests were not edited during GREEN | `ppc check-git`, in CI | The real check, read from git history |
 | Traceability and lifecycle rules | `ppc validate`, in CI | Mechanical |
 | Human approvals | `approved_by` fields, checked for presence | A record, not a signature |
+| `CLAUDE.md` follows the design and the standards | `ppc next` and the session start compare the block with a fresh rendering, and put `ppc constitution` first | Mechanical; it relies on the agent running the step |

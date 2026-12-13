@@ -5,7 +5,7 @@
 **Status: built as a Spec Kit extension (`architect-pp`), tried on one real blueprint three times.** Installed by
 `ppc init`, which turns its two commands into Claude Code skills.
 
-The design side of pp-suite. A thin layer over [The Architect](https://github.com/Hainrixz/the-architect), which does
+The design side of pp-suite. A thin layer over [The Architect](https://github.com/soyenriquerocha/the-architect) by Enrique Rocha (MIT), which does
 the interview, live version checks and the blueprint. Architect.PP does not redo that. It adds, after it:
 
 | Piece | What it does | Status |

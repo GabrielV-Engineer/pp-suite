@@ -71,3 +71,17 @@ test('converge classifies code against the slice as missing, partial, contradict
   assert.match(text, /out of scope/i);
   assert.match(text, /file:line|file and line/i);
 });
+
+// ── prompt-audit: the project's own instructions to Claude, checked for patterns written for older models ─────
+// The owner's decision (2026-12-11): /claude-api prompt-audit in each project. pp-suite's own files are regenerated, so a finding
+// in them is pp-suite's to fix, not the project's; the person's files change only where the person says yes.
+test('/pp-check prompt-audit runs /claude-api prompt-audit on the person\'s files and changes only what the person approves', () => {
+  assert.ok(manifestCommands().includes('speckit.sddpp-cycle.prompt-audit'));
+  const text = cycle('prompt-audit');
+  assert.match(text, /\/claude-api prompt-audit/);
+  for (const path of ['CLAUDE.md', '.claude/skills/', '.claude/agents/']) assert.ok(text.includes(path), path);
+  assert.match(text, /pp-suite:begin/, 'the generated block is named');
+  assert.match(text, /`pp-\*`.*`speckit-\*`|`speckit-\*`.*`pp-\*`/, 'pp-suite\'s own skills are named');
+  assert.match(text, /AskUserQuestion/);
+  assert.match(text, /never (edit|change)/i);
+});

@@ -69,6 +69,14 @@ test('it says that a person decides in the question panel, never in a terminal',
   assert.match(out, /Never send them to a terminal/);
 });
 
+// Claude Code's auto memory keeps notes across sessions (code.claude.com/docs/en/memory). A note such as "SL-012 is in progress"
+// goes stale and contradicts `ppc next` days later, so the rules every session reads say where the state is and keep it out.
+test('it says the state of the project is in files and is never saved to auto memory', () => {
+  const out = text();
+  assert.match(out, /state .*`\.sddpp\/`.*`ppc next`/i);
+  assert.match(out, /never save it to auto memory/i);
+});
+
 test('it states the cycle and the test policy that apply, and changes with them', () => {
   const m = model();
   assert.match(renderConstitution(m), /Default cycle: strict/);
@@ -91,7 +99,7 @@ test('it is the same every time: no date, no randomness, and the revision is the
 
 // ── writing it into CLAUDE.md ────────────────────────────────────
 test('write: creates CLAUDE.md with the block when there is none', (t) => {
-  const { dir } = repo(t);
+  const { dir } = repo(t, { constitution: false });
   const r = writeConstitution(dir);
   assert.equal(r.file, 'CLAUDE.md');
   assert.equal(CONSTITUTION_FILE, 'CLAUDE.md');
@@ -137,7 +145,7 @@ test('write: no longer writes Spec Kit\'s constitution file', (t) => {
 });
 
 test('write: refuses a design that does not validate', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   r.write({ '.architect/blueprint.yaml': 'nonsense: true\n' });
   assert.throws(() => writeConstitution(r.dir), (e) => e instanceof ConstitutionError);
   assert.ok(!existsSync(join(r.dir, CONSTITUTION_FILE)));
@@ -161,7 +169,7 @@ test('write: undecided additions do not hold it back, since the block copies not
 
 // ── check ────────────────────────────────────────────────────────
 test('check: missing (no file, or a file without the block), current, out of date, and edited by hand', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   assert.match(checkConstitution(r.dir)[0], /missing/);
   assert.equal(hasConstitution(r.dir), false);
   writeFileSync(join(r.dir, 'CLAUDE.md'), '# only my notes\n');
@@ -179,7 +187,7 @@ test('check: missing (no file, or a file without the block), current, out of dat
 });
 
 test('CLI: constitution writes, --check verifies, and --check fails when it is out of date', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   const run = (...args) => spawnSync(process.execPath, [CLI, 'constitution', ...args, r.dir], { encoding: 'utf8' });
   assert.equal(run('--check').status, 1);
   const wrote = run();

@@ -32,7 +32,7 @@ const DECIDES = readFileSync(`${SUITE}sdd-pp/shared/when-the-person-decides.md`,
 const CYCLE = (name) => `${SUITE}sdd-pp/extension/sddpp-cycle/commands/${name}.md`;
 const ARCHITECT = (name) => `${SUITE}architect-pp/extension/commands/${name}.md`;
 const MEETS_DECISIONS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience'].map(CYCLE), ARCHITECT('apply-change'), ARCHITECT('ui')];
-const ALL_SKILLS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompts', 'session-start'].map(CYCLE),
+const ALL_SKILLS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompt-audit', 'prompts', 'session-start'].map(CYCLE),
   ...['handoff', 'apply-cuts', 'apply-change', 'ui'].map(ARCHITECT), `${SUITE}sdd-pp/skills/pp/SKILL.md`];
 
 test('every skill that can meet a decision says how to put it to the person, in the same words', () => {
@@ -71,6 +71,17 @@ test('/pp acts on panel answers that were not carried out, and every skill runs 
   assert.match(text, /`fresh`/);
   assert.match(text, /ask that decision again/i);
   assert.match(DECIDES, /right away/i);
+});
+
+// Claude Code commands only the person can type (/clear after a close): /pp says them and never tries to run them; after
+// /rewind, which restores files Claude edited but not git or the slice state, it reads the state again first.
+test('/pp says the suggested Claude Code commands as the person\'s to type, and reads the state again after /rewind', () => {
+  const text = PP();
+  assert.match(text, /`suggest`/);
+  assert.match(text, /only the person can type/i);
+  assert.match(text, /never (try to )?run (them|it)/i);
+  assert.match(text, /\/rewind/);
+  assert.match(text, /active\.json/);
 });
 
 // Found by reading the 9 `fix` slices of the first real project (2026-11-19): a fix slice carried its symptom in free prose, and

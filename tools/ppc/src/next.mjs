@@ -13,6 +13,7 @@ import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs
 import { pendingGlances } from './glance.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
 import { pendingOutside } from './guide.mjs';
+import { stepsFor } from './steps.mjs';
 
 const RED = '/pp-red';
 const GREEN = '/pp-green';
@@ -134,9 +135,33 @@ function answeredOf(model, steps, { answers = [], now = Date.now() / 1000 } = {}
     .map((a) => ({ decision: byCommand.get(a.command), command: a.command, label: a.label, at: a.at, fresh: now - a.at <= ANSWER_TTL_SECONDS }));
 }
 
+// The block of project rules in CLAUDE.md, when it is behind the files it is generated from (`constitutionState`): rewriting it takes no
+// time, and every step after it reads those rules, so it goes first, before any decision that waits.
+const CONSTITUTION = {
+  stale: 'CLAUDE.md does not match the design, the standards or this pp-suite: rewrite the project rules (anything written by hand between the markers is replaced)',
+  missing: 'CLAUDE.md has no project rules block: write it',
+};
+
 export function nextSteps(model, subjects, errors = [], facts = {}) {
-  const steps = stepsOf(model, subjects, errors, facts);
-  return { ...steps, answered: answeredOf(model, steps, facts) };
+  const found = stepsOf(model, subjects, errors, facts);
+  const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
+  const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
+  return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+}
+
+/**
+ * Claude Code commands only the person can type, suggested when the project's state says they help. They are never in
+ * `actions`: `/pp` runs those, and a command there that starts with "/" would be taken for a skill.
+ */
+function suggestionsOf(model, subjects) {
+  const out = [];
+  const slices = model.slices.map((s) => s.data);
+  // A slice was just closed: its record is in `.sddpp/` and git, so a fresh conversation loses nothing and carries less.
+  const justClosed = /^chore\((SL-\d+)\): close slice/.exec(subjects[0] ?? '')?.[1];
+  if (justClosed && slices.find((s) => s.id === justClosed)?.status === 'done' && !slices.some((s) => s.status === 'in_progress')) {
+    out.push({ command: '/clear', why: `${justClosed} is closed and recorded; a fresh conversation starts from \`ppc next\` with less to carry` });
+  }
+  return out;
 }
 
 function stepsOf(model, subjects, errors, facts) {
@@ -244,7 +269,7 @@ function stepsOf(model, subjects, errors, facts) {
         { who: 'agent', what: `Remove ${unapplied.map((a) => a.id).join(', ')} from the design and record them as non-goals`, command: '/pp-design cuts' },
       ]);
     }
-    if (undecidedStandards.length) return result('Before planning: decide how this project handles security, observability, git and CI, so the slices are planned knowing it.', [decideStandards, ...dueAgain]);
+    if (undecidedStandards.length) return result('Before planning: decide how this project handles security, observability, git, CI, experience and code review, so the slices are planned knowing it.', [decideStandards, ...dueAgain]);
     if (dueAgain.length) return result('A standard that waited has its trigger now; decide it again before planning.', dueAgain);
     if (hasFrontend && !model.ui) return result('The design has a frontend and no interface yet; design it before planning, so every slice on a screen is built to an approved mockup.', [designUi]);
     if (unapprovedScreens.length) return result(`${unapprovedScreens.length} screen mockup${unapprovedScreens.length === 1 ? ' waits' : 's wait'} for the person's approval before slices are planned.`, unapprovedScreens.map(screenDecision));
@@ -285,10 +310,11 @@ function stepsOf(model, subjects, errors, facts) {
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
 
-export function renderNext(next) {
+export function renderNext(next, { suggest = true } = {}) {
   const line = (a) => `  [${a.who}${a.optional ? ', optional' : ''}] ${a.what}\n      ${a.command}`;
   const out = [next.headline, ''];
   if (next.actions.length) out.push('Next:', ...next.actions.map(line), '');
+  if (suggest && next.suggest?.length) out.push('In Claude Code (you type it):', ...next.suggest.map((s) => `  ${s.command}  (${s.why})`), '');
   const waiting = next.waiting.filter((a) => !a.inbox);
   if (waiting.length) out.push('Also waiting for a person:', ...waiting.map(line), '');
   const inbox = inboxOf(next);
@@ -388,5 +414,9 @@ export function nextJson(next) {
     changes: next.changes.map(slim),
     blocked: next.blocked,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),
+    // commands the person types in Claude Code; never run by the agent
+    suggest: (next.suggest ?? []).map((s) => ({ command: s.command, why: s.why })),
+    // Claude Code commands the slice in progress runs, in their phase (docs/how-it-works.md#steps): read by /pp-build and /pp-audit
+    steps: (next.steps ?? []).map((s) => ({ id: s.id, phase: s.phase, command: s.command, why: s.why })),
   };
 }

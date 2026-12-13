@@ -1,4 +1,4 @@
-# Standards: security, observability, git, CI and experience, decided per project
+# Standards: security, observability, git, CI, experience and code review, decided per project
 
 Status: **built, not yet tried on a real project** (2026-11-19). What exists, with tests: the file `.sddpp/standards.yaml`
 and its schema, rules `S01` to `S03`, `ppc standards`, `ppc decide-standard` (human-only through the guard), the panel
@@ -120,13 +120,15 @@ A standard listed twice is `T12`, like any other duplicated id.
 ## What it cannot do
 
 - It cannot tell whether a slice really met a standard. The audit says so, and a person reads it.
-- It does not write a CI workflow, create branches or open pull requests. Those are planned work (`/pp-plan`), or a
-  later step once this has been used.
+- It does not create branches or open pull requests. Those are planned work (`/pp-plan`), or a later step once this has been
+  used. For the CI standard it writes only the GitHub workflow (below).
 - `check-git` does not yet read the git standard. A squash merge still loses the slice's commits, whatever was decided.
 
 ## Not built yet
 
-- `ppc init` offering to write the CI workflow for the chosen platform.
+- `ppc init` writing the GitLab pipeline. For `github` it writes `.github/workflows/pp.yml` once (2026-12-11; tests, not yet run on
+  GitHub from a project): `ppc validate . --strict` and `ppc check-git .` on every push, with pp-suite pinned at the commit `ppc init`
+  ran from. It never overwrites a workflow that exists.
 - `check-git` reading the git standard (warning before a squash, branch names).
 - A team profile file reused across projects.
 
@@ -238,3 +240,27 @@ the person's judgment, which is why the agent says what it is and where it comes
 step added to `/pp-audit`) **written and not yet run by an agent on a real project**. It tells the agent to name tools only as its own
 suggestions, which pp-suite did not verify; nothing checks that it does. **Nothing planned is left from the plan of 2026-11-20.**
 Not measured: whether any of it makes what is built better.
+
+## Code review: the sixth standard
+
+Added 2026-12-11, decided by the owner over one role per command. Claude Code ships review commands of its own: `/code-review`,
+which reports correctness bugs at a level from `low` to `max`, and `/simplify`, which applies cleanups and looks for no bugs. Both
+are commands the model may invoke, and both cost tokens on every slice they run in. Making each one a tool role would ask the person
+"which tool for code review?" when there is one answer, and every new command would bring a role, a question, a rule and their
+tests. So the choice is one standard, and the commands are rows of a table of steps (see [how it works](how-it-works.md#steps)):
+
+| Choice | What runs when a slice closes |
+|---|---|
+| `none` | Nothing beyond the tests and `ppc check-git` |
+| `light` | `/code-review low` before a skeleton, feature or fix slice closes; each finding it reports becomes proposed debt |
+| `full` | `light`, plus `/simplify` before the audit, which changes code inside the slice's components |
+| `custom` | The person's own words, for a review done another way |
+
+It is about how the project is built, like `git` and `ci`, so `none` is a choice and "not needed" is not. Recommended: `light` when
+the design has a frontend, a backend or a library (code a person runs or calls), `none` otherwise; `full` is never recommended,
+since it changes code and costs more. The id is `code-review`, not `review`, because `ppc ask review` already asks for a review
+of the whole project (the experience standard, level 2). The `max` and `ultra` levels of `/code-review` never run from the flow:
+they are the person's to ask for.
+
+**Status (2026-12-11).** The standard, its schema, its recommendation and its question are built and tested. Not measured: whether
+a review at the close finds what the tests miss, and at what cost per slice.

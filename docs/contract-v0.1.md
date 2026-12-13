@@ -22,7 +22,7 @@ Status: **v0.1, unstable.** Expect breaking changes until v1.0.
   change-requests/CR-0001-*.md   how SDD.PP asks for a blueprint change
   reviews/RV-001-*.md            a review of what people meet, as a whole (the experience standard): how it is done, the rubric, the answers,
                                  and whether someone other than the builder tried it (`outside_by`, `outside_on`, `outside_skipped`, `outside_note`)
-  standards.yaml                 how the project handles security, observability, git, CI and the experience of its users, decided by a person
+  standards.yaml                 how the project handles security, observability, git, CI, the experience of its users and code review at the close, decided by a person
   active.json                    {slice, phase}: machine state read by the test-lock guard
 ```
 
@@ -40,9 +40,9 @@ Slices planned against the older revision are flagged (one `W03` warning that na
 `ppc reread --all` (or `ppc reread SL-003 ...`), after `ppc show reread` has told them which change requests were applied since;
 the command changes that one field of unfinished slices and nothing else, and the guard keeps it from an agent like the approvals.
 
-**The project rules.** `ppc constitution` writes one short block (about 1,300 characters) into `CLAUDE.md`, which Claude Code reads at
+**The project rules.** `ppc constitution` writes one short block (under 2,000 characters, which tests hold) into `CLAUDE.md`, which Claude Code reads at
 the start of every session, between `<!-- pp-suite:begin -->` and `<!-- pp-suite:end -->` markers. It says how to work here
-(`ppc next`, what only a person decides, the change request), where the design is (`.architect/`, read-only for the build),
+(`ppc next`, what only a person decides, the change request), that the state is in `.sddpp/` and never saved to Claude Code's auto memory (a note there goes stale and contradicts `ppc next`), where the design is (`.architect/`, read-only for the build),
 the default cycle, the test policy, the slice budget and, in one line, the standards the person adopted
 (`.sddpp/standards.yaml`; deciding one makes the block out of date until `ppc constitution` runs again). It **copies nothing from the design**: decisions, components, quality
 targets and non-goals stay in `.architect/`, which the skills read when they work. It is the same text every time and its
@@ -144,6 +144,14 @@ MCP server used and the slice in progress (`.sddpp/uses.jsonl`, local and kept o
 the slice called for that has a tool, `tools: [{ role, tool, kind, used }]` with `used` true, false, or null when nothing was recorded for the slice. A tool that was
 not used carries the agent's own `reason` (`tools_unused` in the audit input), and `W11` warns when it has none. This says that the tool was used, not that it helped.
 
+## Steps (`audit.steps`, `calls_llm`)
+
+The Claude Code commands a slice runs come from one table in [`steps.mjs`](../tools/ppc/src/steps.mjs), not from a file of the
+project: what the project decides is the `code-review` standard and, on a component of the design, `calls_llm: true` when its
+own code calls a language model (optional, a boolean). At the close `ppc finish` writes `audit.steps`: for each step the slice
+called for, its `id`, its `command` and `used` (true, false, or null when nothing was recorded for the slice). No rule reads it: a
+step skipped on purpose is a deviation in words. See [how it works](how-it-works.md#steps).
+
 ## Interface (`.architect/ui.md`)
 
 Optional, and expected when the design has a `frontend` component (`U01`). Its frontmatter (`ui.schema.json`) lists the screens:
@@ -195,6 +203,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C08` | error | A commit of a slice changes the design (`.architect/`), which is read-only for a build. Open a change request. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |
 | `C10` | error | A commit whose subject names the slice and a kind that can change code (`build(SL-001): ...`, also `red`, `green`, `refactor`, `structural`) changes hand-written files and is not in the slice's audit. Commits that change only bookkeeping or generated files, and others such as `chore(SL-001)`, do not count. C06 catches the same omission for test files, between the red commit and the end. |
+| `C11` | warning | A commit of a slice changes source code (by extension: `.ts`, `.py`, `.sql`, `.css` and the like) in a folder that no component's `paths` claim. Files at the root, documentation, data, workflows and tests are left out. Opt-in like `C09`: nothing when no component declares `paths`. A heuristic, so `ppc finish` does not refuse a close over it. |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -208,6 +217,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `W10` | warning | The project declares a command that measures its quality targets (the experience standard), and a slice closed after that did not record, in its audit, what it measured against a performance or usability target it names. |
 | `W11` | warning | A slice closed after a tool was adopted for a role it called for, and its audit (`tools`, written by `ppc finish` from the record the hook keeps) says the tool was not used with no `reason`, or has no account of it. It reads the audit and never the local record of uses, because the record is not in git and CI has none; `used: null` (nothing recorded for the slice) is not judged. |
 | `W12` | warning | A `fix` slice still to be built has no `## Reproduction` section, or it lacks `Severity:`, `Seen by:` or `How to reproduce:` (`not reproduced yet` is an honest value). Closed and dropped slices were built before the rule, or not at all, and are not checked. |
+| `W13` | warning | A component declares `contracts` (globs of the files that state its data contracts: an OpenAPI file, a JSON Schema, the migrations), one of its slices has closed, and no file in git matches one of the globs. Git is asked only when some component declares `contracts`; outside a git repository nothing is said. |
 | `X01` | warning / error | An addition is still undecided (a warning while the design is drafted, an error once slices exist). |
 | `X02` | error | A cut addition was applied but something that only it justified is still in the design. |
 | `X03` | error | A cut addition was applied but the non-goal it becomes is not among the non-goals. |
@@ -215,7 +225,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `X05` | error | An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated. |
 | `R01` | error | A review is of a capability the design does not have. |
 | `R02` | error | A finding a review lists is not in the debt register, or that entry does not name this review as its origin. |
-| `S01` | warning | A standard (security, observability, git, CI, experience) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
+| `S01` | warning | A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
 | `S02` | warning | A standard decided `later` has a trigger that has now happened (a remote, a CI configuration, a component of a kind), so it should be decided again. The question offers to wait for the next thing instead (`ci`: a CI configuration; `observability`, `security`: a component of another kind), so it is not asked at every run. |
 | `S03` | warning | Security, observability or experience is adopted and the design has no quality attribute of that kind (`security`, `operability`, `usability`); a change request puts it in the design. |
 | `S04` | warning | The experience standard is adopted, a slice closed against a performance or usability target, and no command that measures is declared: the targets are declared, not measured. A person can decide that none does (`measure_declined`), and `S04` stops. |

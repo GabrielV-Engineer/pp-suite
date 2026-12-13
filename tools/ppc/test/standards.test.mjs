@@ -15,6 +15,7 @@ const decided = {
   git: { id: 'git', decision: 'adopt', choice: 'trunk', decided_by: 'owner', decided_on: '2026-11-19' },
   ci: { id: 'ci', decision: 'adopt', choice: 'local', decided_by: 'owner', decided_on: '2026-11-19' },
   experience: { id: 'experience', decision: 'adopt', choice: 'review', decided_by: 'owner', decided_on: '2026-11-19' },
+  'code-review': { id: 'code-review', decision: 'adopt', choice: 'light', decided_by: 'owner', decided_on: '2026-12-11' },
 };
 const all = (over = {}) => Object.values({ ...decided, ...over });
 
@@ -170,6 +171,30 @@ test('recommend experience: review where there is a frontend, glance where a per
   assert.ok(none.reason.length >= 5);
   for (const kinds of [['frontend'], ['backend'], ['database'], ['frontend', 'backend', 'database']]) {
     assert.notEqual(recommend(only(...kinds), {}).experience.choice, 'external', 'external is the person\'s decision, never a recommendation');
+  }
+});
+
+// The sixth standard (2026-12-11): which of Claude Code's own review commands run when a slice closes (docs/standards.md).
+// It is about how the project is built, like git and CI, so "none" is a choice and "not needed" is not.
+test('code-review: its choices are none, light, full and custom, and it is never "not needed"', () => {
+  const rev = (more) => ({ ...decided['code-review'], ...more });
+  for (const choice of ['none', 'light', 'full']) assert.ok(!schemaBad({ 'code-review': rev({ choice }) }), choice);
+  assert.ok(!schemaBad({ 'code-review': rev({ choice: 'custom', details: 'A colleague reviews every pull request' }) }));
+  assert.ok(schemaBad({ 'code-review': rev({ choice: 'review' }) }), 'review is an experience choice');
+  assert.ok(schemaBad({ 'code-review': { id: 'code-review', decision: 'not_needed', reason: 'No reviews here', decided_by: 'o', decided_on: '2026-12-11' } }));
+  assert.ok(!has(run(withStandards(all())), 'S03'), 'it asks nothing of the design');
+});
+
+test('recommend code-review: light where there is code a person runs or calls, none otherwise', () => {
+  const bp = loadProject(EXAMPLE).blueprint.data;
+  const only = (...kinds) => ({ ...bp, components: bp.components.filter((c) => kinds.includes(c.kind)) });
+  const r = recommend(bp, {})['code-review'];
+  assert.deepEqual([r.decision, r.choice], ['adopt', 'light']);
+  assert.ok(r.why.length > 10);
+  assert.equal(recommend({ ...bp, components: [{ id: 'core', kind: 'library' }] }, {})['code-review'].choice, 'light');
+  assert.equal(recommend(only('database'), {})['code-review'].choice, 'none');
+  for (const kinds of [['frontend'], ['backend'], ['frontend', 'backend', 'database']]) {
+    assert.notEqual(recommend(only(...kinds), {})['code-review'].choice, 'full', 'full applies fixes and costs more: the person chooses it');
   }
 });
 

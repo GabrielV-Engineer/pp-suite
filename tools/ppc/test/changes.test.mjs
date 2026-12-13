@@ -90,6 +90,11 @@ test('decide: needs a name, a known and still open request, and accept or reject
 
 // ── applying: the design moved ───────────────────────────────────
 const raiseRevision = (r) => r.write({ '.architect/blueprint.yaml': read(r.dir, '.architect/blueprint.yaml').replace(/^revision: 1/m, 'revision: 2') });
+// what /pp-change does: revise the design, then rewrite the project rules so CLAUDE.md follows it (apply-change refuses otherwise)
+const reviseDesign = (r) => {
+  raiseRevision(r);
+  writeConstitution(r.dir);
+};
 
 test('apply: only an accepted request, and only once the design revision has risen', (t) => {
   const r = repo(t);
@@ -97,7 +102,7 @@ test('apply: only an accepted request, and only once the design revision has ris
   fails(() => applyChange(r.dir, 'CR-0002'), /accepted/);
   decideChange(r.dir, 'CR-0002', { decision: 'accept', by: 'owner' });
   fails(() => applyChange(r.dir, 'CR-0002'), /revision/);
-  raiseRevision(r);
+  reviseDesign(r);
   assert.deepEqual(applyChange(r.dir, 'CR-0002'), { change: 'CR-0002', status: 'applied' });
   assert.equal(cr(r.dir, 'CR-0002').status, 'applied');
   assert.equal(cr(r.dir, 'CR-0002').decided_by, 'owner', 'who decided is kept');
@@ -154,7 +159,7 @@ test('next: an open request is a decision for a person; an accepted one is work 
   const accepted = next().changes.find((c) => /CR-0001/.test(c.what));
   assert.equal(accepted.who, 'agent');
   assert.match(accepted.command, /pp-change CR-0001/);
-  raiseRevision(r);
+  reviseDesign(r);
   applyChange(r.dir, 'CR-0001');
   assert.ok(!next().changes.some((c) => /CR-0001/.test(c.what) && c.command));
 });
@@ -189,7 +194,7 @@ test('CLI: open, decide and apply', (t) => {
   assert.equal(noName.status, 1, 'no --by and no git user.name');
   assert.equal(ppc('decide-change', 'CR-0002', '--accept', '--by', 'owner').status, 0);
   assert.equal(ppc('apply-change', 'CR-0002').status, 1, 'the design has not moved');
-  raiseRevision(r);
+  reviseDesign(r);
   assert.equal(ppc('apply-change', 'CR-0002').status, 0);
   assert.equal(cr(r.dir, 'CR-0002').status, 'applied');
 });

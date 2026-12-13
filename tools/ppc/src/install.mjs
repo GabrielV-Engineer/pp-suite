@@ -16,6 +16,17 @@ const fail = (message) => {
 
 export const readPins = (suite) => JSON.parse(readFileSync(join(suite, 'install/versions.json'), 'utf8'));
 
+/** Compares dotted versions number by number ("2.1.95" is older than "2.1.314"); a suffix such as "-beta" is ignored. */
+export function compareVersions(a, b) {
+  const parts = (v) => String(v).split(/[^\d.]/)[0].split('.').map(Number);
+  const [x, y] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    const d = (x[i] ?? 0) - (y[i] ?? 0);
+    if (d) return Math.sign(d);
+  }
+  return 0;
+}
+
 // Where each extension lives in this repository. Architect.PP comes first: it is the first step of a project.
 const EXTENSIONS = [
   { id: 'architect-pp', dir: 'architect-pp/extension' },
@@ -33,7 +44,30 @@ export const HOOK_NAME = 'speckit.sddpp-guard.pre-tool';
 const SESSION_SCRIPT = '.specify/extensions/sddpp-cycle/scripts/python/session.py';
 const SESSION_HOOK_NAME = 'speckit.sddpp-cycle.session-start';
 // The recorder of the question-panel answers: without it, no answer lets an approval through (the guard then asks or blocks as before).
-const ANSWER_SCRIPTS = ['.specify/extensions/sddpp-guard/scripts/python/record_answer.py', '.specify/extensions/sddpp-guard/scripts/python/ledger.py'];
+// Claude Code's PreCompact hook: its output becomes the instructions of the compaction summary (docs/how-it-works.md). Spec Kit's
+// events have no compaction (its list is fixed, v1.5.0 included), so init writes this entry itself, without Spec Kit's
+// `__speckit_event__` tag: Spec Kit's merge removes and re-adds only the entries it tagged, so this one survives it.
+export const COMPACT_SCRIPT = '.specify/extensions/sddpp-cycle/scripts/python/precompact.py';
+export const COMPACT_HOOK_COMMAND = `python3 "\${CLAUDE_PROJECT_DIR}/${COMPACT_SCRIPT}"`;
+
+/** The settings with the compaction hook added once; everything else as it was. Refuses text that is not JSON. */
+export function withCompactHook(text) {
+  let data = {};
+  if (String(text ?? '').trim()) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      fail('.claude/settings.json is not valid JSON; fix it by hand first, since writing it would lose what it holds');
+    }
+  }
+  const has = (data.hooks?.PreCompact ?? []).some((entry) => (entry.hooks ?? []).some((h) => h.command === COMPACT_HOOK_COMMAND));
+  if (has) return text;
+  const hooks = { ...(data.hooks ?? {}) };
+  hooks.PreCompact = [...(hooks.PreCompact ?? []), { hooks: [{ type: 'command', command: COMPACT_HOOK_COMMAND, timeout: 30 }] }];
+  return `${JSON.stringify({ ...data, hooks }, null, 2)}\n`;
+}
+
+const ANSWER_SCRIPTS =['.specify/extensions/sddpp-guard/scripts/python/record_answer.py', '.specify/extensions/sddpp-guard/scripts/python/ledger.py'];
 const ANSWER_HOOK_NAME = 'speckit.sddpp-guard.record-answer';
 // `/pp`: the one command a person types. It is not a Spec Kit command, so it is written into the project directly.
 const PP_SKILL_TARGET = '.claude/skills/pp/SKILL.md';
@@ -98,7 +132,12 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
 
   const claude = probe('claude', ['--version']);
   const claudeVersion = versionOf(claude?.stdout);
-  add({ id: 'claude', label: 'Claude Code', status: !claudeVersion ? 'missing' : claudeVersion === pins.claude_code.tested ? 'ok' : 'differs', found: claudeVersion, wanted: `${pins.claude_code.tested} is the tested version` });
+  // Informs only. Below the version a feature needs, it names what will not work, so "differs" is not read as harmless.
+  const missingFeatures = claudeVersion ? Object.values(pins.claude_code.min_for ?? {}).filter((f) => compareVersions(claudeVersion, f.version) < 0) : [];
+  add({
+    id: 'claude', label: 'Claude Code', status: !claudeVersion ? 'missing' : claudeVersion === pins.claude_code.tested ? 'ok' : 'differs', found: claudeVersion, wanted: `${pins.claude_code.tested} is the tested version`,
+    ...(missingFeatures.length ? { fix: `update Claude Code; this version lacks ${missingFeatures.map((f) => `${f.what} (from ${f.version})`).join('; ')}` } : {}),
+  });
 
   // ── ppc itself ──
   const depsOk = existsSync(join(suite, 'tools/ppc/node_modules/ajv'));
@@ -166,6 +205,11 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     // no settings file: no hook
   }
   add({ id: 'answer-hook', label: "the question-panel answer recorder is registered (a person's choice in the panel is what lets an approval through)", status: answerHook && ANSWER_SCRIPTS.every((f) => existsSync(join(root, f))) ? 'ok' : 'missing', fix: 'ppc init --apply --update' });
+  const settingsPath = join(root, '.claude/settings.json');
+  const settingsText = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf8') : '';
+  const compactHook = settingsText.includes(COMPACT_HOOK_COMMAND.replaceAll('"', '\\"')) || settingsText.includes(COMPACT_HOOK_COMMAND);
+  add({ id: 'compact-hook', label: 'the compaction hook is registered (tells a compaction summary to keep the slice in progress)', status: compactHook && existsSync(join(root, COMPACT_SCRIPT)) ? 'ok' : 'missing', fix: 'ppc init --apply --update' });
+
   const ppSource = readFileSync(join(suite, PP_SKILL_SOURCE), 'utf8');
   const ppTarget = join(root, PP_SKILL_TARGET);
   const ppThere = existsSync(ppTarget);
@@ -195,6 +239,8 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     // missing: written; different: left alone unless --update, since a person may have edited it
     { id: 'pp-skill', title: 'Install the /pp skill', target: ppTarget, content: ppSource, mode: 0o644, done: ppStatus === 'ok' || (ppStatus === 'differs' && !update) },
     ...shorts.map((sk, i) => ({ id: `short-${sk.name}`, title: `Install /${sk.name}`, target: shortTarget(sk.name), content: sk.content, mode: 0o644, done: shortStatus[i] === 'ok' || (shortStatus[i] === 'differs' && !update) })),
+    // merged when it runs, not when planned: the extension steps above write Spec Kit's hooks into the same file
+    { id: 'compact-hook', title: 'Register the compaction hook in .claude/settings.json (Spec Kit cannot: it has no compaction event)', target: settingsPath, merge: withCompactHook, mode: 0o644, done: compactHook },
   ];
   // `.sddpp/uses.jsonl` names the skills and MCP servers that were used (docs/tools.md); a server's name can say something about its owner
   // and the repository may be public, so it stays out of git. Written as a diff the person reviews, like everything `init` does.
@@ -218,6 +264,21 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     mode: 0o644,
     done: answersIgnored && !answersTracked,
   });
+  // ── the CI workflow, when the CI standard is github (docs/standards.md): written once, never overwritten ──
+  if (adoptedChoice(root, 'ci') === 'github') {
+    const target = join(root, '.github/workflows/pp.yml');
+    const ref = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
+    const origin = probe('git', ['remote', 'get-url', 'origin'], { cwd: suite });
+    const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
+    if (existsSync(target)) {
+      steps.push({ id: 'ci-workflow', title: 'The CI workflow .github/workflows/pp.yml exists; it is never overwritten', target, content: '', mode: 0o644, done: true });
+    } else if (ref?.status === 0 && repository) {
+      const sha = ref.stdout.trim();
+      steps.push({ id: 'ci-workflow', title: `Write the CI workflow .github/workflows/pp.yml (the CI standard is github), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, target, content: ciWorkflow({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+    } else {
+      add({ id: 'ci-workflow', label: 'the CI workflow (the CI standard is github)', status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: 'write .github/workflows/pp.yml by hand: it runs ppc validate . --strict and ppc check-git . on every push' });
+    }
+  }
   if (shim) {
     const dir = pathDirs.find((d) => d === join(home, '.local/bin'));
     const status = checks.find((c) => c.id === 'ppc-on-path').status;
@@ -226,6 +287,60 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     steps.push({ id: 'ppc-shim', title: 'Write the ppc shim', target: join(dir ?? join(home, '.local/bin'), 'ppc'), content: shimText(suite), done: status === 'ok' });
   }
   return { checks, steps, blocked };
+}
+
+/**
+ * The GitHub Actions workflow `ppc init` writes when the CI standard is `github` (layer 7): it checks out the project with its whole
+ * history, since check-git reads every commit, and pp-suite at the commit `ppc init` ran from, then runs the two checks a slice
+ * must pass. Written once; it is the project's file after that.
+ */
+export function ciWorkflow({ repository, ref, node }) {
+  return `name: pp
+
+# Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
+# ppc init never overwrites it. To move pp-suite forward, change \`ref\` to a newer commit of ${repository}.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pp:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@v7
+        with:
+          repository: ${repository}
+          ref: ${ref}
+          path: .pp-suite
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${node}
+      - name: Install ppc
+        working-directory: .pp-suite/tools/ppc
+        run: npm ci
+      - name: The design and the plan follow the contract
+        run: node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
+      - name: The audits match git history
+        run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
+`;
+}
+
+/** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */
+function adoptedChoice(root, id) {
+  const file = join(root, '.sddpp/standards.yaml');
+  if (!existsSync(file)) return undefined;
+  try {
+    const entry = (parseYaml(readFileSync(file, 'utf8'))?.standards ?? []).find((e) => e?.id === id && e.decision === 'adopt');
+    return entry?.choice;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -246,7 +361,7 @@ export function apply(root, env, { run, shim = false, allowUntested = false, upd
       rmSync(step.remove, { recursive: true, force: true });
     } else if (step.target) {
       mkdirSync(join(step.target, '..'), { recursive: true });
-      writeFileSync(step.target, step.content);
+      writeFileSync(step.target, step.merge ? step.merge(existsSync(step.target) ? readFileSync(step.target, 'utf8') : '') : step.content);
       chmodSync(step.target, step.mode ?? 0o755);
     } else {
       const result = run(step.command, step.cwd);

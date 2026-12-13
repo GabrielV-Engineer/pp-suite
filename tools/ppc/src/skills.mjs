@@ -15,6 +15,7 @@ const part = (dir, name, extension, word, when) => ({ file: `${dir}/${name}.md`,
 export const SHORT_SKILLS = [
   {
     name: 'pp-design',
+    effort: 'high',
     description: "DESIGN: turn The Architect's blueprint into the checked design (.architect/), design the interface with the person (ui), or carry out the additions the person cut",
     parts: [
       part(ARCHITECT, 'handoff', 'architect-pp', 'handoff', 'there is no `.architect/blueprint.yaml` yet: turn the blueprint into the design'),
@@ -25,7 +26,7 @@ export const SHORT_SKILLS = [
   { name: 'pp-standards', parts: [part(CYCLE, 'standards', 'sddpp-cycle', 'standards')] },
   { name: 'pp-tools', parts: [part(CYCLE, 'tools', 'sddpp-cycle', 'tools')] },
   { name: 'pp-experience', parts: [part(CYCLE, 'experience', 'sddpp-cycle', 'experience')] },
-  { name: 'pp-plan', parts: [part(CYCLE, 'slices', 'sddpp-cycle', 'slices')] },
+  { name: 'pp-plan', effort: 'high', parts: [part(CYCLE, 'slices', 'sddpp-cycle', 'slices')] },
   {
     name: 'pp-build',
     description: 'BUILD: write the tests and the code of the slice in progress (light cycle); on request, the prompts of a task',
@@ -36,15 +37,16 @@ export const SHORT_SKILLS = [
   },
   {
     name: 'pp-check',
-    description: 'CHECK: review before or after building (what is unclear, what contradicts, whether the code did only what the slice promised)',
+    description: "CHECK: review before or after building (what is unclear, what contradicts, whether the code did only what the slice promised), or audit the project's own instructions to Claude",
     parts: [
       part(CYCLE, 'clarify', 'sddpp-cycle', 'clarify', 'before building: what in a planned slice or the design is vague enough to guess (the default when no slice has code yet)'),
       part(CYCLE, 'analyze', 'sddpp-cycle', 'analyze', 'read-only, any time: contradictions and vague criteria across the design and the slices'),
       part(CYCLE, 'converge', 'sddpp-cycle', 'converge', 'read-only, after building and before the audit: did the code do only what the slice promised (the default when the slice in progress has code)'),
+      part(CYCLE, 'prompt-audit', 'sddpp-cycle', 'prompt-audit', "only when the person asks, or after Claude Code moved to a new model: check the project's own CLAUDE.md, skills and agents for patterns written for older models"),
     ],
   },
   { name: 'pp-audit', parts: [part(CYCLE, 'audit', 'sddpp-cycle', 'audit')] },
-  { name: 'pp-change', parts: [part(ARCHITECT, 'apply-change', 'architect-pp', 'change')] },
+  { name: 'pp-change', effort: 'high', parts: [part(ARCHITECT, 'apply-change', 'architect-pp', 'change')] },
   { name: 'pp-red', parts: [part(CYCLE, 'red', 'sddpp-cycle', 'red')] },
   { name: 'pp-green', parts: [part(CYCLE, 'green', 'sddpp-cycle', 'green')] },
   { name: 'pp-refactor', parts: [part(CYCLE, 'refactor', 'sddpp-cycle', 'refactor')] },
@@ -75,6 +77,8 @@ export function shortSkills(suite) {
     const sources = spec.parts.map((p) => ({ ...p, ...split(readFileSync(join(suite, p.file), 'utf8')) }));
     const description = spec.description ?? sources[0].meta.description;
     const head = ['---', `name: ${spec.name}`, `description: ${JSON.stringify(description)}`];
+    // `effort` applies when the model invokes the skill (Claude Code 2.1.295); `model` does not, so it is never written
+    if (spec.effort) head.push(`effort: ${spec.effort}`);
     if (sources.length > 1) head.push(`argument-hint: ${JSON.stringify(`[${sources.map((p) => p.word).join(' | ')}]`)}`);
     head.push('---', '');
     if (sources.length === 1) return { name: spec.name, content: `${head.join('\n')}${sources[0].body.replace(/^\n+/, '')}` };
