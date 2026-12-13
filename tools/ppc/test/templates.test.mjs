@@ -191,3 +191,26 @@ test('the build phases say a request in the chat for what the design excludes is
     assert.match(body, /write no code for it until/i, `${phase}: nothing is built before the decision`);
   }
 });
+
+test('/pp-maturity gives the reviewer only the worksheet, keeps its answers as they came, and leaves the level to ppc', () => {
+  const body = text(CYCLE('maturity'));
+  assert.match(body, /new subagent, and sees only the code/i);
+  assert.match(body, /not the design, not\s+`CLAUDE\.md`, not this conversation/);
+  assert.match(body, /Never change a verdict, an evidence quote or a finding/);
+  assert.match(body, /The level is what `ppc maturity` prints/);
+  assert.match(body, /only\s+\*proposed\*/, 'proposed debt is decided by the person later, not here');
+  assert.match(body, /--part <n>/, 'ppc splits the worksheet; the agent does not cut the JSON by hand');
+  assert.match(body, /left_for_later/, 'what one review does not ask is said, and waits for the next');
+  // The first real run (2026-12-13) gave the reviewer a reformatted worksheet, trimmed, though the rule said "exactly": the reviewer
+  // now reads the part from disk, so the main agent has nothing to copy.
+  assert.match(body, /Read <path>\. It is a worksheet/);
+  assert.match(body, /Never copy, reformat, trim or summarize the worksheet/);
+});
+
+test('/pp-build holds new code to the maturity checklist the card shows, and leaves existing fails to the slice that pays them', () => {
+  const build = text(CYCLE('build'));
+  assert.match(build, /\*\*Code you add meets the maturity checklist\.\*\*/);
+  assert.match(build, /under "Maturity"/);
+  assert.match(build, /existing fails are not this slice's work unless it pays their debt/i);
+  assert.match(build, /never call code production-ready/i);
+});

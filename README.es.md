@@ -159,6 +159,7 @@ Rara vez necesitas más que `/pp`. Los demás corren una fase a propósito.
 | `/pp-build` | Construye la rebanada en curso, tests junto al código |
 | `/pp-check` | Revisa: `clarify`, `analyze` o `converge`; si se pide, `prompt-audit` de las instrucciones propias del proyecto para Claude |
 | `/pp-audit` | Corre los pasos de cierre que apliquen (`/code-review`, `/run`), registra deuda y desviaciones, cierra la rebanada |
+| `/pp-maturity` | Pide a un revisor que no conoce el proyecto que responda una lista de comprobación sobre el código de un componente, y muestra a qué distancia está cada archivo del nivel que pide el diseño ([madurez](docs/maturity.md)) |
 | `/pp-change` | Aplica al diseño un cambio aceptado |
 | `/pp-red`, `/pp-green`, `/pp-refactor` | El ciclo estricto, cuando una rebanada lo usa |
 

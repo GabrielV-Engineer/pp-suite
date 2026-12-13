@@ -55,7 +55,7 @@ after Spec Kit removed and re-added an extension, and run there with a slice in 
 the summary keeps is not checked.
 
 The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
-`/pp-audit`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
+`/pp-audit`, `/pp-maturity`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
 command files and removes the long names Spec Kit gives them (`/speckit-sddpp-cycle-build` and the like). The names follow Spec
 Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 
@@ -220,6 +220,7 @@ Claude Code ships commands the model can run itself: `/code-review` (bugs in a d
 |---|---|---|
 | `/claude-api build-eval` | build | the slice touches a component with `calls_llm: true` in the design, and is not a spike |
 | `/simplify` | audit | the `code-review` standard is `full`, and the slice is a skeleton, feature, fix or refactor |
+| `/pp-maturity changed` | audit | a component of the slice has a maturity file (someone graded it), and the slice is a skeleton, feature or fix; pp-suite's own command, see [maturity](maturity.md) |
 | `/code-review low` | audit | the `code-review` standard is `light` or `full`, and the slice is a skeleton, feature or fix |
 | `/run` | audit | the slice builds screens |
 

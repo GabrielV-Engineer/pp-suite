@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pp-suite:contract:0.1:maturity",
+  "title": "Maturity (.sddpp/maturity/<component>.yaml)",
+  "description": "A reviewer's classification of the candidates ppc found in one component's files, under one version of the maturity rubric (docs/maturity.md). It holds answers only: the level of a file is computed from them each time it is read, and the evidence is checked again then, so no level is stored here. A candidate is keyed by its criterion, its file and the hash of its code; `line` is where it was when it was classified.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["component", "rubric_version", "graded_on", "candidates"],
+  "properties": {
+    "component": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "rubric_version": { "type": "integer", "minimum": 1 },
+    "graded_on": { "type": "string", "format": "date" },
+    "model": { "type": "string", "minLength": 1, "description": "The model that classified, as the reviewer reported it" },
+    "candidates": { "type": "array", "items": { "$ref": "#/$defs/candidate" } }
+  },
+  "$defs": {
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["criterion", "file", "line", "hash", "verdict"],
+      "properties": {
+        "criterion": { "enum": ["M-SQL", "M-CMD", "M-HTML", "M-PATH", "M-SECRET", "M-IN", "M-FAIL", "M-REMOTE", "M-ATOMIC", "M-BOUND"] },
+        "file": { "type": "string", "minLength": 1 },
+        "line": { "type": "integer", "minimum": 1 },
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{6}$" },
+        "verdict": { "enum": ["pass", "fail", "n/a"] },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file", "line", "quote"],
+          "properties": {
+            "file": { "type": "string", "minLength": 1 },
+            "line": { "type": "integer", "minimum": 1 },
+            "quote": { "type": "string", "minLength": 1 }
+          }
+        },
+        "finding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["problem", "fix", "cost_of_skipping", "kind"],
+          "properties": {
+            "problem": { "type": "string", "minLength": 5 },
+            "fix": { "type": "string", "minLength": 3 },
+            "cost_of_skipping": { "type": "string", "minLength": 5 },
+            "kind": { "enum": ["security", "reliability", "scalability", "maintainability", "tests", "operability"] }
+          }
+        }
+      },
+      "allOf": [
+        { "if": { "properties": { "verdict": { "const": "fail" } } }, "then": { "required": ["finding"], "not": { "required": ["evidence"] } }, "else": { "required": ["evidence"], "not": { "required": ["finding"] } } }
+      ]
+    }
+  }
+}

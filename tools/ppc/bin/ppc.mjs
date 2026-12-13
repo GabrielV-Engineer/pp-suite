@@ -28,6 +28,8 @@ import { buildPrompts, resolveTarget, writePrompts } from '../src/prompts.mjs';
 import { openReview, recordOutside } from '../src/reviewfile.mjs';
 import { renderGuide } from '../src/guide.mjs';
 import { renderInbox, askInbox } from '../src/inbox.mjs';
+import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
+import { renderFile, renderOverview, renderReport } from '../src/maturity-render.mjs';
 import { askedReport, renderAsked } from '../src/asked.mjs';
 import { start, stop, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from '../src/lifecycle.mjs';
 
@@ -125,6 +127,17 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: decide that no command measures the quality targets, so S04 stops saying so (a command given later replaces it)
     ppc decide-standard --accept-recommended [--by <name>] [dir]
                                          HUMAN ONLY: take the recommendation for every standard still undecided
+    ppc maturity [dir]                   one line per component: the level its design needs and how far its files are (docs/maturity.md)
+    ppc maturity --component <id> [--list] [--file <path>] [--json] [dir]
+                                         the report of one component: each file graded by the checklist against the level it needs, the
+                                         weakest files and their findings; --file shows one file's candidates and what it takes to rise
+    ppc maturity --worksheet --component <id> [--all] [--part <n>] [dir]
+                                         the candidates a reviewer must classify (JSON): those without a current answer, or all of them;
+                                         at most 300 per review, in parts of 60 (--part, from 1); the rest waits for the next review
+    ppc maturity --record <answers.json> --component <id> [dir]
+                                         keep a reviewer's answers, all or nothing; answers about code that is gone are dropped
+    ppc maturity --propose-debt --component <id> [dir]
+                                         one proposed debt entry per kind of finding in the component, for a person to decide
     ppc tools --run-checks [dir]         run the check recorded with each adopted tool (decide-tool --check-command "<command>"): works, failed with its error, or no check
     ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect, lean-code): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
     ppc decide-tool --roles <a,b,...> --not-needed --reason <why> | --use "<role>=<kind>:<name>[:read-only],..." [--by <name>] [dir]
@@ -164,7 +177,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--only', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
+const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
@@ -178,6 +191,7 @@ const OPTIONS = {
   finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--shim', '--update', '--allow-untested', '--specify'],
   prompt: ['--task', '--stdout', '--force'], status: [],
+  maturity: ['--component', '--list', '--file', '--json', '--worksheet', '--all', '--part', '--record', '--propose-debt'],
 };
 
 /** The usage lines of one command (its entry and the lines that continue it), or all of them when there is no such entry. */
@@ -528,6 +542,48 @@ switch (command) {
       break;
     }
     process.stdout.write(flags.has('--have') ? renderHave(readInventory({ home: homedir(), root })) : renderTools(model, readInventory({ home: homedir(), root })));
+    break;
+  }
+  case 'maturity': {
+    const root = dirAt(0);
+    const id = options.get('component');
+    const needsOne = flags.has('--worksheet') || options.has('record') || flags.has('--propose-debt') || flags.has('--list') || options.has('file');
+    if (needsOne && !id) {
+      console.error('ppc maturity: --worksheet, --record, --propose-debt, --list and --file are about one component; give --component <id>. Nothing was done.');
+      process.exit(2);
+    }
+    try {
+      if (flags.has('--worksheet')) {
+        const part = options.has('part') ? Number(options.get('part')) : 1;
+        process.stdout.write(`${JSON.stringify(maturityWorksheet(root, id, { all: flags.has('--all'), part }), null, 2)}\n`);
+      } else if (options.has('record')) {
+        const out = recordMaturity(root, id, JSON.parse(readFileSync(resolve(options.get('record')), 'utf8')));
+        console.log(`${out.recorded} answers recorded in ${out.file}; ${out.kept} kept from before, ${out.dropped} dropped (their code is gone).`);
+        for (const r of out.rejected) console.log(`Evidence that does not hold, counted as a fail: ${r.id} (${r.why})`);
+      } else if (flags.has('--propose-debt')) {
+        const ids = proposeMaturityDebt(root, id);
+        if (!ids.length) console.log(`Nothing to propose: ${id} has no findings without an open maturity entry of their kind.`);
+        const model = loadProject(root);
+        for (const d of ids) {
+          const e = model.debt.flatMap((x) => x.data.entries).find((x) => x.id === d);
+          console.log(`Proposed ${d} (${e.kind}): ${e.title}`);
+        }
+      } else if (id) {
+        const report = maturityReport(root, id);
+        const paths = loadProject(root).blueprint.data.components.find((c) => c.id === id).paths ?? [];
+        if (flags.has('--json')) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+        else if (options.has('file')) {
+          const text = renderFile(report, options.get('file'));
+          if (!text) throw new Error(`${options.get('file')} is not a file of ${id} that git tracks`);
+          process.stdout.write(text);
+        } else process.stdout.write(renderReport(report, { paths, list: flags.has('--list') }));
+      } else {
+        process.stdout.write(flags.has('--json') ? `${JSON.stringify(maturityOverview(root), null, 2)}\n` : renderOverview(maturityOverview(root)));
+      }
+    } catch (error) {
+      console.error(`ppc maturity: ${error.message}`);
+      process.exit(1);
+    }
     break;
   }
   case 'decide-tool':
