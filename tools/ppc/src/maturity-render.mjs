@@ -1,10 +1,22 @@
 // How `ppc maturity` prints what maturity.mjs computed (docs/maturity.md). Pure: a report in, text out.
+import { MEASURED } from './maturity-detect.mjs';
 import { LEVELS, RUBRIC_VERSION, criterion } from './maturity-rubric.mjs';
 
 const AUDIT_NOTE = `Not a security audit: it says which items of checklist v${RUBRIC_VERSION} the code passes.`;
 const rank = (level) => (level == null ? -1 : LEVELS.indexOf(level));
 const pad = (s, n) => String(s).padEnd(n);
 const dimensionOf = (c) => criterion(c).dimension;
+const unmeasured = (profile) => Boolean(profile) && !MEASURED.includes(profile);
+const named = (f) => (f.profile === 'generic' ? `${f.file} [generic]` : f.file); // the generic profile asks least: its files are marked
+
+/** Which detectors read the files, said only when some were not measured. */
+export function readByLine(profiles = {}) {
+  if (!Object.keys(profiles).some(unmeasured)) return null;
+  const list = Object.entries(profiles).map(([p, n]) => `${p} ${n}`).join(' · ');
+  const generic = profiles.generic ? '; generic asks only what does not depend on the language' : '';
+  return `${list} (not measured: only ${MEASURED.join(' and ')} were${generic})`;
+}
+
 const said = (finding) => (finding?.fix ? `${finding.problem} -> ${finding.fix}` : finding?.problem ?? '');
 
 /** One line per component: what it needs, and how far its files are. */
@@ -41,6 +53,8 @@ export function renderReport(r, { paths = [], list = false } = {}) {
     roll.without_candidates ? `${roll.without_candidates} with no candidates, graded by size and history only` : null].filter(Boolean);
   const head = roll.graded ? `${roll.at_needed} of ${roll.graded} at ${r.needed.level} or above` : `0 of ${roll.files} files graded`;
   out.push(`${pad('Files', 10)}${head} · ${roll.classified} of ${roll.candidates} candidates classified${extra.length ? ` · ${extra.join(' · ')}` : ''}`);
+  const readBy = readByLine(roll.profiles);
+  if (readBy) out.push(`${pad('Read by', 10)}${readBy}`);
   if (roll.graded) out.push(`${pad('', 10)}${LEVELS.slice().reverse().filter((l) => roll.distribution[l]).map((l) => `${l} ${roll.distribution[l]}`).join(' · ')}`);
   if (r.stale_rubric) out.push(`${pad('', 10)}classified under checklist v${r.recorded.rubric_version}: every candidate is asked again`);
   if (r.obsolete) out.push(`${pad('', 10)}${r.obsolete} stored answer${r.obsolete === 1 ? ' is' : 's are'} about code that is gone; the next record drops them`);
@@ -57,9 +71,9 @@ export function renderReport(r, { paths = [], list = false } = {}) {
   }
   const below = list ? r.files.filter((f) => f.status === 'graded' && rank(f.level) < rank(r.needed.level)).sort((a, b) => rank(a.level) - rank(b.level)) : roll.weakest;
   if (below.length) {
-    const w = Math.max(...below.map((f) => f.file.length)) + 2;
+    const w = Math.max(...below.map((f) => named(f).length)) + 2;
     out.push('', `Below ${r.needed.level}`);
-    for (const f of below) f.fails.forEach((x, i) => out.push(`  ${pad(i ? '' : f.file, w)}${pad(i ? '' : f.level, 12)}${pad(dimensionOf(x.criterion), 13)}${pad(`:${x.line}`, 6)}${said(x.finding)}`));
+    for (const f of below) f.fails.forEach((x, i) => out.push(`  ${pad(i ? '' : named(f), w)}${pad(i ? '' : f.level, 12)}${pad(dimensionOf(x.criterion), 13)}${pad(`:${x.line}`, 6)}${said(x.finding)}`));
     if (!list && roll.graded - roll.at_needed > below.length) out.push(`  and ${roll.graded - roll.at_needed - below.length} more: ppc maturity --component ${r.component} --list`);
   }
   if (roll.classified < roll.candidates) out.push('', `Grade it: /pp-maturity ${r.component} (${roll.candidates - roll.classified} candidates to classify)`);
@@ -73,7 +87,7 @@ const CHECK = (v) => (v === true ? 'yes' : v === false ? 'no' : 'not checked');
 export function renderFile(r, file) {
   const f = r.files.find((x) => x.file === file);
   if (!f) return null;
-  const out = [`${pad(f.file, 30)}${pad(f.level ?? f.status, 12)}(needed ${r.needed.level})`];
+  const out = [`${pad(f.file, 30)}${pad(f.level ?? f.status, 12)}(needed ${r.needed.level})${unmeasured(f.profile) ? ` · read by the ${f.profile} detectors, not measured` : ''}`];
   for (const it of f.items) {
     let what;
     if (it.verdict === null) what = 'not classified';

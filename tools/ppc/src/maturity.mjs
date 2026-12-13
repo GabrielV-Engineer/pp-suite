@@ -9,7 +9,7 @@ import { stringify } from 'yaml';
 import { appendDebt, nextDebtId } from './debtfile.mjs';
 import { matchesGlob } from './globs.mjs';
 import { loadProject } from './load.mjs';
-import { codeOf, detect, languageOf } from './maturity-detect.mjs';
+import { PROFILE_IDS, codeOf, detect, languageOf } from './maturity-detect.mjs';
 import { CRITERIA, LEVELS, RUBRIC_VERSION, criterion } from './maturity-rubric.mjs';
 import { validateModel } from './validate.mjs';
 
@@ -153,12 +153,14 @@ export function rollup(needed, files) {
     graded: graded.length,
     at_needed: graded.filter((f) => !below(f)).length,
     distribution,
-    weakest: graded.filter(below).sort(weakness).slice(0, 5).map((f) => ({ file: f.file, level: f.level, fails: f.fails })),
+    weakest: graded.filter(below).sort(weakness).slice(0, 5).map((f) => ({ file: f.file, level: f.level, fails: f.fails, profile: f.profile })),
     dimensions,
     modules,
     candidates: files.reduce((s, f) => s + f.candidates, 0),
     classified: files.reduce((s, f) => s + f.classified, 0),
     without_candidates: graded.filter((f) => f.candidates === 0).length,
+    // which detectors read the files: a level resting on a profile no reviewer was measured on is worth less, and the report says so
+    profiles: Object.fromEntries(PROFILE_IDS.map((p) => [p, files.filter((f) => f.profile === p).length]).filter(([, n]) => n)),
   };
 }
 
@@ -220,7 +222,7 @@ function survey(root, model, id) {
     if (!existsSync(abs)) continue;
     const text = readFileSync(abs, 'utf8');
     const found = detect(text, file);
-    files.push({ file, text, candidates: found.candidates.map((c) => ({ ...c, file })) });
+    files.push({ file, text, profile: languageOf(file), candidates: found.candidates.map((c) => ({ ...c, file })) });
   }
   const record = recordOf(model, id);
   const current = record && record.rubric_version === RUBRIC_VERSION;
@@ -237,7 +239,7 @@ export function maturityReport(root, id, { model = loadProject(root) } = {}) {
   const reviewed = Boolean(record) && !stale_rubric;
   const graded = files.map((f) => {
     const g = gradeFile({ file: f.file, text: f.text, candidates: f.candidates, answers, notApplicable: needed.notApplicable, history: history.get(f.file) ?? { tests: null, mutation: null } });
-    return reviewed || g.status !== 'graded' ? g : { ...g, status: 'not graded', level: null };
+    return { ...(reviewed || g.status !== 'graded' ? g : { ...g, status: 'not graded', level: null }), profile: f.profile };
   });
   const live = new Set(files.flatMap((f) => f.candidates.map(keyOf)));
   return {

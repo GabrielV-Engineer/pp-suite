@@ -31,6 +31,7 @@ test('ppc maturity: one line per component, then the report of one, before and a
   assert.match(before.stdout, /^Needed +production +a lite project; the security standard is adopted|justified by QA-004/m);
   assert.match(before.stdout, /^Files +0 of 1 files graded · 0 of 3 candidates classified$/m);
   assert.match(before.stdout, /Grade it: \/pp-maturity backend/);
+  assert.doesNotMatch(before.stdout, /^Read by/m, 'only measured detectors: nothing to say');
 
   const sheet = ppc(dir, '--worksheet', '--component', 'backend');
   assert.equal(sheet.status, 0, sheet.stderr);
@@ -83,8 +84,9 @@ test('ppc maturity: Go, Ruby and Lua go through the CLI like TypeScript, and non
   });
   const before = ppc(dir, '--component', 'backend');
   assert.equal(before.status, 0, before.stderr);
-  assert.match(before.stdout, /^Files +0 of 3 files graded · 0 of \d+ candidates classified$/m, 'three files, no "no detectors"');
-  assert.doesNotMatch(before.stdout, /no detectors/);
+  assert.match(before.stdout, /^Files +0 of 3 files graded · 0 of \d+ candidates classified$/m);
+  assert.match(before.stdout, /^Read by +go 1 · ruby 1 · generic 1 \(not measured: only js and py were; generic asks only what does not depend on the language\)$/m,
+    'the report says which detectors read the files, and that these were not measured');
   const { candidates } = JSON.parse(ppc(dir, '--worksheet', '--component', 'backend').stdout);
   assert.deepEqual([...new Set(candidates.map((c) => c.file))].sort(), ['src/cli.go', 'src/jobs.lua', 'src/tasks.rb']);
   assert.deepEqual(candidates.filter((c) => c.file === 'src/tasks.rb').map((c) => c.criterion).sort(), ['M-IN', 'M-SQL']);
@@ -94,5 +96,10 @@ test('ppc maturity: Go, Ruby and Lua go through the CLI like TypeScript, and non
   assert.equal(ppc(dir, '--record', file, '--component', 'backend').status, 0);
   const after = ppc(dir, '--component', 'backend');
   assert.match(after.stdout, /^Files +0 of 3 at production or above · (\d+) of \1 candidates classified$/m);
-  assert.match(after.stdout, /^ {2}src\/(cli\.go|tasks\.rb|jobs\.lua) +prototype/m);
+  assert.match(after.stdout, /^ {2}src\/jobs\.lua \[generic\] +prototype/m, 'a file the generic profile read is marked where it is listed');
+  assert.match(after.stdout, /^ {2}src\/cli\.go +prototype/m);
+  const one = ppc(dir, '--component', 'backend', '--file', 'src/jobs.lua');
+  assert.match(one.stdout, /^src\/jobs\.lua +prototype +\(needed production\) · read by the generic detectors, not measured$/m);
+  const ts = ppc(dir, '--component', 'backend', '--file', 'src/cli.go');
+  assert.match(ts.stdout, /\(needed production\) · read by the go detectors, not measured$/m);
 });

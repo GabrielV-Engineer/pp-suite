@@ -7,6 +7,7 @@ import { SURFACES, surfacesFor } from './rubric.mjs';
 import { stepsFor } from './steps.mjs';
 import { maturityReport } from './maturity.mjs';
 import { LEVELS } from './maturity-rubric.mjs';
+import { MEASURED } from './maturity-detect.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
@@ -83,6 +84,9 @@ function maturityRows(model, s) {
     if (!roll.files) state = 'no files yet';
     else if (!r.reviewed || roll.classified < roll.candidates || roll.graded < roll.files) state = `not graded${roll.candidates > roll.classified ? ` (${roll.candidates - roll.classified} candidates to classify)` : ''}`;
     else state = `${roll.at_needed} of ${roll.graded} files there${roll.weakest[0] ? ` · weakest ${roll.weakest[0].file} (${roll.weakest[0].level})` : ''}`;
+    const notMeasured = Object.entries(roll.profiles ?? {}).filter(([p]) => !MEASURED.includes(p));
+    const count = notMeasured.reduce((n, [, k]) => n + k, 0);
+    if (count) state += ` · ${count} of ${roll.files} files read by detectors not measured (${notMeasured.map(([p]) => p).join(', ')})`;
     lines.push(`      - ${id}: needed ${r.needed.level} · ${state}`);
   }
   if (!lines.length) return [];

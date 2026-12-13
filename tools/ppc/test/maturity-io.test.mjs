@@ -70,6 +70,9 @@ test('a file in another language goes through the same review: Go is asked about
 test('a language with no profile of its own is read by the generic one, and its comments are not evidence', (t) => {
   const { dir, commit } = project(t);
   commit('a job', { 'src/jobs.lua': ['local rows = db:execute("SELECT id FROM jobs WHERE owner = \'" .. owner .. "\'")', '-- bound as a parameter', ''].join('\n') });
+  const r = maturityReport(dir, 'backend');
+  assert.deepEqual(r.files.map((f) => [f.file, f.profile]), [['src/jobs.lua', 'generic'], ['src/routes.ts', 'js'], ['src/tool.go', 'go']]);
+  assert.deepEqual(r.rollup.profiles, { js: 1, go: 1, generic: 1 });
   const asked = maturityWorksheet(dir, 'backend').candidates;
   const sql = asked.find((c) => c.file === 'src/jobs.lua' && c.criterion === 'M-SQL');
   assert.equal(sql.line, 1);
@@ -178,8 +181,9 @@ test('the slice card has a Maturity row for its components once the project grad
   recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), fail(sql, 'security', 'the status is joined into the SQL text')] });
   const card = renderDecision(loadProject(dir), 'SL-002');
   assert.match(card, /^ {2}Maturity: *\n {6}- frontend: needed production · not graded\n/m, 'in the order the slice lists its components');
-  assert.match(card, /^ {6}- backend: needed production · 1 of 2 files there · weakest src\/routes\.ts \(prototype\)$/m);
+  assert.match(card, /^ {6}- backend: needed production · 1 of 2 files there · weakest src\/routes\.ts \(prototype\) · /m);
   assert.match(card, /^ {6}- database: needed production · not graded$/m);
+  assert.match(card, /^ {6}- backend: .*· 1 of 2 files read by detectors not measured \(go\)$/m, 'the card says when the level rests on detectors not measured');
   assert.match(card, /Code this slice adds must pass the production checklist .*existing fails are not this slice's work unless it pays their debt/s);
 });
 

@@ -277,6 +277,9 @@ for (const [marks, exts] of GENERIC_COMMENTS) {
   for (const ext of exts) GENERIC_BY_EXT.set(ext, comment);
 }
 const BY_ID = new Map(PROFILES.map((p) => [p.id, p]));
+/** The profiles in the order reports list them, and the ones a reviewer was measured on (the spike, docs/maturity.md). */
+export const PROFILE_IDS = PROFILES.map((p) => p.id);
+export const MEASURED = ['js', 'py'];
 const ATOMIC_WINDOW = 30; // two writes this close are treated as one multi-step write
 
 const extOf = (file) => {
