@@ -401,7 +401,7 @@ export function validateModel(model, { now = new Date() } = {}) {
   }
 
   // ── debt: T09, L05 ────────────────────────────────────────────
-  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r) };
+  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), maturity: (r) => comps.has(r) };
   for (const df of debtFiles) {
     for (const e of df.data.entries) {
       const comp = comps.get(e.component);

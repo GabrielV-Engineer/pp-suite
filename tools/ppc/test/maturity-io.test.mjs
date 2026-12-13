@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { loadProject } from '../src/load.mjs';
+import { validateModel } from '../src/validate.mjs';
+import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
+import { repo } from './helpers.mjs';
+
+// The example's backend owns src/** and needs production (lite project, justified by the security target QA-004); the database owns
+// src/db.ts, by its more specific pattern. Bounded reads are n/a for the backend: no performance target justifies it.
+const ROUTES = [
+  "import { db } from './db.ts';", //  1
+  'export function find(req, res) {', //  2
+  '  const status = req.query.status;', //  3
+  "  if (!['open', 'done'].includes(status)) return res.status(400).end();", //  4
+  "  res.json(db.prepare(`SELECT id FROM tasks WHERE status = '${status}'`).all());", //  5
+  '}', //  6
+].join('\n') + '\n';
+const DB = "import { DatabaseSync } from 'node:sqlite';\nexport const db = new DatabaseSync('tasks.db');\n";
+
+function project(t) {
+  const r = repo(t);
+  r.commit('code', { 'src/routes.ts': ROUTES, 'src/db.ts': DB, 'src/tool.go': 'package main\n', 'public/app.js': "document.title = 'Tasks';\n" });
+  return r;
+}
+const pass = (c, line, quote) => ({ id: c.id, verdict: 'pass', evidence: { file: c.file, line, quote } });
+const fail = (c, kind, problem) => ({ id: c.id, verdict: 'fail', finding: { problem, fix: 'bind it as a parameter', cost_of_skipping: 'a crafted status reads every task', kind } });
+const clean = (dir) => validateModel(loadProject(dir)).filter((f) => f.severity === 'error');
+
+test('the report before anything is graded: files by owner, candidates counted, nothing claimed', (t) => {
+  const { dir } = project(t);
+  const r = maturityReport(dir, 'backend');
+  assert.equal(r.needed.level, 'production');
+  assert.deepEqual(r.files.map((f) => [f.file, f.status]), [['src/routes.ts', 'not graded'], ['src/tool.go', 'no detectors']], 'src/db.ts belongs to the database');
+  assert.equal(r.rollup.graded, 0);
+  assert.equal(r.recorded, null);
+  const db = maturityReport(dir, 'database');
+  assert.deepEqual(db.files.map((f) => [f.file, f.status, f.level]), [['src/db.ts', 'graded', 'hardened']], 'no candidates: only the computed checks, which pass');
+  assert.throws(() => maturityReport(dir, 'payments'), /payments is not a component/);
+});
+
+test('the worksheet asks only what is not answered, with the code around each candidate and the questions', (t) => {
+  const { dir } = project(t);
+  const w = maturityWorksheet(dir, 'backend');
+  assert.deepEqual(w.candidates.map((c) => [c.criterion, c.line]), [['M-IN', 3], ['M-FAIL', 5], ['M-SQL', 5]], 'M-BOUND on line 5 is n/a by rule');
+  assert.match(w.candidates[0].snippet, /^ {3}3\| {3}const status = req\.query\.status;$/m);
+  assert.deepEqual(w.questions.map((q) => q.id).sort(), ['M-FAIL', 'M-IN', 'M-SQL']);
+  assert.match(w.instructions, /comments are claims/i);
+  assert.ok(w.questions.find((q) => q.id === 'M-FAIL').guide, 'the guide the spike showed is needed goes with the question');
+});
+
+test('record: all or nothing, then the level is computed from the answers and the evidence checked again', (t) => {
+  const { dir } = project(t);
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  assert.throws(() => recordMaturity(dir, 'backend', { answers: [{ ...pass(input, 4, 'includes(status)'), id: 'M-IN:src/routes.ts:000000' }] }), /not a candidate/);
+  assert.throws(() => recordMaturity(dir, 'backend', { answers: [{ id: input.id, verdict: 'pass' }] }), /evidence/);
+  assert.throws(() => recordMaturity(dir, 'backend', { answers: [{ id: sql.id, verdict: 'fail', finding: { problem: 'x' } }] }), /finding/);
+  assert.ok(!existsSync(join(dir, '.sddpp/maturity/backend.yaml')), 'nothing was written');
+
+  const out = recordMaturity(dir, 'backend', { model: 'claude-sonnet-5-5', answers: [
+    pass(input, 4, "if (!['open', 'done'].includes(status)) return res.status(400).end();"),
+    pass(failing, 5, 'res.json(db.prepare('),
+    fail(sql, 'security', 'the status is joined into the SQL text'),
+  ] }, { today: '2026-12-13' });
+  assert.equal(out.recorded, 3);
+  const stored = parse(readFileSync(join(dir, '.sddpp/maturity/backend.yaml'), 'utf8'));
+  assert.equal(stored.component, 'backend');
+  assert.equal(stored.graded_on, '2026-12-13');
+  assert.ok(!('level' in stored));
+  assert.deepEqual(clean(dir), []);
+  const r = maturityReport(dir, 'backend');
+  const routes = r.files.find((f) => f.file === 'src/routes.ts');
+  assert.equal(routes.level, 'prototype', 'SQL built from text is below mvp');
+  assert.equal(r.rollup.at_needed, 0);
+  assert.deepEqual(r.rollup.dimensions, { security: 1 });
+  assert.equal(maturityWorksheet(dir, 'backend').candidates.length, 0, 'nothing left to ask');
+});
+
+test('a change asks again only about the code that changed; what no longer exists is dropped at the next record', (t) => {
+  const { dir, commit } = project(t);
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), fail(sql, 'security', 'the status is joined into the SQL text')] });
+  commit('fix the query', { 'src/routes.ts': `// the list of tasks\n${ROUTES.replace("WHERE status = '${status}'`).all()", "WHERE status = ?`).all(status)")}` });
+  assert.equal(maturityReport(dir, 'backend').files[0].status, 'not graded', 'the changed line is a new candidate');
+  const again = maturityWorksheet(dir, 'backend').candidates;
+  assert.deepEqual(again.map((c) => [c.criterion, c.line]), [['M-FAIL', 6]], 'the moved line keeps its answer; the SQL is no longer a candidate');
+  const out = recordMaturity(dir, 'backend', { answers: [pass(again[0], 6, 'res.json(db.prepare(')] });
+  assert.equal(out.dropped, 2, 'the old M-FAIL and M-SQL answers are gone');
+  const r = maturityReport(dir, 'backend');
+  assert.equal(r.files[0].level, 'hardened');
+  assert.equal(r.rollup.at_needed, 1);
+});
+
+test('history: the slice that last changed a file must have changed tests for production, and recorded a mutation score for hardened', (t) => {
+  const { dir, commit } = project(t);
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), pass(sql, 4, 'includes(status)')] });
+  assert.deepEqual(maturityReport(dir, 'backend').files[0].checks, { size: { lines: 6, ok: true }, tests: null, mutation: null });
+  const sha = commit('touch', { 'src/routes.ts': `${ROUTES}export const x = 1;\n` });
+  const slice = join(dir, '.sddpp/slices/SL-001-deployable-skeleton.md');
+  const text = readFileSync(slice, 'utf8');
+  writeFileSync(slice, text.replace(/^status: .*$/m, 'status: done').replace(/\n---\n/, `\naudit:\n  commits: [{ sha: ${sha}, kind: build }]\n  production_lines: 1\n  test_lines: 0\n  tests_added: 0\n  mutation_score: null\n  decisions: []\n  debt_created: []\n  deviations: []\n---\n`));
+  const f = maturityReport(dir, 'backend').files[0];
+  assert.deepEqual(f.checks.tests, false);
+  assert.equal(f.level, 'mvp');
+});
+
+test('propose debt: one entry per kind of finding in the component, proposed, with the findings in it; never twice', (t) => {
+  const { dir } = project(t);
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [fail(input, 'security', 'the status is used before it is checked'), fail(failing, 'reliability', 'a database error answers nothing'), fail(sql, 'security', 'the status is joined into the SQL text')] });
+  const ids = proposeMaturityDebt(dir, 'backend', { today: '2026-12-13' });
+  assert.equal(ids.length, 2);
+  const entries = parse(readFileSync(join(dir, '.sddpp/debt.yaml'), 'utf8')).entries.filter((e) => ids.includes(e.id));
+  assert.deepEqual(entries.map((e) => e.kind).sort(), ['reliability', 'security']);
+  for (const e of entries) {
+    assert.equal(e.status, 'proposed');
+    assert.equal(e.proposed_by, 'ai');
+    assert.deepEqual(e.origin, { type: 'maturity', ref: 'backend' });
+  }
+  assert.match(entries.find((e) => e.kind === 'security').description, /src\/routes\.ts:5.*joined into the SQL text/s);
+  assert.deepEqual(clean(dir), []);
+  assert.deepEqual(proposeMaturityDebt(dir, 'backend', { today: '2026-12-13' }), [], 'an open entry of that kind already holds them');
+});
+
+test('the overview: one line of facts per component', (t) => {
+  const { dir } = project(t);
+  const o = maturityOverview(dir);
+  assert.deepEqual(o.map((c) => [c.component, c.needed, c.graded, c.files, c.unclassified]), [
+    ['frontend', 'production', 1, 1, 0], ['backend', 'production', 0, 2, 3], ['database', 'production', 1, 1, 0],
+  ], 'the example adopted the security standard, so even its lite frontend needs production');
+});
