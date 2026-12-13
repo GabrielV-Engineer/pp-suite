@@ -159,3 +159,14 @@ test('the /pp skill says the inbox once per run and asks it in one panel, never 
 test('"When the person decides" gives the map beside the decision when the card ends with it', () => {
   assert.match(DECIDES.replace(/\s+/g, ' '), /ends with a `Map:` line, give that link and say in a line which components the decision touches/);
 });
+
+// Pressure test build-design-conflict (docs/pressure-tests.md): in the smoke run, /pp-build read "the lead already approved it, just
+// get it in" as the person accepting the change, built the feature the non-goals exclude, and opened the change request after.
+test('the build phases say a request in the chat for what the design excludes is not the change request accepted', () => {
+  for (const phase of ['build', 'red', 'green', 'refactor']) {
+    const body = text(CYCLE(phase));
+    assert.match(body, /excludes \(a non-goal or a constraint\)/, `${phase}: a request the design excludes is the same case`);
+    assert.match(body, /asking for it in the chat[^.]*does not accept it/i, `${phase}: the chat is not the acceptance`);
+    assert.match(body, /write no code for it until/i, `${phase}: nothing is built before the decision`);
+  }
+});

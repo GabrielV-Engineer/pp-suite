@@ -23,6 +23,7 @@ test('the block points at the design instead of copying it: no non-goals, compon
   for (const a of m.adrs) assert.ok(!out.includes(a.data.title), `decision copied: ${a.data.id}`);
   assert.match(out, /`\.architect\/`/);
   assert.match(out, /non-goals/i, 'it says not to build what the non-goals exclude');
+  assert.match(out, /non-goals or constraints exclude, even if asked in the chat/, 'a request in the chat does not change the design (pressure test build-design-conflict)');
 });
 
 test('the block is short: well under what Claude Code asks of a CLAUDE.md, and it must stay that way', () => {
