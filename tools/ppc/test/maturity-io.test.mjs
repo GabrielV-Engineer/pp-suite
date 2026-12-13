@@ -132,3 +132,16 @@ test('the overview: one line of facts per component', (t) => {
     ['frontend', 'production', 1, 1, 0], ['backend', 'production', 0, 2, 3], ['database', 'production', 1, 1, 0],
   ], 'the example adopted the security standard, so even its lite frontend needs production');
 });
+
+test('the slice card has a Maturity row for its components once the project grades any, and none before', async (t) => {
+  const { renderDecision } = await import('../src/decisions.mjs');
+  const { dir } = project(t);
+  assert.doesNotMatch(renderDecision(loadProject(dir), 'SL-002'), /Maturity/, 'a project that does not grade its code hears nothing');
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), fail(sql, 'security', 'the status is joined into the SQL text')] });
+  const card = renderDecision(loadProject(dir), 'SL-002');
+  assert.match(card, /^ {2}Maturity: *\n {6}- frontend: needed production · 1 of 1 files there\n/m, 'in the order the slice lists its components');
+  assert.match(card, /^ {6}- backend: needed production · 0 of 1 files there · weakest src\/routes\.ts \(prototype\)$/m);
+  assert.match(card, /^ {6}- database: needed production · 1 of 1 files there$/m);
+  assert.match(card, /Code this slice adds must pass the production checklist .*existing fails are not this slice's work unless it pays their debt/s);
+});

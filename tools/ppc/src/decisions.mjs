@@ -5,6 +5,8 @@ import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
 import { SURFACES, surfacesFor } from './rubric.mjs';
 import { stepsFor } from './steps.mjs';
+import { maturityReport } from './maturity.mjs';
+import { LEVELS } from './maturity-rubric.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
@@ -48,6 +50,32 @@ function sizeLine(model, s) {
   return `estimated ${n} of ${budget} production lines (${basis})${over}`;
 }
 
+/**
+ * Each component of the slice: the level its design needs and how far its files are (docs/maturity.md). Only once the project grades
+ * any component, so a project that does not use it hears nothing; and nothing when the files cannot be read from git.
+ */
+function maturityRows(model, s) {
+  if (!model.maturity?.length || !model.root) return [];
+  const lines = [];
+  let needed = null;
+  for (const id of s.components ?? []) {
+    let r;
+    try {
+      r = maturityReport(model.root, id, { model });
+    } catch {
+      return [];
+    }
+    if (!needed || LEVELS.indexOf(r.needed.level) > LEVELS.indexOf(needed)) needed = r.needed.level; // the highest of the slice's components
+    const roll = r.rollup;
+    let state;
+    if (!roll.files) state = 'no files yet';
+    else if (roll.classified < roll.candidates || roll.graded < roll.files - roll.unsupported) state = `not graded (${roll.candidates - roll.classified} candidates to classify)`;
+    else state = `${roll.at_needed} of ${roll.graded} files there${roll.weakest[0] ? ` · weakest ${roll.weakest[0].file} (${roll.weakest[0].level})` : ''}`;
+    lines.push(`      - ${id}: needed ${r.needed.level} · ${state}`);
+  }
+  if (!lines.length) return [];
+  return [row('Maturity', ''), ...lines, `      Code this slice adds must pass the ${needed} checklist (ppc maturity --component <id> --file <path>); existing fails are not this slice's work unless it pays their debt.`];
+}
 function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   const s = entry.data;
   const red = s.status === 'in_progress' && s.phase === 'red';
@@ -72,6 +100,7 @@ function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   // Claude Code's own commands this slice runs, from the steps table (docs/how-it-works.md#steps)
   const steps = stepsFor(model, s);
   if (steps.length) out.push(row('Steps', ''), ...steps.map((x) => `      - ${x.command} (${x.phase}): ${x.why}`));
+  out.push(...maturityRows(model, s));
   const pays = paidBy(model, s);
   if (pays.length) out.push(row('Pays', ''), ...pays.map((e) => `      - ${e.id} ${e.title}`));
   const open = openHere(model, s);
