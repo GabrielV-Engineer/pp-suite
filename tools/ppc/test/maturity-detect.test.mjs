@@ -108,3 +108,15 @@ test('detect: another language is not supported, and nothing is claimed about it
   assert.equal(languageOf('src/a.py'), 'py');
   assert.equal(languageOf('README.md'), null);
 });
+
+test('detect: the hashes of JavaScript and Python candidates do not change, so stored answers keep their keys', () => {
+  const triples = (text, file) => detect(text, file).candidates.map((c) => [c.criterion, c.line, c.hash]);
+  const js = ['const t = req.body.title; // checked', 'db.prepare(`SELECT * FROM t WHERE a = ${x}`).all();', "execSync('ls ' + d);",
+    'el.innerHTML = s;', 'const r = await fetch(u);', 'writeFileSync(a, b);', 'renameSync(a, c);'].join('\n');
+  assert.deepEqual(triples(js, 'a.ts'), [['M-IN', 1, 'eebe95'], ['M-BOUND', 2, '17386b'], ['M-FAIL', 2, '50fe33'], ['M-SQL', 2, '2b07d7'],
+    ['M-CMD', 3, 'ea2f55'], ['M-HTML', 4, '696993'], ['M-REMOTE', 5, '8e8ef4'], ['M-ATOMIC', 6, 'c470fc'], ['M-FAIL', 6, 'c6cfda'], ['M-FAIL', 7, '799a24']]);
+  const py = ['name = sys.argv[1]  # input', 'rows = db.execute(f"SELECT * FROM t WHERE a = \'{q}\'").fetchall()', 'subprocess.run(c, shell=True)',
+    'r = requests.get(u)', 'p.write_text(d)', 'os.replace(t, p)'].join('\n');
+  assert.deepEqual(triples(py, 'a.py'), [['M-IN', 1, '410b6b'], ['M-BOUND', 2, 'fb3657'], ['M-FAIL', 2, 'c786f4'], ['M-SQL', 2, 'c21778'],
+    ['M-CMD', 3, 'cc0484'], ['M-REMOTE', 4, '941fb3'], ['M-ATOMIC', 5, 'fef847'], ['M-FAIL', 5, '4b5f72']]);
+});
