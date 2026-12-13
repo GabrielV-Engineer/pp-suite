@@ -110,7 +110,7 @@ that component's code), and `also_affects` links the others. Status flow: `propo
 - `accepted` needs `accepted_reason`; `scheduled` and `paid` need `paid_by` (a refactor, fix or feature slice that
   touches the debt's component and lists the debt in `pays`; a fix slice pays with a change of behavior, often born from a change
   request; a feature slice pays it as part of its own work, and its audit says whether it did). `dropped` may carry `dropped_reason` (optional, at least 10 characters), the person's reason for discarding it.
-- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, or a `review` (a finding the review proposed).
+- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), or a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice).
 
 ## Standards (`.sddpp/standards.yaml`)
 
@@ -124,7 +124,7 @@ work up, and "later" is always an answer.
 ## Tools (`.sddpp/tools.yaml`)
 
 Optional: a project that never makes the file gets no finding about it. It records which tool (a `skill`, a `plugin` or an `mcp`
-server) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`; the list is in
+server) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`, `lean-code`; the list is in
 [`tools.mjs`](../tools/ppc/src/tools.mjs) and `K01` rejects any other) (`tools.schema.json`; see [tools](tools.md)). Each role is
 `adopt`ed with a `tool` (`name`, `kind`, and optionally `source` and `pinned`), deferred (`later`) until a `trigger` happens, or
 `not_needed` with a `reason`; each decision says who made it and when. An MCP server also says its `access` (`read-only`, or

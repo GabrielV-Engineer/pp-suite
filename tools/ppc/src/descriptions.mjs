@@ -74,7 +74,7 @@ export function readShared(root) {
 }
 
 /** The entries of `floorplan/descriptions/`, each with the file it is in, in the order Floorplan's build reads them. */
-function readLocal(root) {
+export function readLocal(root) {
   const dir = join(root, LOCAL);
   if (!existsSync(dir)) return [];
   const out = [];
