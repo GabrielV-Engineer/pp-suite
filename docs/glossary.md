@@ -19,6 +19,8 @@ Moved here from the README so that the front page stays short.
 | **Mutation testing** | Breaking the code on purpose to see whether the tests notice |
 | **Walking skeleton** | The thinnest system that runs end to end |
 | **Step** | A Claude Code command the model runs in a phase of the cycle (`/code-review low` at the audit, `/claude-api build-eval` while building), from one table in `ppc`; unlike a tool role, nothing to choose |
+| **Maturity** | How far a file's code is along a checklist (`prototype`, `mvp`, `production`, `hardened`), decided by `ppc` from a reviewer's answers about the spots the checklist applies to; set against the level the design needs for its component. A checklist, not a security audit |
+| **Candidate** | A spot in the code where a maturity question applies, found by `ppc`'s detectors: an input, a query, a call to another system, a write. The reviewer answers each one |
 
 ## How Claude Code uses it
 

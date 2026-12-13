@@ -5,7 +5,9 @@ whether it fails cleanly, whether it builds SQL from text, or whether it reads a
 this per file and sums it up per component. A model answers the questions; `ppc` finds where to ask them and decides the level
 by fixed rules. No person grades anything. The person only decides which findings become debt.
 
-This page states the method and its limits. The numbers come from a spike, measured before any of it was built.
+This page states the method and its limits. The numbers come from a spike, measured before any of it was built. The tests are in
+`tools/ppc/test/maturity*.test.mjs`. No agent has yet run `/pp-maturity` as a skill in a session: the spike ran the reviewer from a
+script.
 
 ## How a file is graded
 
@@ -54,6 +56,20 @@ change to a comment changes nothing.
 
 **A file claimed by two components** (`src/**` and `src/db.ts`) belongs to the component with the most specific pattern, the
 one with the longest literal part. If two patterns tie, it belongs to the one listed first in the design, and `ppc` warns.
+
+## Where it shows, and who does what
+
+| Where | What |
+|---|---|
+| `ppc maturity` | One line per component: the level it needs, and how many of its files reach it or how many candidates are left to classify |
+| `ppc maturity --component <id>` | The report: the level needed and why, the files at that level, the levels found, the modules, the fails by dimension, and the weakest files with their findings. `--file <path>` gives one file's answers and what it takes to reach the next level |
+| `/pp-maturity <id>\|changed\|all` | Runs the review. `ppc maturity --worksheet` writes the questions, a new subagent with no design, no `CLAUDE.md` and no conversation answers them, and `ppc maturity --record` keeps the answers, all or nothing. It then asks one question: whether to propose the findings as debt (`--propose-debt`, one proposed entry per kind, decided later like any debt) |
+| The slice card (`ppc show <id>`) | Once any component is graded: a "Maturity" row with the level each of the slice's components needs and how far it is |
+| `/pp-build` | The code a slice adds must pass the checklist of the level its card shows. Existing fails are the work of the slice that pays their debt |
+| The audit (`/pp-audit`) | A slice that adds behavior to a graded component runs `/pp-maturity changed`, which asks only about the candidates whose code changed |
+| `ppc next` | Once any component is graded, it names the components not graded yet. It reads only `.sddpp/maturity/`, never the code |
+
+A project that never grades a component hears nothing about any of this.
 
 ## The criteria and where they come from
 
