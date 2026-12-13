@@ -159,3 +159,12 @@ test('the /pp skill says the inbox once per run and asks it in one panel, never 
 test('"When the person decides" gives the map beside the decision when the card ends with it', () => {
   assert.match(DECIDES.replace(/\s+/g, ' '), /ends with a `Map:` line, give that link and say in a line which components the decision touches/);
 });
+
+test('/pp-maturity gives the reviewer only the worksheet, keeps its answers as they came, and leaves the level to ppc', () => {
+  const body = text(CYCLE('maturity'));
+  assert.match(body, /new subagent, and sees only the code/i);
+  assert.match(body, /not the design, not\s+`CLAUDE\.md`, not this conversation/);
+  assert.match(body, /Never change a verdict, an evidence quote or a finding/);
+  assert.match(body, /The level is what `ppc maturity` prints/);
+  assert.match(body, /only\s+\*proposed\*/, 'proposed debt is decided by the person later, not here');
+});

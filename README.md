@@ -154,6 +154,7 @@ You rarely need more than `/pp`. The others run one phase on purpose.
 | `/pp-build` | Builds the slice in progress, tests with the code |
 | `/pp-check` | Reviews: `clarify`, `analyze` or `converge`; on request, `prompt-audit` of the project's own instructions to Claude |
 | `/pp-audit` | Runs the closing steps that apply (`/code-review`, `/run`), records debt and deviations, closes the slice |
+| `/pp-maturity` | Has a reviewer that knows nothing of the project answer a checklist about the code of a component, and shows how far each file is from the level the design needs ([maturity](docs/maturity.md)) |
 | `/pp-change` | Applies an accepted change to the design |
 | `/pp-red`, `/pp-green`, `/pp-refactor` | The strict cycle, when a slice uses it |
 
