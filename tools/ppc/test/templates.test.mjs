@@ -170,3 +170,14 @@ test('/pp-build and /pp-green send the agent to the existing files before it wri
     assert.match(prompt, /ppc show <id> --files/, phase);
   }
 });
+
+// The `shortcut:` comments a slice added become proposed debt only when the person chooses them (decided 2026-12-13).
+test('/pp-audit lists the slice\'s shortcut comments and asks the person before proposing them as debt', () => {
+  const audit = text(CYCLE('audit')).replace(/\s+/g, ' ');
+  assert.match(audit, /ppc shortcuts <id>/);
+  assert.match(audit, /all · pick · none/);
+  assert.match(audit, /ppc shortcuts <id> --propose-debt/);
+  assert.match(audit, /--only <file:line>/);
+  assert.match(audit, /do not write those entries by hand/i);
+  assert.match(audit, /debt_created/);
+});

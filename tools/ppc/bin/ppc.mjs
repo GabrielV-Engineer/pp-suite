@@ -23,6 +23,7 @@ import { readInventory, hasTool } from '../src/inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from '../src/standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from '../src/decisions.mjs';
 import { filesOf } from '../src/fileindex.mjs';
+import { proposeShortcutDebt, renderShortcuts, shortcutsOf } from '../src/shortcuts.mjs';
 import { buildPrompts, resolveTarget, writePrompts } from '../src/prompts.mjs';
 import { openReview, recordOutside } from '../src/reviewfile.mjs';
 import { renderGuide } from '../src/guide.mjs';
@@ -72,6 +73,9 @@ const USAGE = `ppc — pp-suite contract tool
     ppc start <slice> [dir]              ready -> in progress, red phase
     ppc stop <slice> [dir]               in progress -> ready again, while the slice has no commits of its own (undo a start)
     ppc touches <slice> <file>... [dir]  before writing code: the components those files belong to that the slice does not list
+    ppc shortcuts <slice> [--json] [dir] the "shortcut: <limit>, <when to upgrade>" comments the slice's commits added and are still in the code
+    ppc shortcuts <slice> --propose-debt [--only <file:line>,...] [dir]
+                                         after the person chose them in the panel: one proposed debt entry per component, listing them
     ppc widen <slice> --component <id> [dir]
                                          HUMAN ONLY: add a component to a slice still to be built (no design change)
     ppc approve-red --by <name> [dir]    HUMAN ONLY: approve the committed red tests, enter green
@@ -160,12 +164,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
+const VALUE_OPTIONS = new Set(['--only', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  show: ['--files'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -263,6 +267,27 @@ switch (command) {
   case 'start':
     transition(() => start(dirAt(1), positionals[0]));
     break;
+  case 'shortcuts': {
+    const id = positionals.find((p) => /^SL-/.test(p));
+    const root = resolve(positionals.find((p) => p !== id) ?? '.');
+    if (!id) {
+      console.error('usage: ppc shortcuts <slice> [--json] [--propose-debt [--only <file:line>,...]] [dir]');
+      process.exit(2);
+    }
+    if (flags.has('--propose-debt')) {
+      const only = options.get('only')?.split(',').map((k) => k.trim()).filter(Boolean);
+      const r = proposeShortcutDebt(root, id, { only });
+      const made = r.created.map((c) => `${c.id} (${c.component}, ${c.count} shortcut${c.count === 1 ? '' : 's'})`);
+      console.log(made.length ? `Proposed: ${made.join(', ')}. A person accepts or drops them (ppc show <id>).` : 'No debt was written.');
+      if (r.kept.length) console.log(`Already proposed for ${id}: ${r.kept.join(', ')}.`);
+      if (r.unowned.length) console.log(`No component claims ${r.unowned.map((s) => `${s.file}:${s.line}`).join(', ')}; not written as debt.`);
+      break;
+    }
+    const items = shortcutsOf(root, loadProject(root), id);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify(items, null, 2)}
+` : renderShortcuts(id, items));
+    break;
+  }
   case 'touches': {
     const root = resolve('.');
     const [id, ...files] = positionals;

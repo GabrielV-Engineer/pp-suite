@@ -10,7 +10,7 @@ import { readLocal, readShared } from './descriptions.mjs';
 /** How many files the card lists one by one; past this it lists folders with a count. */
 export const CARD_FILES = 25;
 
-const BOOKKEEPING = /^(\.sddpp|\.architect|\.specify|\.claude|floorplan)\//;
+export const BOOKKEEPING = /^(\.sddpp|\.architect|\.specify|\.claude|floorplan)\//;
 
 function listed(root) {
   try {
