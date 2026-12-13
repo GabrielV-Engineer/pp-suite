@@ -13,8 +13,10 @@ export function renderOverview(rows) {
   const w = Math.max(...rows.map((r) => r.component.length)) + 2;
   const lines = rows.map((r) => {
     let state;
+    const left = r.unclassified ? `${r.unclassified} candidate${r.unclassified === 1 ? '' : 's'} to classify` : 'nothing to classify';
     if (!r.files) state = 'no files yet';
-    else if (r.graded < r.files || r.unclassified) state = `not graded: ${r.graded} of ${r.files} files, ${r.unclassified} candidate${r.unclassified === 1 ? '' : 's'} to classify`;
+    else if (!r.reviewed) state = `not graded: ${r.files} file${r.files === 1 ? '' : 's'}, ${left}`;
+    else if (r.graded < r.files || r.unclassified) state = `${r.graded} of ${r.files} files graded, ${left}`;
     else state = `${r.at_needed} of ${r.files} files at ${r.needed} or above`;
     if (r.stale_rubric) state += `; classified under checklist v${r.recorded.rubric_version}, so asked again`;
     return `${pad(r.component, w)}needed ${pad(r.needed, 12)}${state}`;
@@ -27,7 +29,8 @@ export function renderReport(r, { paths = [], list = false } = {}) {
   const out = [];
   const roll = r.rollup;
   const graded = r.recorded ? `graded ${r.recorded.graded_on}${r.recorded.model ? ` (${r.recorded.model})` : ''}` : 'not graded';
-  out.push(`${pad(`${r.component} · ${paths.join(', ') || 'no paths'}`, 46)}checklist v${RUBRIC_VERSION} · ${graded}`);
+  const title = `${r.component} · ${paths.join(', ') || 'no paths'}`;
+  out.push(`${title}${' '.repeat(Math.max(2, 46 - title.length))}checklist v${RUBRIC_VERSION} · ${graded}`);
   out.push(`${pad('Needed', 10)}${pad(r.needed.level, 13)}${r.needed.reasons.join('; ')}`);
   for (const [id, why] of Object.entries(r.needed.notApplicable)) out.push(`${pad('', 10)}${id} is n/a here: ${why}`);
   if (!roll.files) {
@@ -35,7 +38,8 @@ export function renderReport(r, { paths = [], list = false } = {}) {
     return `${out.join('\n')}\n`;
   }
   const extra = [roll.unsupported ? `${roll.unsupported} file${roll.unsupported === 1 ? '' : 's'} in a language with no detectors` : null,
-    roll.graded && roll.graded < roll.files - roll.unsupported ? `${roll.files - roll.unsupported - roll.graded} not graded` : null].filter(Boolean);
+    roll.graded && roll.graded < roll.files - roll.unsupported ? `${roll.files - roll.unsupported - roll.graded} not graded` : null,
+    roll.without_candidates ? `${roll.without_candidates} with no candidates, graded by size and history only` : null].filter(Boolean);
   const head = roll.graded ? `${roll.at_needed} of ${roll.graded} at ${r.needed.level} or above` : `0 of ${roll.files - roll.unsupported} files graded`;
   out.push(`${pad('Files', 10)}${head} · ${roll.classified} of ${roll.candidates} candidates classified${extra.length ? ` · ${extra.join(' · ')}` : ''}`);
   if (roll.graded) out.push(`${pad('', 10)}${LEVELS.slice().reverse().filter((l) => roll.distribution[l]).map((l) => `${l} ${roll.distribution[l]}`).join(' · ')}`);

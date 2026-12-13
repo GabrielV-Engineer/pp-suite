@@ -34,6 +34,8 @@ script.
 | `hardened` | Reads are bounded, and the slice that last changed it recorded a mutation score |
 
 A file with a candidate that is not classified yet is **not graded**. It is never counted as better than it is.
+Before a component's first review none of its files is graded, not even one with no candidates: no reviewer has looked at it.
+After it, a file with no candidates is graded by its size and history only, and the report says how many files that is.
 
 The history checks (tests, mutation score) need a closed slice whose audit lists a commit that changed the file. Without one,
 the check is shown as "not checked" and does not block. A project that predates pp-suite would otherwise never pass `mvp`.

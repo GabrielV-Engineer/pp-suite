@@ -159,6 +159,7 @@ export function rollup(needed, files) {
     candidates: files.reduce((s, f) => s + f.candidates, 0),
     classified: files.reduce((s, f) => s + f.classified, 0),
     unsupported: files.filter((f) => f.status === 'no detectors').length,
+    without_candidates: graded.filter((f) => f.candidates === 0).length,
   };
 }
 
@@ -235,15 +236,20 @@ function survey(root, model, id) {
 export function maturityReport(root, id, { model = loadProject(root) } = {}) {
   const { files, answers, record, stale_rubric, needed, ties } = survey(root, model, id);
   const history = historyOf(root, model);
-  const graded = files.map((f) => (f.supported
-    ? gradeFile({ file: f.file, text: f.text, candidates: f.candidates, answers, notApplicable: needed.notApplicable, history: history.get(f.file) ?? { tests: null, mutation: null } })
-    : { file: f.file, status: 'no detectors', level: null, fails: [], candidates: 0, classified: 0, unclassified: 0 }));
+  // Before the component's first review nothing is graded, not even a file with no candidates: no reviewer has looked at it yet.
+  const reviewed = Boolean(record) && !stale_rubric;
+  const graded = files.map((f) => {
+    if (!f.supported) return { file: f.file, status: 'no detectors', level: null, fails: [], items: [], candidates: 0, classified: 0, unclassified: 0 };
+    const g = gradeFile({ file: f.file, text: f.text, candidates: f.candidates, answers, notApplicable: needed.notApplicable, history: history.get(f.file) ?? { tests: null, mutation: null } });
+    return reviewed || g.status !== 'graded' ? g : { ...g, status: 'not graded', level: null };
+  });
   const live = new Set(files.flatMap((f) => f.candidates.map(keyOf)));
   return {
     component: id,
     needed,
     rubric_version: RUBRIC_VERSION,
     recorded: record ? { graded_on: record.graded_on, model: record.model ?? null, rubric_version: record.rubric_version } : null,
+    reviewed,
     stale_rubric,
     obsolete: [...answers.keys()].filter((k) => !live.has(k)).length,
     files: graded,
@@ -257,7 +263,7 @@ export function maturityOverview(root, { model = loadProject(root) } = {}) {
   return (model.blueprint?.data.components ?? []).map((c) => {
     const r = maturityReport(root, c.id, { model });
     return { component: c.id, needed: r.needed.level, files: r.rollup.files, graded: r.rollup.graded, at_needed: r.rollup.at_needed,
-      unclassified: r.rollup.candidates - r.rollup.classified, recorded: r.recorded, stale_rubric: r.stale_rubric };
+      unclassified: r.rollup.candidates - r.rollup.classified, reviewed: r.reviewed, recorded: r.recorded, stale_rubric: r.stale_rubric };
   });
 }
 

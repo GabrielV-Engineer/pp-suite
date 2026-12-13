@@ -23,8 +23,8 @@ test('ppc maturity: one line per component, then the report of one, before and a
   const { dir } = project(t);
   const overview = ppc(dir);
   assert.equal(overview.status, 0, overview.stderr);
-  assert.match(overview.stdout, /^backend +needed production +not graded: 0 of 1 files, 3 candidates to classify$/m);
-  assert.match(overview.stdout, /^frontend +needed production +1 of 1 files at production or above$/m);
+  assert.match(overview.stdout, /^backend +needed production +not graded: 1 file, 3 candidates to classify$/m);
+  assert.match(overview.stdout, /^frontend +needed production +not graded: 1 file, nothing to classify$/m);
 
   const before = ppc(dir, '--component', 'backend');
   assert.match(before.stdout, /^backend · src\/\*\* +checklist v1 · not graded$/m);

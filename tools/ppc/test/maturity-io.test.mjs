@@ -37,8 +37,18 @@ test('the report before anything is graded: files by owner, candidates counted, 
   assert.equal(r.rollup.graded, 0);
   assert.equal(r.recorded, null);
   const db = maturityReport(dir, 'database');
-  assert.deepEqual(db.files.map((f) => [f.file, f.status, f.level]), [['src/db.ts', 'graded', 'hardened']], 'no candidates: only the computed checks, which pass');
+  assert.deepEqual(db.files.map((f) => [f.file, f.status, f.level]), [['src/db.ts', 'not graded', null]], 'never reviewed: nothing is claimed, not even for a file with no candidates');
   assert.throws(() => maturityReport(dir, 'payments'), /payments is not a component/);
+});
+
+test('after a review, a file with no candidates is graded by its size and history alone, and the report says how many', (t) => {
+  const { dir, commit } = project(t);
+  commit('a helper', { 'src/util.ts': 'export const twice = (n: number) => n * 2;\n' });
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), pass(sql, 4, 'includes(status)')] });
+  const r = maturityReport(dir, 'backend');
+  assert.deepEqual(r.files.map((f) => [f.file, f.status, f.level]), [['src/routes.ts', 'graded', 'hardened'], ['src/tool.go', 'no detectors', null], ['src/util.ts', 'graded', 'hardened']]);
+  assert.equal(r.rollup.without_candidates, 1);
 });
 
 test('the worksheet asks only what is not answered, with the code around each candidate and the questions', (t) => {
@@ -129,8 +139,8 @@ test('the overview: one line of facts per component', (t) => {
   const { dir } = project(t);
   const o = maturityOverview(dir);
   assert.deepEqual(o.map((c) => [c.component, c.needed, c.graded, c.files, c.unclassified]), [
-    ['frontend', 'production', 1, 1, 0], ['backend', 'production', 0, 2, 3], ['database', 'production', 1, 1, 0],
-  ], 'the example adopted the security standard, so even its lite frontend needs production');
+    ['frontend', 'production', 0, 1, 0], ['backend', 'production', 0, 2, 3], ['database', 'production', 0, 1, 0],
+  ], 'the example adopted the security standard, so even its lite frontend needs production; nothing is graded before a review');
 });
 
 test('the slice card has a Maturity row for its components once the project grades any, and none before', async (t) => {
@@ -140,9 +150,9 @@ test('the slice card has a Maturity row for its components once the project grad
   const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
   recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), fail(sql, 'security', 'the status is joined into the SQL text')] });
   const card = renderDecision(loadProject(dir), 'SL-002');
-  assert.match(card, /^ {2}Maturity: *\n {6}- frontend: needed production · 1 of 1 files there\n/m, 'in the order the slice lists its components');
+  assert.match(card, /^ {2}Maturity: *\n {6}- frontend: needed production · not graded\n/m, 'in the order the slice lists its components');
   assert.match(card, /^ {6}- backend: needed production · 0 of 1 files there · weakest src\/routes\.ts \(prototype\)$/m);
-  assert.match(card, /^ {6}- database: needed production · 1 of 1 files there$/m);
+  assert.match(card, /^ {6}- database: needed production · not graded$/m);
   assert.match(card, /Code this slice adds must pass the production checklist .*existing fails are not this slice's work unless it pays their debt/s);
 });
 
