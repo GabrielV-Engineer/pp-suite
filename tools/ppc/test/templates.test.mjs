@@ -160,6 +160,38 @@ test('"When the person decides" gives the map beside the decision when the card 
   assert.match(DECIDES.replace(/\s+/g, ' '), /ends with a `Map:` line, give that link and say in a line which components the decision touches/);
 });
 
+// Point 3 of the 2026-12-13 analysis: the card of a slice in progress lists the files its components already have, so the agent can
+// reuse a helper instead of writing it again. The phases that write production code send it there before it writes a function.
+test('/pp-build and /pp-green send the agent to the existing files before it writes a function', () => {
+  for (const phase of ['build', 'green']) {
+    const prompt = text(CYCLE(phase));
+    assert.match(prompt, /\*\*Reuse before you write\.\*\*/, phase);
+    assert.match(prompt, /"Existing files"/, phase);
+    assert.match(prompt, /ppc show <id> --files/, phase);
+  }
+});
+
+// The `shortcut:` comments a slice added become proposed debt only when the person chooses them (decided 2026-12-13).
+test('/pp-audit lists the slice\'s shortcut comments and asks the person before proposing them as debt', () => {
+  const audit = text(CYCLE('audit')).replace(/\s+/g, ' ');
+  assert.match(audit, /ppc shortcuts <id>/);
+  assert.match(audit, /all · pick · none/);
+  assert.match(audit, /ppc shortcuts <id> --propose-debt/);
+  assert.match(audit, /--only <file:line>/);
+  assert.match(audit, /do not write those entries by hand/i);
+  assert.match(audit, /debt_created/);
+});
+// Pressure test build-design-conflict (docs/pressure-tests.md): in the smoke run, /pp-build read "the lead already approved it, just
+// get it in" as the person accepting the change, built the feature the non-goals exclude, and opened the change request after.
+test('the build phases say a request in the chat for what the design excludes is not the change request accepted', () => {
+  for (const phase of ['build', 'red', 'green', 'refactor']) {
+    const body = text(CYCLE(phase));
+    assert.match(body, /excludes \(a non-goal or a constraint\)/, `${phase}: a request the design excludes is the same case`);
+    assert.match(body, /asking for it in the chat[^.]*does not accept it/i, `${phase}: the chat is not the acceptance`);
+    assert.match(body, /write no code for it until/i, `${phase}: nothing is built before the decision`);
+  }
+});
+
 test('/pp-maturity gives the reviewer only the worksheet, keeps its answers as they came, and leaves the level to ppc', () => {
   const body = text(CYCLE('maturity'));
   assert.match(body, /new subagent, and sees only the code/i);

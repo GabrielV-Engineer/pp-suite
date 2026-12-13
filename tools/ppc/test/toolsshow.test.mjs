@@ -17,7 +17,7 @@ const inventory = (over = {}) => ({ skills: [], plugins: [], mcp: [], problems: 
 
 test('tools: with no file every role says it has no decision and which slices call for it', (t) => {
   const text = renderTools(loadProject(repo(t).dir));
-  for (const role of ['ui-design', 'ui-capture', 'security-review', 'db-inspect']) assert.match(text, new RegExp(role));
+  for (const role of ['ui-design', 'ui-capture', 'security-review', 'db-inspect', 'lean-code']) assert.match(text, new RegExp(role));
   assert.match(line(text, 'ui-design'), /no decision/);
   assert.match(text, /SL-001/);
   assert.match(text, /does not exist yet|no file/i);

@@ -91,6 +91,13 @@ a command to type in a terminal. Instead:
    it as `\"`. A comma, a colon or a `#` in unquoted text breaks the register, and `ppc finish` then refuses the whole file.
 
    If there is none, say so explicitly. Do not invent debt to look thorough.
+
+   **Shortcut comments.** Run `ppc shortcuts <id>`: it lists the `shortcut: <limit>, <when to upgrade>` comments this slice's
+   commits added and are still in the code (the convention of the `lean-code` tool, Ponytail; any code can use it). If it lists
+   any, put them to the person in one question, "Track these N shortcuts as debt?", with the choices all · pick · none (on pick,
+   ask which). Then run `ppc shortcuts <id> --propose-debt` for all, or add `--only <file:line>,...` for the ones they picked: it
+   writes one proposed entry per component, and you list those ids in `debt_created`. Do not write those entries by hand, and do
+   not add the same shortcuts again above. On none, write nothing.
 5. **Deviations.** List anything that differs from the slice or the blueprint, or that you decided
    without a record. If a decision needs an ADR, say so in the deviations; do not write ADRs.
    **Standards.** For each standard the slice's card lists under "Standards" (`ppc show <id>`), say in the deviations

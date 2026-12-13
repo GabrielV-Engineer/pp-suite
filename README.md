@@ -221,6 +221,8 @@ upgraded on its own.
 | **[Technical debt](https://c2.com/doc/oopsla92.html)** (Ward Cunningham) | A shortcut is a loan: it is recorded, a person decides it, and a slice pays it |
 | **[Architecture decision records](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)** (Michael Nygard) | Decisions are short, dated and kept next to the design, so the *why* survives the project |
 | **[Claude Code's best practices](https://code.claude.com/docs/en/best-practices)** | What must always happen belongs in a hook, not in a request |
+| **[Ponytail](https://github.com/DietrichGebert/ponytail)** (Dietrich Gebert) | The least code that works, and a `shortcut: <limit>, <when to upgrade>` comment for each simplification left on purpose: pp-suite names it for the `lean-code` role and turns those comments into proposed debt at the close ([tools](docs/tools.md#ponytail-the-known-tool-for-lean-code-2026-12-13)) |
+| **TDD for skills** (`writing-skills` in [Superpowers](https://github.com/obra/superpowers), Jesse Vincent) | A skill's rule is tested by watching an agent break it without the skill and hold it with the skill, under pressure ([pressure tests](docs/pressure-tests.md)) |
 
 ## Status
 

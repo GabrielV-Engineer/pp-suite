@@ -1,6 +1,7 @@
 // The tools a person chose for a project (`.sddpp/tools.yaml`): a role (what the tool is for) bound to a skill, a plugin or an
-// MCP server. pp-suite does not recommend a tool; it makes sure a role that applies to the slices ahead is decided, and says
-// which roles a slice calls for. A role applies from facts the project already records, never from a model's reading of text.
+// MCP server. pp-suite makes sure a role that applies to the slices ahead is decided, and says which roles a slice calls for. A role
+// applies from facts the project already records, never from a model's reading of text. pp-suite may name one known tool for a role,
+// read at a pinned version (decided 2026-12-13); it never installs one and never decides: the person does.
 // See docs/tools.md.
 
 import { hasTool } from './inventory.mjs';
@@ -48,6 +49,15 @@ export const ROLES = [
     for: 'something that reads the stored data directly, to check what a slice wrote',
     why: 'it touches a database',
     applies: (f) => f.kinds.has('database'),
+  },
+  {
+    id: 'lean-code',
+    title: 'Lean code',
+    for: 'a skill that makes the agent write the smallest change that works and reuse what exists, never cutting validation, error handling or security',
+    why: 'it adds code to a frontend, a backend or a library',
+    applies: (f) => f.kinds.has('frontend') || f.kinds.has('backend') || f.kinds.has('library'),
+    // read by pp-suite at this version (skills/ponytail, ponytail-debt, ponytail-review at 5cc6136); docs/tools.md says what it installs
+    known: { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0', install: ['/plugin marketplace add DietrichGebert/ponytail', '/plugin install ponytail@ponytail'] },
   },
 ];
 

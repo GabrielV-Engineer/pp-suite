@@ -50,6 +50,7 @@ How a role applies to a slice (`src/tools.mjs`, from facts the project already r
 | `ui-capture` | something that opens the real app and saves screenshots, so the audit and your glance see what was built | it names screens |
 | `security-review` | a reviewer that reads the changed code for security flaws before the slice closes | the security standard is **adopted** and it touches a `backend` or `database` component |
 | `db-inspect` | something that reads the stored data directly, to check what a slice wrote | it touches a `database` component |
+| `lean-code` | a skill that makes the agent write the smallest change that works and reuse what exists, never cutting validation, error handling or security | it adds code to a `frontend`, `backend` or `library` component |
 
 Being on the machine is not being able to do the job. A tool may carry a **check**, a one-line command that shows it can do its job
 here (for a capture tool, capturing one real screen), recorded with `ppc decide-tool --check-command "<command>"` and run by
@@ -63,7 +64,7 @@ The question about a role ends with "Why:", what a tool in it is for and the sli
 asked whether `db-inspect` needed a tool, the owner answered twice with a question of their own ("justify why, in which cases it
 would be needed, and what it would be for").
 
-These four are a first guess from one project and one person. A role with no signal that could be checked (documentation lookup was
+These are a first guess from one project and one person (`lean-code` was added on 2026-12-13). A role with no signal that could be checked (documentation lookup was
 considered) is left out until one exists.
 
 **No rule asks whether a chosen tool is installed.** The validator reads the project's files; `ppc validate --strict` runs in CI on
@@ -88,8 +89,49 @@ and for an `mcp__*` tool, whose payload has `mcp_server: { name, source }` (`nam
 MCP tool with the slice in progress, by name only. **Not observed:** an interactive or VS Code session, and the recorder run through Spec Kit's event dispatcher from a
 project installed with `ppc init` (it is the hook `ppc init` already verifies for the panel answers, but that path was not run for this).
 
+## Ponytail, the known tool for `lean-code` (2026-12-13)
+
+A role names no tool, with one exception decided by the owner on 2026-12-13: **a role may name one known tool**, read by pp-suite at a
+pinned version. pp-suite never installs it and never picks it: `ppc ask lean-code` offers it beside "not needed", says whether it is on
+this machine (the inventory), and gives the two commands to install it when it is not. The person decides, as for every role. The
+earlier rule ("pp-suite does not recommend a tool", and "a list kept inside pp-suite" ruled out in the table above) still holds for
+everything else: one tool for one role, named because it was read, not because it was measured as the best.
+
+| | |
+|---|---|
+| What | [Ponytail](https://github.com/DietrichGebert/ponytail), "lazy senior dev mode": before writing, the agent takes the first rung that works (does it need to exist; is it already in the codebase; the standard library; an installed dependency; one line; otherwise the minimum code). It never cuts validation at trust boundaries, error handling that prevents data loss, security or accessibility |
+| Version read | plugin 5.4.0, commit `5cc6136` (2026-12-13): `skills/ponytail`, `skills/ponytail-debt` and `skills/ponytail-review`, read as data in a scratch directory. Not installed and not run by pp-suite |
+| Licence | MIT. No code of it is in pp-suite, so `THIRD_PARTY.md` has no entry; the `shortcut:` convention is an idea, credited in the README |
+| What installing it adds | Its skills and commands, and **hooks**: after every turn they write a row of cost and tokens to `~/.config/ponytail/band/<project>.csv` (its `ledger` setting, on by default), and can send that row to a webhook you give it (empty by default, so nothing leaves the machine). Read its settings before installing it |
+| Where pp-suite wins | pp-suite's rules come first. Test first, not its "one small test" after the code. A change of scope goes through a change request, even when its `ultra` level argues against the request. **Do not use `/ponytail-task-to-pr` inside the cycle**: it opens its own worktrees and pull requests outside the slices |
+| What is claimed | Nothing measured by pp-suite. Its own README reports 53% less code on its own benchmark; pp-suite did not reproduce it |
+
+**What pp-suite takes from it without installing anything:**
+
+- **The `shortcut:` comments become proposed debt** (`src/shortcuts.mjs`, `ppc shortcuts <slice>`). A comment of the form
+  `shortcut: <the limit>, <when to upgrade>` (or the older `ponytail:`) marks a simplification left on purpose. `ppc shortcuts` reads
+  the lines a slice's commits added, keeps those still in the code, in any language whose comments start with `#`, `//`, `/*`, `--`,
+  `;` or `<!--`, and splits each into its limit and its trigger (none named is flagged: Ponytail calls those the ones that rot). At the
+  audit the agent puts them to the person (all, pick, none), and `--propose-debt [--only <file:line>,...]` writes one proposed entry per
+  component, kind `design`, origin `shortcut`. Done (tests; a shortcut from before the slice, one the slice added and removed, and an
+  unknown `file:line` each tested; three mutations caught). **Not seen in a session.**
+- **The existing files on the card** (`src/fileindex.mjs`): its second rung, "is it already in the codebase?", is what the card of a
+  slice in progress answers (see [how it works](how-it-works.md)).
+
+**A pilot of the files on the card (2026-12-13), and what it does not show.** Run in a scratch directory with `claude -p` (Claude Code
+2.1.345, `claude-sonnet-5-5`), 3 runs per arm, 1.17 USD in all, with the stop rule written before any run. Both arms had pp-suite
+installed; one had `main`'s card and prompts, the other this card ("Existing files") and the "Reuse before you write" rule. The
+project was the example app with SL-001 closed, a `src/lib/text.ts` that exports `squish()` (trim and collapse spaces), four other
+helpers described in the map, and SL-002 in progress with a criterion that needs exactly that. **Both arms reused `squish()` in 3 of
+3 runs**, with the same diff (an import and a test). Read by hand: without the row, the agent found it by listing or reading `src/`,
+which is 9 files. So the scenario tells nothing about the row, and nothing is claimed for it. Two of the three runs with the row did
+run `ppc show SL-002 --files`, so the agent reads it. A fair test needs a project large enough that an agent does not read all of it;
+on a real one (174 files in one component) the card shows folders only, which is the case the row helps least.
+
 ## What this does not claim
 
 - That a bound skill makes what is built better. The plan measures that the chosen tool **was used**, not that it helped; whether it
   helps is a separate test (a UI slice with and without the skill, judged with `ppc rubric`) and a small one.
 - That the roles and signals above are the right ones. They are a first guess from one project and one person.
+- That Ponytail makes what pp-suite builds smaller or better. It is named because it was read and its rules agree with pp-suite's; its
+  effect inside the cycle is not measured.

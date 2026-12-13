@@ -22,6 +22,8 @@ import { ROLES, renderTools, renderHave, checkTools, renderChecks } from '../src
 import { readInventory, hasTool } from '../src/inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from '../src/standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from '../src/decisions.mjs';
+import { filesOf } from '../src/fileindex.mjs';
+import { proposeShortcutDebt, renderShortcuts, shortcutsOf } from '../src/shortcuts.mjs';
 import { buildPrompts, resolveTarget, writePrompts } from '../src/prompts.mjs';
 import { openReview, recordOutside } from '../src/reviewfile.mjs';
 import { renderGuide } from '../src/guide.mjs';
@@ -67,11 +69,15 @@ const USAGE = `ppc — pp-suite contract tool
                                          --by defaults to the git user.name
     ppc show <id> | reread | standards [dir]
                                          the card of what is being decided, in plain words (a standard by its name: security, ...)
+    ppc show <slice> --files [dir]       every file that already exists in the slice's components, one per line, with its description
     ppc approve-slice <slice> --by <name> [dir]
                                          HUMAN ONLY: planned -> ready
     ppc start <slice> [dir]              ready -> in progress, red phase
     ppc stop <slice> [dir]               in progress -> ready again, while the slice has no commits of its own (undo a start)
     ppc touches <slice> <file>... [dir]  before writing code: the components those files belong to that the slice does not list
+    ppc shortcuts <slice> [--json] [dir] the "shortcut: <limit>, <when to upgrade>" comments the slice's commits added and are still in the code
+    ppc shortcuts <slice> --propose-debt [--only <file:line>,...] [dir]
+                                         after the person chose them in the panel: one proposed debt entry per component, listing them
     ppc widen <slice> --component <id> [dir]
                                          HUMAN ONLY: add a component to a slice still to be built (no design change)
     ppc approve-red --by <name> [dir]    HUMAN ONLY: approve the committed red tests, enter green
@@ -107,7 +113,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          ONE question for every role that slices call for and nobody decided: none needed, one by one, or not yet;
                                          with --use, the tools the agent proposes, each saying whether it was found on this machine
     ppc ask <role> [--tool <name> --kind <skill|plugin|mcp> [--source <where>] [--pinned <version>] [--access <read-only|read-write> [--access-reason <why>]]] [dir]
-                                         the panel question for a role's tool (ui-design, ui-capture, security-review, db-inspect): with no
+                                         the panel question for a role's tool (ui-design, ui-capture, security-review, db-inspect, lean-code): with no
                                          tool, not needed or not yet; with one, a confirmation that says whether it was found on this machine
     ppc additions [dir]                  the additions in plain words: what needs you, what a recommendation settles
 
@@ -132,13 +138,13 @@ const USAGE = `ppc — pp-suite contract tool
     ppc maturity --propose-debt --component <id> [dir]
                                          one proposed debt entry per kind of finding in the component, for a person to decide
     ppc tools --run-checks [dir]         run the check recorded with each adopted tool (decide-tool --check-command "<command>"): works, failed with its error, or no check
-    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
+    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect, lean-code): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
     ppc decide-tool --roles <a,b,...> --not-needed --reason <why> | --use "<role>=<kind>:<name>[:read-only],..." [--by <name>] [dir]
                                          HUMAN ONLY: several roles at once, as ppc ask tools offers them: all not needed, or the tool proposed for each
                                          (a server that may change things is decided on its own)
     ppc decide-tool <role> (--adopt <tool> --kind <skill|plugin|mcp> [--source <where>] [--pinned <commit|version>] [--access <read-only|read-write> [--access-reason <why>]] [--check-command "<command>"] | --later --trigger <what> | --not-needed --reason <why>) [--by <name>] [dir]
                                          HUMAN ONLY: record the skill, plugin or MCP server this project uses for a role (ui-design, ui-capture,
-                                         security-review, db-inspect); an MCP server says its access; deciding again keeps the earlier answer in history
+                                         security-review, db-inspect, lean-code); an MCP server says its access; deciding again keeps the earlier answer in history
     ppc refactor [dir]                   green -> refactor
     ppc finish <slice> --audit <file.json> [--budget-reason <text>] [--mutation-reason <text>] [dir]
                                          close the slice; the diff size is measured from git.
@@ -170,12 +176,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--record', '--file', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
+const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  show: [], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -210,9 +216,10 @@ const flags = new Set();
 const options = new Map();
 const unknown = [];
 for (let i = 0; i < rest.length; i++) {
-  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change
+  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change; `--files` takes a list in mutation, and is a plain flag in show
   const known = OPTIONS[command]?.includes(rest[i]);
-  if (VALUE_OPTIONS.has(rest[i]) && !(rest[i] === '--accept' && command === 'decide-change')) options.set(rest[i].slice(2), rest[++i]);
+  const plain = (rest[i] === '--accept' && command === 'decide-change') || (rest[i] === '--files' && command === 'show');
+  if (VALUE_OPTIONS.has(rest[i]) && !plain) options.set(rest[i].slice(2), rest[++i]);
   else if (rest[i].startsWith('-') && rest[i].length > 1) flags.add(rest[i]);
   else positionals.push(rest[i]);
   if (rest[i]?.startsWith('-') && rest[i].length > 1 && !known) unknown.push(rest[i]);
@@ -273,6 +280,27 @@ switch (command) {
   case 'start':
     transition(() => start(dirAt(1), positionals[0]));
     break;
+  case 'shortcuts': {
+    const id = positionals.find((p) => /^SL-/.test(p));
+    const root = resolve(positionals.find((p) => p !== id) ?? '.');
+    if (!id) {
+      console.error('usage: ppc shortcuts <slice> [--json] [--propose-debt [--only <file:line>,...]] [dir]');
+      process.exit(2);
+    }
+    if (flags.has('--propose-debt')) {
+      const only = options.get('only')?.split(',').map((k) => k.trim()).filter(Boolean);
+      const r = proposeShortcutDebt(root, id, { only });
+      const made = r.created.map((c) => `${c.id} (${c.component}, ${c.count} shortcut${c.count === 1 ? '' : 's'})`);
+      console.log(made.length ? `Proposed: ${made.join(', ')}. A person accepts or drops them (ppc show <id>).` : 'No debt was written.');
+      if (r.kept.length) console.log(`Already proposed for ${id}: ${r.kept.join(', ')}.`);
+      if (r.unowned.length) console.log(`No component claims ${r.unowned.map((s) => `${s.file}:${s.line}`).join(', ')}; not written as debt.`);
+      break;
+    }
+    const items = shortcutsOf(root, loadProject(root), id);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify(items, null, 2)}
+` : renderShortcuts(id, items));
+    break;
+  }
   case 'touches': {
     const root = resolve('.');
     const [id, ...files] = positionals;
@@ -317,6 +345,20 @@ switch (command) {
     const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$)/.test(p) || STANDARD_IDS.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     const model = loadProject(root);
+    if (flags.has('--files')) {
+      const slice = model.slices.find((s) => s.data.id === id);
+      if (!slice) {
+        console.error(`ppc show --files: ${id ?? 'a slice id'} is not a slice (usage: ppc show <slice> --files [dir])`);
+        process.exit(1);
+      }
+      const files = filesOf(root, model, slice.data.components ?? []);
+      if (!files) {
+        console.error('ppc show --files: the files are read from git, and this is not a git repository');
+        process.exit(1);
+      }
+      for (const f of files) console.log(`${f.file}${f.description ? ` — ${f.description}` : ''}`);
+      break;
+    }
     const decided = id ? renderDecision(model, id, { redFiles: redCommitFiles(root, id), auditInput: existsSync(join(root, AUDIT_INPUT)) }) : null;
     const onMap = decided && model.blueprint ? mapCardLine(root, model) : '';
     const card = decided && onMap ? `${decided}\n${onMap}\n` : decided;
@@ -335,9 +377,12 @@ switch (command) {
     const named = options.get('tool');
     const installed = named !== undefined && options.get('kind') ? hasTool(readInventory({ home: homedir(), root }), options.get('kind'), named) : undefined;
     const inventory = options.get('use') !== undefined ? readInventory({ home: homedir(), root }) : undefined;
+    // a role with a known tool says whether it is on this machine, looked up here (docs/tools.md)
+    const known = named === undefined ? ROLES.find((r) => r.id === id)?.known : undefined;
+    const knownInstalled = known ? hasTool(readInventory({ home: homedir(), root }), known.kind, known.name) : undefined;
     let question;
     try {
-      question = id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command') }) : null;
+      question = id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);

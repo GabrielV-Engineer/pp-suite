@@ -401,7 +401,7 @@ export function validateModel(model, { now = new Date() } = {}) {
   }
 
   // ── debt: T09, L05 ────────────────────────────────────────────
-  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), maturity: (r) => comps.has(r) };
+  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), shortcut: (r) => sliceById.has(r), maturity: (r) => comps.has(r) };
   for (const df of debtFiles) {
     for (const e of df.data.entries) {
       const comp = comps.get(e.component);
@@ -465,7 +465,7 @@ export function validateModel(model, { now = new Date() } = {}) {
     for (const id of audit.debt_created) {
       const d = debtById.get(id);
       if (!d) error('T13', file, `${s.id} audit lists unknown debt ${id}`);
-      else if (d.entry.origin.type !== 'slice' || d.entry.origin.ref !== s.id) error('T13', file, `${id} should have origin slice ${s.id}`);
+      else if (!['slice', 'shortcut'].includes(d.entry.origin.type) || d.entry.origin.ref !== s.id) error('T13', file, `${id} should have origin slice ${s.id} (or shortcut ${s.id}, for the shortcuts it left)`);
     }
     if (WORK_TYPES.includes(s.type) && modeOf(bp, s) === 'strict') {
       const red = audit.commits.findIndex((c) => c.kind === 'red');

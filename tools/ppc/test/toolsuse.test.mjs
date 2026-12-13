@@ -120,7 +120,7 @@ test('next: any decision takes a role out of the item, a pending entry does not,
   assert.ok(!inItem(later('ui-design', 'infra_component')));
   assert.ok(!inItem(notNeeded('ui-design')));
   assert.ok(inItem({ role: 'ui-design', decision: 'pending' }));
-  assert.deepEqual(groupItems(withTools(['ui-design', 'ui-capture', 'security-review', 'db-inspect'].map(notNeeded))), []);
+  assert.deepEqual(groupItems(withTools(['ui-design', 'ui-capture', 'security-review', 'db-inspect', 'lean-code'].map(notNeeded))), []);
 });
 
 test('next: a deferred role whose trigger has happened is asked again on its own; one that is still waiting is not', () => {
@@ -168,4 +168,9 @@ test('the /pp-tools prompt: proposes only from what the person has, one tool per
   assert.match(p, /ppc constitution/);
   assert.match(p, /Never write `.sddpp\/tools.yaml` by hand/);
   assert.match(p, /restarted/);
+  // a role with a known tool (lean-code: ponytail) is asked with `ppc ask <role>`, which offers it and says whether it is here
+  assert.match(p, /`lean-code`/);
+  assert.match(p, /known tool/);
+  assert.match(p, /ppc ask lean-code/);
+  assert.doesNotMatch(p, /four roles/);
 });

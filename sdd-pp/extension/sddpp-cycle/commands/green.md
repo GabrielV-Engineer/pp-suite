@@ -15,10 +15,13 @@ $ARGUMENTS
 - Write the **least code that makes the tests pass**. Nothing for requirements that are not in this
   slice's acceptance criteria, and nothing from its **Out of scope**. No abstraction for a case that
   does not exist yet.
+- **Reuse before you write.** Before you write a function, read "Existing files" on the card (`ppc show <id>`; `ppc show <id> --files`
+  lists them all) and search the code for one that already does the job. Use it the way the code around it does; a second
+  copy of a helper is debt the day it is written.
 - **No behavior that no test asks for**: no extra error branch, default value or option, even if the
   design describes it. If the design calls for it, say so in your report so the human can ask for a test
   in a new red phase. Untested code is code that nothing would notice breaking.
-- If the design is wrong or silent about something this slice needs, **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
+- If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
 - Respect the component boundaries in `.architect/architecture.md`.
 - No hardcoded values: anything that varies per environment comes from configuration.
 

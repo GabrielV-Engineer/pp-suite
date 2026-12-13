@@ -138,8 +138,8 @@ test('ask tools: a role that is decided is not in the question, and with nothing
   decideTool(r.dir, 'ui-design', { by: 'Ana', adopt: 'frontend-design', kind: 'skill' });
   const q = askFor(loadProject(r.dir), 'tools');
   assert.doesNotMatch(q.questions[0].question, /ui-design/);
-  assert.match(commands(q)[0], /--roles ui-capture,security-review,db-inspect /);
-  decideTools(r.dir, { by: 'Ana', today, roles: ['ui-capture', 'security-review', 'db-inspect'], notNeeded: true, reason: 'A throwaway prototype' });
+  assert.match(commands(q)[0], /--roles ui-capture,security-review,db-inspect,lean-code /);
+  decideTools(r.dir, { by: 'Ana', today, roles: ['ui-capture', 'security-review', 'db-inspect', 'lean-code'], notNeeded: true, reason: 'A throwaway prototype' });
   assert.equal(askFor(loadProject(r.dir), 'tools'), null);
   assert.equal(askFor({ ...loadProject(r.dir), blueprint: null }, 'tools'), null);
 });

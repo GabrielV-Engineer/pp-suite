@@ -229,6 +229,7 @@ copiamos código de ninguna, salvo el mapa de Floorplan, adoptado sin cambios y 
 | **[Deuda técnica](https://c2.com/doc/oopsla92.html)** (Ward Cunningham) | Un atajo es un préstamo: se registra, una persona lo decide y una rebanada lo paga |
 | **[Registros de decisiones de arquitectura](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)** (Michael Nygard) | Las decisiones son cortas, fechadas y viven junto al diseño, para que el *por qué* sobreviva al proyecto |
 | **[Las buenas prácticas de Claude Code](https://code.claude.com/docs/en/best-practices)** | Lo que siempre debe pasar va en un hook, no en una petición |
+| **[Ponytail](https://github.com/DietrichGebert/ponytail)** (Dietrich Gebert) | El mínimo código que funciona, y un comentario `shortcut: <límite>, <cuándo mejorarlo>` por cada simplificación hecha a propósito: pp-suite lo nombra para el rol `lean-code` y convierte esos comentarios en deuda propuesta al cierre ([herramientas](docs/tools.md#ponytail-the-known-tool-for-lean-code-2026-12-13)) |
 
 ## Estado
 

@@ -27,6 +27,9 @@ $ARGUMENTS
 - **Tests follow the test policy** (`test_policy` in `.architect/blueprint.yaml`, or in the slice):
   `required` means the slice cannot close without test files; `optional` means they are expected, and if there are none
   `ppc finish` proposes a debt entry for a person to decide; `none` means they are not asked for.
+- **Reuse before you write.** Before you write a function, read "Existing files" on the card (`ppc show <id>`; `ppc show <id> --files`
+  lists them all) and search the code for one that already does the job. Use it the way the code around it does; a second
+  copy of a helper is debt the day it is written.
 - **Check the components before writing code.** List the files you are about to change and run `ppc touches <id> <files>`.
   If it names a component the slice does not list, stop before writing code and put it to the person: `ppc ask <id>
   --add-component <component>` (see **When the person decides**). Adding a component is not a design change; a component
@@ -41,7 +44,7 @@ $ARGUMENTS
   its entry says, leave it and say so: the audit records it as not paid, with the reason.
 - Stay inside the production-code budget (`budgets.max_slice_production_lines`). If the slice is growing past it,
   stop and say so: a person decides whether to split it.
-- If the design is wrong or silent about something this slice needs, **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
+- If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
 - Respect the component boundaries in `.architect/architecture.md`. Nothing hardcoded that varies per environment.
 - **Code you add meets the maturity checklist.** If `ppc show <id>` lists the slice's components under "Maturity", the code you add
   must pass the checklist of the level shown there (`ppc maturity --component <id> --file <path>` shows a file's fails). Existing fails are not this slice's work unless it pays their debt. A component's level is what `ppc maturity` prints: never call code production-ready otherwise.
