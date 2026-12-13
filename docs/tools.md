@@ -118,6 +118,16 @@ everything else: one tool for one role, named because it was read, not because i
 - **The existing files on the card** (`src/fileindex.mjs`): its second rung, "is it already in the codebase?", is what the card of a
   slice in progress answers (see [how it works](how-it-works.md)).
 
+**A pilot of the files on the card (2026-12-13), and what it does not show.** Run in a scratch directory with `claude -p` (Claude Code
+2.1.345, `claude-sonnet-5-5`), 3 runs per arm, 1.17 USD in all, with the stop rule written before any run. Both arms had pp-suite
+installed; one had `main`'s card and prompts, the other this card ("Existing files") and the "Reuse before you write" rule. The
+project was the example app with SL-001 closed, a `src/lib/text.ts` that exports `squish()` (trim and collapse spaces), four other
+helpers described in the map, and SL-002 in progress with a criterion that needs exactly that. **Both arms reused `squish()` in 3 of
+3 runs**, with the same diff (an import and a test). Read by hand: without the row, the agent found it by listing or reading `src/`,
+which is 9 files. So the scenario tells nothing about the row, and nothing is claimed for it. Two of the three runs with the row did
+run `ppc show SL-002 --files`, so the agent reads it. A fair test needs a project large enough that an agent does not read all of it;
+on a real one (174 files in one component) the card shows folders only, which is the case the row helps least.
+
 ## What this does not claim
 
 - That a bound skill makes what is built better. The plan measures that the chosen tool **was used**, not that it helped; whether it
