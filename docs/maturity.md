@@ -11,10 +11,16 @@ script.
 
 ## How a file is graded
 
-1. **`ppc` finds the candidates.** Regular-expression detectors for JavaScript, TypeScript and Python find spots where a
-   question applies: untrusted input, operations that can fail, SQL or shell or HTML built from text, file paths, calls to other
-   systems, multi-step writes, reads without a bound, values that look like secrets. A file in another language is listed as
-   "no detectors for this language", and its level is not claimed.
+1. **`ppc` finds the candidates.** Regular-expression detectors find spots where a question applies: untrusted input,
+   operations that can fail, SQL or shell or HTML built from text, file paths, calls to other systems, multi-step writes, reads
+   without a bound, values that look like secrets. There is one profile per language, with its own patterns and its own comment
+   syntax:
+   - JavaScript/TypeScript and Python, from the spike;
+   - Go, Rust, the JVM languages (Java, Kotlin, Scala, Groovy), C#, Ruby, PHP, Swift, C/C++ and shell;
+   - a generic profile for any other source file (Lua, Dart, Elixir, Erlang, Haskell, Clojure, R, Julia, Perl, PowerShell, SQL,
+     HTML and its templates, Vue, Svelte, and more; the list is `GENERIC_COMMENTS` in `maturity-detect.mjs`). It has only the
+     patterns that do not depend on the language: SQL built from text, secrets, and well-known names of commands, HTML sinks
+     and remote calls. Its comments are told apart by extension.
 2. **A reviewer classifies every candidate.** It is a new subagent that sees only the code: no design, no `CLAUDE.md`, no
    conversation. For each candidate it answers `pass`, `fail` or `n/a`:
    - `pass` and `n/a` carry evidence: one line of code, quoted, within 15 lines of the candidate in the same file;
@@ -142,6 +148,9 @@ project. It cost 4.76 USD of a cap of 8 USD.
 - **The main agent writes the reviewer's answers to disk** through `ppc maturity --record`. An agent that wanted to could
   forge them. The evidence check makes a forged `pass` harder, but not impossible.
 - **The evidence check never fired in the spike.** It is kept as a defence, not as something measured.
-- **Only JavaScript/TypeScript and Python have detectors.** A file in any other language is "no detectors" and is never graded.
-  Detectors for every language are planned (ROADMAP, Next); the criteria and questions would not change, only the patterns
-  and the comment syntax.
+- **Only JavaScript/TypeScript and Python were measured.** The spike ran on those two. The other profiles have tests on
+  synthetic fixtures (`tools/ppc/test/maturity-detect.test.mjs`): each pattern fires on the line it should, stays quiet on safe
+  code, and a comment raises nothing. No reviewer has been run on them, and no planted defects were counted.
+- **The generic profile misses more.** It knows no framework, so input, failures and paths are found only by common names.
+  A language that matters to a project is worth a profile of its own.
+- **A file whose extension no profile lists is not code to `ppc`**, and it is not listed at all.
