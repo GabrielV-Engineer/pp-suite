@@ -22,6 +22,7 @@ import { ROLES, renderTools, renderHave, checkTools, renderChecks } from '../src
 import { readInventory, hasTool } from '../src/inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from '../src/standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from '../src/decisions.mjs';
+import { filesOf } from '../src/fileindex.mjs';
 import { buildPrompts, resolveTarget, writePrompts } from '../src/prompts.mjs';
 import { openReview, recordOutside } from '../src/reviewfile.mjs';
 import { renderGuide } from '../src/guide.mjs';
@@ -65,6 +66,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          --by defaults to the git user.name
     ppc show <id> | reread | standards [dir]
                                          the card of what is being decided, in plain words (a standard by its name: security, ...)
+    ppc show <slice> --files [dir]       every file that already exists in the slice's components, one per line, with its description
     ppc approve-slice <slice> --by <name> [dir]
                                          HUMAN ONLY: planned -> ready
     ppc start <slice> [dir]              ready -> in progress, red phase
@@ -163,7 +165,7 @@ const VALUE_OPTIONS = new Set(['--check-command', '--standard', '--roles', '--us
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  show: [], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  show: ['--files'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -197,9 +199,10 @@ const flags = new Set();
 const options = new Map();
 const unknown = [];
 for (let i = 0; i < rest.length; i++) {
-  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change
+  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change; `--files` takes a list in mutation, and is a plain flag in show
   const known = OPTIONS[command]?.includes(rest[i]);
-  if (VALUE_OPTIONS.has(rest[i]) && !(rest[i] === '--accept' && command === 'decide-change')) options.set(rest[i].slice(2), rest[++i]);
+  const plain = (rest[i] === '--accept' && command === 'decide-change') || (rest[i] === '--files' && command === 'show');
+  if (VALUE_OPTIONS.has(rest[i]) && !plain) options.set(rest[i].slice(2), rest[++i]);
   else if (rest[i].startsWith('-') && rest[i].length > 1) flags.add(rest[i]);
   else positionals.push(rest[i]);
   if (rest[i]?.startsWith('-') && rest[i].length > 1 && !known) unknown.push(rest[i]);
@@ -304,6 +307,20 @@ switch (command) {
     const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$)/.test(p) || STANDARD_IDS.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     const model = loadProject(root);
+    if (flags.has('--files')) {
+      const slice = model.slices.find((s) => s.data.id === id);
+      if (!slice) {
+        console.error(`ppc show --files: ${id ?? 'a slice id'} is not a slice (usage: ppc show <slice> --files [dir])`);
+        process.exit(1);
+      }
+      const files = filesOf(root, model, slice.data.components ?? []);
+      if (!files) {
+        console.error('ppc show --files: the files are read from git, and this is not a git repository');
+        process.exit(1);
+      }
+      for (const f of files) console.log(`${f.file}${f.description ? ` — ${f.description}` : ''}`);
+      break;
+    }
     const decided = id ? renderDecision(model, id, { redFiles: redCommitFiles(root, id), auditInput: existsSync(join(root, AUDIT_INPUT)) }) : null;
     const onMap = decided && model.blueprint ? mapCardLine(root, model) : '';
     const card = decided && onMap ? `${decided}\n${onMap}\n` : decided;

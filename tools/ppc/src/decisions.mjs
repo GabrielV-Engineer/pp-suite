@@ -7,6 +7,7 @@ import { SURFACES, surfacesFor } from './rubric.mjs';
 import { stepsFor } from './steps.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
+import { cardFiles, filesOf } from './fileindex.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
@@ -48,6 +49,16 @@ function sizeLine(model, s) {
   return `estimated ${n} of ${budget} production lines (${basis})${over}`;
 }
 
+/**
+ * While a slice is built, the files that already exist in its components, so the agent sees what is there before writing a helper
+ * that exists (docs/how-it-works.md). Not before: the approval is the person's, and a list of files does not help it.
+ */
+function existingFiles(model, s) {
+  if (s.status !== 'in_progress' || !model.root || !s.components?.length) return [];
+  const files = filesOf(model.root, model, s.components);
+  if (!files?.length) return [];
+  return [row('Existing files', `${files.length} in ${s.components.join(', ')}. Reuse what does the job before writing new code`), ...cardFiles(files, s.id)];
+}
 function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   const s = entry.data;
   const red = s.status === 'in_progress' && s.phase === 'red';
@@ -72,6 +83,7 @@ function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   // Claude Code's own commands this slice runs, from the steps table (docs/how-it-works.md#steps)
   const steps = stepsFor(model, s);
   if (steps.length) out.push(row('Steps', ''), ...steps.map((x) => `      - ${x.command} (${x.phase}): ${x.why}`));
+  out.push(...existingFiles(model, s));
   const pays = paidBy(model, s);
   if (pays.length) out.push(row('Pays', ''), ...pays.map((e) => `      - ${e.id} ${e.title}`));
   const open = openHere(model, s);
