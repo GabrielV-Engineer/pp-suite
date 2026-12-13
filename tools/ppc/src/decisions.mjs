@@ -388,7 +388,7 @@ const toolWords = (e) => (e.decision === 'adopt' ? `${e.tool.name} (${e.tool.kin
  * Other, and the agent comes back with it. With one, a confirmation that carries the exact command and what pp-suite found on this
  * machine (`installed`: true, false, or undefined when nobody looked). The name the agent brings is its own suggestion, never verified.
  */
-function askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check }) {
+function askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled }) {
   if (!model.blueprint) return null;
   const role = ROLES.find((r) => r.id === id);
   const stands = (model.tools?.data.tools ?? []).find((e) => e.role === id && e.decision !== 'pending');
@@ -396,7 +396,11 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
   const No = { label: 'No', description: 'Nothing is decided; it waits for you' };
   if (tool === undefined) {
     const now = stands ? ` Now: ${toolWords(stands)} (deciding again keeps this in its history).` : '';
-    return { questions: [{ question: `${role.title}: does this project need a tool for it?${now} To use one, choose Other and name it; the agent then puts it here to confirm.`, header, multiSelect: false, options: [
+    const k = role.known;
+    const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
+    const use = k ? [choose(`Use ${k.name}`, `ppc decide-tool ${id} --adopt ${k.name} --kind ${k.kind} --source ${k.source} --pinned ${k.pinned}`, `Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for ${role.title.toLowerCase()} will name it`)] : [];
+    return { questions: [{ question: `${role.title}: does this project need a tool for it?${now}${known} To use ${k ? 'another' : 'one'}, choose Other and name it; the agent then puts it here to confirm.`, header, multiSelect: false, options: [
+      ...use,
       choose('Not needed', `ppc decide-tool ${id} --not-needed --reason "${NOT_NEEDED_REASON}"`, `Recorded as not needed for ${role.title.toLowerCase()}, with your name and the date; you can decide again later`),
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' }] }] };
   }
@@ -500,9 +504,9 @@ export function askFor(model, id, options = {}) {
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled } = {}) {
   if (id === 'tools') return askTools(model, { use, inventory });
-  if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check });
+  if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
   if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {

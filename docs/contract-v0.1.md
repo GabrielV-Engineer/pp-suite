@@ -124,7 +124,7 @@ work up, and "later" is always an answer.
 ## Tools (`.sddpp/tools.yaml`)
 
 Optional: a project that never makes the file gets no finding about it. It records which tool (a `skill`, a `plugin` or an `mcp`
-server) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`; the list is in
+server) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`, `lean-code`; the list is in
 [`tools.mjs`](../tools/ppc/src/tools.mjs) and `K01` rejects any other) (`tools.schema.json`; see [tools](tools.md)). Each role is
 `adopt`ed with a `tool` (`name`, `kind`, and optionally `source` and `pinned`), deferred (`later`) until a `trigger` happens, or
 `not_needed` with a `reason`; each decision says who made it and when. An MCP server also says its `access` (`read-only`, or

@@ -107,7 +107,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          ONE question for every role that slices call for and nobody decided: none needed, one by one, or not yet;
                                          with --use, the tools the agent proposes, each saying whether it was found on this machine
     ppc ask <role> [--tool <name> --kind <skill|plugin|mcp> [--source <where>] [--pinned <version>] [--access <read-only|read-write> [--access-reason <why>]]] [dir]
-                                         the panel question for a role's tool (ui-design, ui-capture, security-review, db-inspect): with no
+                                         the panel question for a role's tool (ui-design, ui-capture, security-review, db-inspect, lean-code): with no
                                          tool, not needed or not yet; with one, a confirmation that says whether it was found on this machine
     ppc additions [dir]                  the additions in plain words: what needs you, what a recommendation settles
 
@@ -122,13 +122,13 @@ const USAGE = `ppc — pp-suite contract tool
     ppc decide-standard --accept-recommended [--by <name>] [dir]
                                          HUMAN ONLY: take the recommendation for every standard still undecided
     ppc tools --run-checks [dir]         run the check recorded with each adopted tool (decide-tool --check-command "<command>"): works, failed with its error, or no check
-    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
+    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect, lean-code): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
     ppc decide-tool --roles <a,b,...> --not-needed --reason <why> | --use "<role>=<kind>:<name>[:read-only],..." [--by <name>] [dir]
                                          HUMAN ONLY: several roles at once, as ppc ask tools offers them: all not needed, or the tool proposed for each
                                          (a server that may change things is decided on its own)
     ppc decide-tool <role> (--adopt <tool> --kind <skill|plugin|mcp> [--source <where>] [--pinned <commit|version>] [--access <read-only|read-write> [--access-reason <why>]] [--check-command "<command>"] | --later --trigger <what> | --not-needed --reason <why>) [--by <name>] [dir]
                                          HUMAN ONLY: record the skill, plugin or MCP server this project uses for a role (ui-design, ui-capture,
-                                         security-review, db-inspect); an MCP server says its access; deciding again keeps the earlier answer in history
+                                         security-review, db-inspect, lean-code); an MCP server says its access; deciding again keeps the earlier answer in history
     ppc refactor [dir]                   green -> refactor
     ppc finish <slice> --audit <file.json> [--budget-reason <text>] [--mutation-reason <text>] [dir]
                                          close the slice; the diff size is measured from git.
@@ -339,9 +339,12 @@ switch (command) {
     const named = options.get('tool');
     const installed = named !== undefined && options.get('kind') ? hasTool(readInventory({ home: homedir(), root }), options.get('kind'), named) : undefined;
     const inventory = options.get('use') !== undefined ? readInventory({ home: homedir(), root }) : undefined;
+    // a role with a known tool says whether it is on this machine, looked up here (docs/tools.md)
+    const known = named === undefined ? ROLES.find((r) => r.id === id)?.known : undefined;
+    const knownInstalled = known ? hasTool(readInventory({ home: homedir(), root }), known.kind, known.name) : undefined;
     let question;
     try {
-      question = id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command') }) : null;
+      question = id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);

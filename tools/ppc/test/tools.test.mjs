@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadProject } from '../src/load.mjs';
 import { validateModel, RULES } from '../src/validate.mjs';
-import { ROLES, TRIGGERS, rolesFor, roleFacts } from '../src/tools.mjs';
+import { ROLES, TRIGGERS, rolesFor, roleFacts, toolFromFlags } from '../src/tools.mjs';
 import { EXAMPLE } from './helpers.mjs';
 
 // `.sddpp/tools.yaml`: which tool (a skill, a plugin or an MCP server) a person chose for a role in this project. See docs/tools.md.
@@ -41,7 +41,7 @@ test('tools: a project without the file gets no finding about tools, and the exa
 
 // ── the file and its schema ──────────────────────────────────────
 test('tools: decided roles add no findings', () => {
-  const found = run(withTools([adopt('ui-design'), later('db-inspect', 'infra_component'), notNeeded('ui-capture'), notNeeded('security-review')]));
+  const found = run(withTools([adopt('ui-design'), later('db-inspect', 'infra_component'), notNeeded('ui-capture'), notNeeded('security-review'), notNeeded('lean-code')]));
   assert.deepEqual(file(found), []);
 });
 
@@ -138,17 +138,25 @@ test('roles apply by what a slice touches: component kinds, screens, and an adop
   const ids = (facts) => rolesFor(facts).map((r) => r.id).sort();
   const none = { kinds: new Set(), screens: [], standards: [] };
   assert.deepEqual(ids(none), []);
-  assert.deepEqual(ids({ ...none, kinds: new Set(['frontend']) }), ['ui-design']);
+  assert.deepEqual(ids({ ...none, kinds: new Set(['frontend']) }), ['lean-code', 'ui-design']);
   assert.deepEqual(ids({ ...none, screens: ['SCR-01'] }), ['ui-capture', 'ui-design']);
-  assert.deepEqual(ids({ ...none, kinds: new Set(['database']) }), ['db-inspect']);
-  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']) }), [], 'security-review needs the standard');
+  assert.deepEqual(ids({ ...none, kinds: new Set(['database']) }), ['db-inspect'], 'lean-code is for the components that hold the code: frontend, backend, library');
+  assert.deepEqual(ids({ ...none, kinds: new Set(['infra']) }), []);
+  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']) }), ['lean-code'], 'security-review needs the standard');
   const secure = [{ id: 'security', decision: 'adopt', choice: 'basic' }];
-  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']), standards: secure }), ['security-review']);
+  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']), standards: secure }), ['lean-code', 'security-review']);
   assert.deepEqual(ids({ ...none, kinds: new Set(['database']), standards: secure }), ['db-inspect', 'security-review']);
-  assert.deepEqual(ids({ ...none, kinds: new Set(['library']), standards: secure }), [], 'a library has no backend or database to review');
+  assert.deepEqual(ids({ ...none, kinds: new Set(['library']), standards: secure }), ['lean-code'], 'a library has no backend or database to review');
   const later = [{ id: 'security', decision: 'later', trigger: 'backend_component' }];
-  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']), standards: later }), [], 'only an adopted standard counts');
+  assert.deepEqual(ids({ ...none, kinds: new Set(['backend']), standards: later }), ['lean-code'], 'only an adopted standard counts');
   for (const r of ROLES) assert.ok(r.id && r.title && r.why && typeof r.applies === 'function', r.id);
+});
+
+test('a known tool: only lean-code names one, pinned, and it is a tool the contract accepts', () => {
+  assert.deepEqual(ROLES.filter((r) => r.known).map((r) => r.id), ['lean-code']);
+  const { known } = ROLES.find((r) => r.id === 'lean-code');
+  assert.deepEqual(known, { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0', install: ['/plugin marketplace add DietrichGebert/ponytail', '/plugin install ponytail@ponytail'] });
+  assert.deepEqual(toolFromFlags({ adopt: known.name, kind: known.kind, source: known.source, pinned: known.pinned }, (m) => assert.fail(m)), { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0' });
 });
 
 test('roleFacts: what a slice touches, read from the design, the slice and the standards', () => {

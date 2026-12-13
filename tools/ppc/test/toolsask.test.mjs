@@ -112,6 +112,7 @@ test('the commands in the labels are exactly what the guard accepts once the per
     askFor(m, 'ui-design', { tool: 'example:frontend-design', kind: 'skill', source: 'github.com/example/skills; v2', pinned: 'a1b2c3d' }),
     askFor(m, 'db-inspect', { tool: 'postgres', kind: 'mcp', access: 'read-only' }),
     askFor(m, 'db-inspect', { tool: 'postgres', kind: 'mcp', access: 'read-write', accessReason: 'Runs its own migrations; nothing else' }),
+    askFor(m, 'lean-code', { knownInstalled: true }),
   ];
   for (const q of asked) {
     for (const option of options(q).filter((o) => o.label.includes(' — '))) {
@@ -123,7 +124,40 @@ test('the commands in the labels are exactly what the guard accepts once the per
       assert.equal(verdict.status, 0, `${command}: ${verdict.stderr}`);
     }
   }
-  assert.equal(n, 5);
+  assert.equal(n, 7);
+});
+
+// The 2026-12-13 decision: a role may name one known tool, read by pp-suite at a pinned version. It is one option among the others;
+// pp-suite never installs it and never picks it.
+const KNOWN = 'ppc decide-tool lean-code --adopt ponytail --kind plugin --source DietrichGebert/ponytail --pinned 5.4.0';
+test('ask lean-code: the known tool is an option with its command, and the question says whether it is here and how to install it', (t) => {
+  const m = model(t);
+  const missing = askFor(m, 'lean-code', { knownInstalled: false });
+  assert.deepEqual(commands(missing), [KNOWN, 'ppc decide-tool lean-code --not-needed --reason "not needed, decided in the panel"']);
+  assert.equal(options(missing).length, 3);
+  const text = missing.questions[0].question;
+  assert.match(text, /ponytail \(plugin, DietrichGebert\/ponytail, 5\.4\.0\)/);
+  assert.match(text, /not on this machine/);
+  assert.match(text, /\/plugin marketplace add DietrichGebert\/ponytail/);
+  assert.match(text, /\/plugin install ponytail@ponytail/);
+  assert.match(text, /restart the session/);
+  assert.match(text, /pp-suite never installs/);
+  const here = askFor(m, 'lean-code', { knownInstalled: true }).questions[0].question;
+  assert.match(here, /It is on this machine/);
+  assert.doesNotMatch(here, /plugin install/);
+  assert.doesNotMatch(askFor(m, 'lean-code').questions[0].question, /on this machine/, 'nothing is claimed when nobody looked');
+  assert.deepEqual(commands(askFor(m, 'ui-design')), ['ppc decide-tool ui-design --not-needed --reason "not needed, decided in the panel"'], 'a role with no known tool is asked as before');
+});
+
+test('CLI: ppc ask lean-code looks for the known tool in the person\'s plugins', (t) => {
+  const r = repo(t);
+  const home = mkdtempSync(join(tmpdir(), 'ppc-home-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ask = () => JSON.parse(spawnSync('node', [CLI, 'ask', 'lean-code'], { cwd: r.dir, encoding: 'utf8', env: { ...process.env, HOME: home } }).stdout).questions[0].question;
+  assert.match(ask(), /not on this machine/);
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({ plugins: { 'ponytail@ponytail': [{ scope: 'user' }] } }));
+  assert.match(ask(), /It is on this machine/);
 });
 
 // ── looking for the tool on this machine ─────────────────────────
