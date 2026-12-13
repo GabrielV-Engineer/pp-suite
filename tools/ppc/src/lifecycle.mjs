@@ -13,6 +13,7 @@ import { gitSubjects } from './session.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
+import { appendDebt, nextDebtId } from './debtfile.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
@@ -533,20 +534,14 @@ export function toRefactor(root) {
   });
 }
 
-const DEBT_FILE = '.sddpp/debt.yaml';
-
 /**
  * Under an optional test policy a slice may close without tests, but not silently: a debt entry of kind
  * `test` is proposed, owned by the slice's first component, for a person to decide. Returns its id.
  */
 function proposeTestDebt(root, model, slice, today) {
   const component = slice.components[0];
-  const code = model.blueprint.data.components.find((c) => c.id === component).code;
-  const existing = model.debt.flatMap((d) => d.data.entries).filter((e) => e.component === component);
-  const last = Math.max(0, ...existing.map((e) => Number(e.id.split('-')[2])));
-  const id = `DEBT-${code}-${String(last + 1).padStart(3, '0')}`;
-  const fields = {
-    id,
+  return appendDebt(root, model, {
+    id: nextDebtId(model, component),
     component,
     title: `${slice.id} closed without tests`,
     description: `${slice.id} "${slice.title}" changed no test files, so nothing checks its behavior automatically and a later change can break it unnoticed.`,
@@ -557,27 +552,7 @@ function proposeTestDebt(root, model, slice, today) {
     cost_of_delay: { level: 'medium', rationale: 'Grows with every later slice that touches the same behavior.' },
     trigger: `Before a later slice changes the behavior of ${slice.id}.`,
     status: 'proposed',
-  };
-  const abs = join(root, DEBT_FILE);
-  if (!existsSync(abs)) {
-    writeFileSync(abs, new Document({ entries: [fields] }).toString({ lineWidth: 0 }));
-    return id;
-  }
-  const text = readFileSync(abs, 'utf8');
-  // Follow the register's own style: some are written with `{ a: b }` maps.
-  const flow = /^\s+origin: \{/m.test(text);
-  const rendered = new Document([fields]);
-  if (flow) for (const key of ['origin', 'cost_of_delay']) rendered.getIn([0, key], true).flow = true;
-  // `entries` is the only key, so the new entry is appended as text: nothing already written is reformatted.
-  if (model.debt[0].data.entries.length && !/\n[A-Za-z]/.test(text.slice(text.indexOf('entries:')))) {
-    const block = rendered.toString({ lineWidth: 0 }).trimEnd().split('\n').map((line) => `  ${line}`).join('\n');
-    writeFileSync(abs, `${text.trimEnd()}\n${block}\n`);
-  } else {
-    const doc = parseDocument(text);
-    doc.get('entries').add(doc.createNode(fields));
-    writeFileSync(abs, doc.toString({ lineWidth: 0 }));
-  }
-  return id;
+  });
 }
 
 /**
