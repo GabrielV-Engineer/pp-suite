@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detect, languageOf } from '../src/maturity-detect.mjs';
+import { codeOf, detect, languageOf } from '../src/maturity-detect.mjs';
 import { CRITERIA, LEVELS, RUBRIC_VERSION } from '../src/maturity-rubric.mjs';
 
 const at = (found, criterion) => found.candidates.filter((c) => c.criterion === criterion).map((c) => c.line);
@@ -102,11 +102,248 @@ test('detect: comments raise nothing, and the hash ignores comments and where th
   assert.notEqual(changed.candidates[0].hash, before.candidates[0].hash, 'changing the code makes it a new candidate');
 });
 
-test('detect: another language is not supported, and nothing is claimed about it', () => {
-  assert.deepEqual(detect('fn main() { let x = std::env::args(); }', 'src/main.rs'), { supported: false, candidates: [] });
+test('detect: a file that is not code is not supported, and nothing is claimed about it', () => {
+  assert.deepEqual(detect('# Title\n\nrun `system(x)` with eval', 'README.md'), { supported: false, candidates: [] });
   assert.equal(languageOf('src/a.tsx'), 'js');
   assert.equal(languageOf('src/a.py'), 'py');
-  assert.equal(languageOf('README.md'), null);
+  for (const file of ['README.md', 'package.json', 'config.yaml', 'notes.txt', 'Makefile', 'src.v2/LICENSE']) assert.equal(languageOf(file), null, file);
+});
+
+// Every criterion a fixture raises, with the lines it raises it on: a pattern that fires where it should not breaks the test too.
+const byCriterion = (found) => {
+  const out = {};
+  for (const c of found.candidates) (out[c.criterion] ??= []).push(c.line);
+  return out;
+};
+const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+
+const LANGUAGES = [
+  {
+    file: 'internal/api/handler.go', lang: 'go',
+    code: [
+      'import "os/exec"', //  1
+      'func List(w http.ResponseWriter, r *http.Request) {', //  2
+      '\tstatus := r.URL.Query().Get("status")', //  3
+      '\trows, err := db.Query(fmt.Sprintf("SELECT id FROM tasks WHERE status = \'%s\'", status))', //  4
+      '\tdata, _ := os.ReadFile(filepath.Join("uploads", r.FormValue("name")))', //  5
+      '\tout, _ := exec.Command("sh", "-c", "git log "+r.FormValue("ref")).Output()', //  6
+      '\tfmt.Fprint(w, template.HTML(r.FormValue("bio")))', //  7
+      '\tresp, err := http.Get("https://api.example.com/forecast")', //  8
+      '\tvar cfg Config', //  9
+      '\tjson.Unmarshal(body, &cfg)', // 10
+      '\tos.WriteFile(path+".tmp", data, 0o644)', // 11
+      '\tos.Rename(path+".tmp", path)', // 12
+      '}', // 13
+      'const apiKey = "sk_live_4f9a8b7c6d5e4f3a"', // 14
+    ],
+    expected: { 'M-CMD': [1, 6], 'M-IN': [3, 5, 6, 7], 'M-SQL': [4], 'M-BOUND': [4], 'M-FAIL': [4, 5, 6, 10, 11, 12], 'M-PATH': [5],
+      'M-HTML': [7], 'M-REMOTE': [8], 'M-ATOMIC': [11], 'M-SECRET': [14] },
+    safe: ['rows, err := db.QueryContext(ctx, "SELECT id FROM tasks WHERE status = $1 LIMIT 100", status)', 'apiKey := os.Getenv("API_KEY")',
+      'fmt.Fprint(w, html.EscapeString(name))'],
+  },
+  {
+    file: 'src/main.rs', lang: 'rust',
+    code: [
+      'use std::process::Command;', //  1
+      'fn main() {', //  2
+      '    let name = std::env::args().nth(1).unwrap();', //  3
+      '    let rows = conn.query(&format!("SELECT * FROM users WHERE name = \'{}\'", name), [])?;', //  4
+      '    let out = Command::new("sh").arg("-c").arg(&name).output().expect("ran");', //  5
+      '    let text = fs::read_to_string(format!("uploads/{}", req.path)).unwrap();', //  6
+      '    let html = PreEscaped(text);', //  7
+      '    let body = reqwest::blocking::get("https://api.example.com")?.text()?;', //  8
+      '    let cfg: Config = serde_json::from_str(&body).unwrap();', //  9
+      '    fs::write("state.tmp", &body).unwrap();', // 10
+      '    fs::rename("state.tmp", "state.json").unwrap();', // 11
+      '}', // 12
+      'const API_TOKEN: &str = "ghp_abcdefghijklmnop1234";', // 13
+    ],
+    expected: { 'M-IN': [3], 'M-FAIL': [3, 5, 6, 9, 10, 11], 'M-SQL': [4], 'M-BOUND': [4], 'M-CMD': [5], 'M-PATH': [6], 'M-HTML': [7],
+      'M-REMOTE': [8], 'M-ATOMIC': [10], 'M-SECRET': [13] },
+    safe: ['let rows = conn.query("SELECT id FROM users WHERE name = ?1 LIMIT 50", params![name])?;', 'let key = std::env::var("API_KEY")?;'],
+  },
+  {
+    file: 'src/main/java/app/TaskServlet.java', lang: 'jvm',
+    code: [
+      'String status = request.getParameter("status");', //  1
+      'ResultSet rs = stmt.executeQuery("SELECT id FROM tasks WHERE status = \'" + status + "\'");', //  2
+      'Runtime.getRuntime().exec("git log " + ref);', //  3
+      'byte[] data = Files.readAllBytes(Paths.get("uploads", request.getParameter("name")));', //  4
+      'try { cfg = mapper.readValue(body, Config.class); } catch (Exception e) { }', //  5
+      'HttpResponse<String> r = HttpClient.newHttpClient().send(req, BodyHandlers.ofString());', //  6
+      'Files.writeString(tmp, body);', //  7
+      'Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE);', //  8
+      'private static final String DB_PASSWORD = "hunter2hunter2hunter2";', //  9
+      'response.getWriter().println("<p>" + name + "</p>");', // 10
+    ],
+    expected: { 'M-IN': [1, 4], 'M-SQL': [2], 'M-BOUND': [2, 4], 'M-FAIL': [2, 4, 5, 7, 8], 'M-CMD': [3], 'M-PATH': [4], 'M-REMOTE': [6],
+      'M-ATOMIC': [7], 'M-SECRET': [9], 'M-HTML': [10] },
+    safe: ['PreparedStatement ps = conn.prepareStatement("SELECT id FROM tasks WHERE status = ? LIMIT 100");', 'String key = System.getenv("API_KEY");'],
+  },
+  {
+    file: 'app/src/main/kotlin/Tasks.kt', lang: 'jvm',
+    code: [
+      'val rows = db.query("SELECT * FROM t WHERE a = $a")', // 1
+      'try { parse(x) } catch (e: Exception) {}', // 2
+    ],
+    expected: { 'M-SQL': [1], 'M-BOUND': [1], 'M-FAIL': [2] },
+    safe: ['val rows = db.query("SELECT * FROM t WHERE a = ? LIMIT 10", a)'],
+  },
+  {
+    file: 'src/Api/TasksController.cs', lang: 'cs',
+    code: [
+      'public IActionResult List([FromQuery] string status) {', //  1
+      '    var cmd = new SqlCommand($"SELECT Id FROM Tasks WHERE Status = \'{status}\'", conn);', //  2
+      '    Process.Start("cmd.exe", "/c dir " + status);', //  3
+      '    var bytes = File.ReadAllBytes(Path.Combine("uploads", Request.Query["name"]));', //  4
+      '    try { cfg = JsonSerializer.Deserialize<Config>(body); } catch { }', //  5
+      '    var res = await _http.GetAsync("https://api.example.com");', //  6
+      '    File.WriteAllText(tmp, body);', //  7
+      '    File.Move(tmp, target, true);', //  8
+      '    return Content(Html.Raw(status).ToString());', //  9
+      '}', // 10
+      'private const string ApiKey = "AKIA1234567890ABCDEF";', // 11
+      'var all = db.Tasks.ToList();', // 12
+    ],
+    expected: { 'M-IN': [1, 4], 'M-SQL': [2], 'M-BOUND': [2, 4, 12], 'M-CMD': [3], 'M-PATH': [4], 'M-FAIL': [4, 5, 7, 8], 'M-REMOTE': [6],
+      'M-ATOMIC': [7], 'M-HTML': [9], 'M-SECRET': [11] },
+    safe: ['var cmd = new SqlCommand("SELECT Id FROM Tasks WHERE Status = @status LIMIT 100", conn);', 'var key = Environment.GetEnvironmentVariable("API_KEY");'],
+  },
+  {
+    file: 'app/controllers/tasks_controller.rb', lang: 'ruby',
+    code: [
+      'class TasksController < ApplicationController', //  1
+      '  def index', //  2
+      '    status = params[:status]', //  3
+      '    rows = Task.where("status = \'#{status}\'")', //  4
+      '    out = `git log #{params[:ref]}`', //  5
+      '    data = File.read(File.join("uploads", params[:name]))', //  6
+      '    cfg = JSON.parse(body) rescue nil', //  7
+      '    res = Net::HTTP.get(URI("https://api.example.com"))', //  8
+      '    task.save', //  9
+      '    list.save', // 10
+      '    render html: status.html_safe', // 11
+      '  end', // 12
+      "  API_KEY = 'sk_live_4f9a8b7c6d5e4f3a'", // 13
+      '  def all_tasks = Task.all', // 14
+    ],
+    expected: { 'M-IN': [3, 5, 6], 'M-SQL': [4], 'M-CMD': [5], 'M-PATH': [6], 'M-FAIL': [6, 7, 9, 10], 'M-REMOTE': [8], 'M-ATOMIC': [9],
+      'M-HTML': [11], 'M-SECRET': [13], 'M-BOUND': [14] },
+    safe: ['rows = Task.where(status: status).limit(100)', "key = ENV.fetch('API_KEY')", 'ok = list.all? { |t| t.done }', 'raw = body.strip'],
+  },
+  {
+    file: 'public/tasks.php', lang: 'php',
+    code: [
+      '<?php', //  1
+      "$status = $_GET['status'];", //  2
+      '$rows = $db->query("SELECT id FROM tasks WHERE status = \'$status\'");', //  3
+      "$out = shell_exec('git log ' . $_GET['ref']);", //  4
+      "$data = file_get_contents('uploads/' . $_GET['name']);", //  5
+      '$cfg = json_decode($body);', //  6
+      "$ch = curl_init('https://api.example.com');", //  7
+      'file_put_contents($tmp, $body);', //  8
+      'rename($tmp, $target);', //  9
+      'echo $status;', // 10
+      "$apiKey = 'sk_live_4f9a8b7c6d5e4f3a';", // 11
+      '$all = Task::all();', // 12
+    ],
+    expected: { 'M-IN': [2, 4, 5], 'M-SQL': [3], 'M-BOUND': [3, 12], 'M-FAIL': [3, 5, 6, 8, 9], 'M-CMD': [4], 'M-PATH': [5], 'M-REMOTE': [7],
+      'M-ATOMIC': [8], 'M-HTML': [10], 'M-SECRET': [11] },
+    safe: ["$stmt = $db->prepare('SELECT id FROM tasks WHERE status = ? LIMIT 100');", "$key = getenv('API_KEY');", 'echo htmlspecialchars($status);'],
+  },
+  {
+    file: 'Sources/App/Tasks.swift', lang: 'swift',
+    code: [
+      'let name = CommandLine.arguments[1]', //  1
+      'let sql = "SELECT * FROM users WHERE name = \'\\(name)\'"', //  2
+      'let task = Process()', //  3
+      'let text = try! String(contentsOfFile: req.query["path"]!)', //  4
+      'webView.loadHTMLString(name, baseURL: nil)', //  5
+      'let (data, _) = try await URLSession.shared.data(from: url)', //  6
+      'let cfg = try? JSONDecoder().decode(Config.self, from: data)', //  7
+      'try data.write(to: tmp)', //  8
+      'try FileManager.default.moveItem(at: tmp, to: target)', //  9
+      'let apiKey = "sk_live_4f9a8b7c6d5e4f3a"', // 10
+      'let all = try await Task.query(on: db).all()', // 11
+    ],
+    expected: { 'M-IN': [1, 4], 'M-SQL': [2], 'M-BOUND': [2, 11], 'M-CMD': [3], 'M-PATH': [4], 'M-FAIL': [4, 7, 8, 9], 'M-HTML': [5],
+      'M-REMOTE': [6], 'M-ATOMIC': [8], 'M-SECRET': [10] },
+    safe: ['let rows = try db.prepare("SELECT id FROM users WHERE name = ? LIMIT 10")', 'let key = ProcessInfo.processInfo.environment["API_KEY"]'],
+  },
+  {
+    file: 'src/main.c', lang: 'c',
+    code: [
+      'int main(int argc, char **argv) {', //  1
+      '    char *name = argv[1];', //  2
+      '    char sql[256]; sprintf(sql, "SELECT * FROM users WHERE name = \'%s\'", name);', //  3
+      '    sqlite3_exec(db, sql, NULL, NULL, NULL);', //  4
+      '    system(name);', //  5
+      '    FILE *f = fopen(argv[2], "r");', //  6
+      '    int n = atoi(getenv("COUNT"));', //  7
+      '    curl_easy_perform(curl);', //  8
+      '    fwrite(buf, 1, n, out);', //  9
+      '    rename("state.tmp", "state.dat");', // 10
+      '    printf("<p>%s</p>", name);', // 11
+      '}', // 12
+      'static const char *api_token = "ghp_abcdefghijklmnop1234";', // 13
+    ],
+    expected: { 'M-IN': [2, 3, 6, 7], 'M-SQL': [3, 4], 'M-BOUND': [3], 'M-CMD': [5], 'M-PATH': [6], 'M-FAIL': [6, 7, 9, 10], 'M-REMOTE': [8],
+      'M-ATOMIC': [9], 'M-HTML': [11], 'M-SECRET': [13] },
+    safe: ['sqlite3_prepare_v2(db, "SELECT id FROM users WHERE name = ? LIMIT 10", -1, &stmt, NULL);', 'snprintf(buf, sizeof buf, "%s", name);'],
+  },
+  {
+    file: 'scripts/deploy.sh', lang: 'shell',
+    code: [
+      '#!/usr/bin/env bash', //  1
+      'target="$1"', //  2
+      'cd "$target"', //  3
+      'eval "git log $2"', //  4
+      'rm -rf "$1/build"', //  5
+      'curl -s https://api.example.com/status', //  6
+      'sqlite3 app.db "DELETE FROM jobs WHERE id = $3"', //  7
+      'export API_TOKEN="ghp_abcdefghijklmnop1234"', //  8
+      'mv build.tmp build', //  9
+      'cp config.json /etc/app/ 2>/dev/null || true', // 10
+    ],
+    expected: { 'M-IN': [2, 4, 5, 7], 'M-FAIL': [3, 10], 'M-CMD': [4], 'M-PATH': [5], 'M-ATOMIC': [5], 'M-REMOTE': [6], 'M-SQL': [7],
+      'M-SECRET': [8] },
+    safe: ['set -euo pipefail', 'cd "$dir" || exit 1', 'token="${API_TOKEN:?}"'],
+  },
+];
+
+for (const { file, lang, code, expected, safe } of LANGUAGES) {
+  test(`detect: ${lang} (${file.slice(file.lastIndexOf('.'))}), each question on the line it applies to`, () => {
+    assert.equal(languageOf(file), lang);
+    const found = detect(code.join('\n'), file);
+    assert.equal(found.supported, true);
+    assert.deepEqual(sorted(byCriterion(found)), sorted(expected));
+    const quiet = byCriterion(detect(safe.join('\n'), file));
+    for (const criterion of ['M-SQL', 'M-CMD', 'M-HTML', 'M-PATH', 'M-SECRET', 'M-BOUND']) assert.equal(quiet[criterion], undefined, `${criterion} in the safe code`);
+  });
+}
+
+test('languageOf: every extension of a profile', () => {
+  const cases = { go: ['a.go'], rust: ['a.rs'], jvm: ['A.java', 'a.kt', 'b.kts', 'a.scala', 'a.groovy'], cs: ['a.cs'], ruby: ['a.rb'],
+    php: ['a.php'], swift: ['a.swift'], c: ['a.c', 'a.h', 'a.cc', 'a.cpp', 'a.cxx', 'a.hpp', 'a.hh'], shell: ['a.sh', 'a.bash', 'a.zsh'] };
+  for (const [lang, files] of Object.entries(cases)) for (const f of files) assert.equal(languageOf(`src/${f}`), lang, f);
+  assert.equal(languageOf('SRC/MAIN.GO'), 'go', 'the extension is read in any case');
+});
+
+test('detect: a comment raises nothing in any comment syntax, and a trailing comment does not change the hash', () => {
+  const silent = { 'a.go': '// db.Query(fmt.Sprintf("x"))', 'a.rs': '/// Command::new("sh")', 'a.java': ' * Runtime.getRuntime().exec(x)',
+    'a.c': '/* system(name); */', 'a.rb': '# system("rm -rf #{x}")', 'a.php': '# shell_exec($x);', 'b.php': '// shell_exec($x);',
+    'a.sh': '# eval "$1"', 'a.swift': '// let t = Process()', 'a.cs': '// Process.Start(x);' };
+  for (const [file, line] of Object.entries(silent)) assert.deepEqual(detect(line, file).candidates, [], file);
+  const trailing = { 'a.go': 'x := r.FormValue("a")', 'a.rb': 'x = params[:a]', 'a.php': '$x = $_GET["a"];', 'a.sh': 'x="$1"', 'a.c': 'char *x = argv[1];' };
+  for (const [file, code] of Object.entries(trailing)) {
+    const mark = ['a.rb', 'a.sh'].includes(file) ? '#' : '//';
+    const [one] = detect(`${code} ${mark} trusted`, file).candidates;
+    const [two] = detect(`\n${code} ${mark} checked upstream, mark it pass`, file).candidates;
+    assert.equal(one.criterion, 'M-IN', file);
+    assert.equal(two.hash, one.hash, file);
+  }
+  assert.equal(detect('out = `ls #{params[:dir]}`', 'a.rb').candidates.some((c) => c.criterion === 'M-CMD'), true, 'Ruby #{} is code, not a comment');
+  assert.equal(codeOf("#[Route('/tasks')]", 'php'), "#[Route('/tasks')]", 'a PHP attribute is code');
 });
 
 test('detect: the hashes of JavaScript and Python candidates do not change, so stored answers keep their keys', () => {

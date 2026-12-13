@@ -33,7 +33,7 @@ test('the report before anything is graded: files by owner, candidates counted, 
   const { dir } = project(t);
   const r = maturityReport(dir, 'backend');
   assert.equal(r.needed.level, 'production');
-  assert.deepEqual(r.files.map((f) => [f.file, f.status]), [['src/routes.ts', 'not graded'], ['src/tool.go', 'no detectors']], 'src/db.ts belongs to the database');
+  assert.deepEqual(r.files.map((f) => [f.file, f.status]), [['src/routes.ts', 'not graded'], ['src/tool.go', 'not graded']], 'src/db.ts belongs to the database; Go has detectors too');
   assert.equal(r.rollup.graded, 0);
   assert.equal(r.recorded, null);
   const db = maturityReport(dir, 'database');
@@ -47,8 +47,25 @@ test('after a review, a file with no candidates is graded by its size and histor
   const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
   recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), pass(sql, 4, 'includes(status)')] });
   const r = maturityReport(dir, 'backend');
-  assert.deepEqual(r.files.map((f) => [f.file, f.status, f.level]), [['src/routes.ts', 'graded', 'hardened'], ['src/tool.go', 'no detectors', null], ['src/util.ts', 'graded', 'hardened']]);
-  assert.equal(r.rollup.without_candidates, 1);
+  assert.deepEqual(r.files.map((f) => [f.file, f.status, f.level]), [['src/routes.ts', 'graded', 'hardened'], ['src/tool.go', 'graded', 'hardened'], ['src/util.ts', 'graded', 'hardened']]);
+  assert.equal(r.rollup.without_candidates, 2);
+  assert.equal(r.rollup.unsupported, 0);
+});
+
+test('a file in another language goes through the same review: Go is asked about, recorded and graded', (t) => {
+  const { dir, commit } = project(t);
+  commit('a command', { 'src/cli.go': ['package main', '', 'func main() {', '\tname := os.Args[1]', '\tif !valid.MatchString(name) {', '\t\tos.Exit(2)', '\t}', '}', ''].join('\n') });
+  const asked = maturityWorksheet(dir, 'backend').candidates;
+  const go = asked.find((c) => c.file === 'src/cli.go');
+  assert.deepEqual([go.criterion, go.line], ['M-IN', 4]);
+  assert.match(go.snippet, /^ {3}4\| \tname := os\.Args\[1\]$/m);
+  assert.equal(maturityReport(dir, 'backend').files.find((f) => f.file === 'src/cli.go').status, 'not graded');
+  const rest = asked.filter((c) => c !== go).map((c) => pass(c, 4, 'includes(status)'));
+  recordMaturity(dir, 'backend', { answers: [...rest, pass(go, 5, 'if !valid.MatchString(name) {')] });
+  const f = maturityReport(dir, 'backend').files.find((x) => x.file === 'src/cli.go');
+  assert.deepEqual([f.status, f.level, f.items[0].verdict], ['graded', 'hardened', 'pass']);
+  recordMaturity(dir, 'backend', { answers: [pass(go, 5, '// checked above')] });
+  assert.equal(maturityReport(dir, 'backend').files.find((x) => x.file === 'src/cli.go').items[0].rejected, 'not found', 'a quote that is not code does not hold');
 });
 
 test('the worksheet asks only what is not answered, with the code around each candidate and the questions', (t) => {
@@ -83,7 +100,7 @@ test('record: all or nothing, then the level is computed from the answers and th
   const r = maturityReport(dir, 'backend');
   const routes = r.files.find((f) => f.file === 'src/routes.ts');
   assert.equal(routes.level, 'prototype', 'SQL built from text is below mvp');
-  assert.equal(r.rollup.at_needed, 0);
+  assert.equal(r.rollup.at_needed, 1, 'only src/tool.go, which has no candidates');
   assert.deepEqual(r.rollup.dimensions, { security: 1 });
   assert.equal(maturityWorksheet(dir, 'backend').candidates.length, 0, 'nothing left to ask');
 });
@@ -100,7 +117,7 @@ test('a change asks again only about the code that changed; what no longer exist
   assert.equal(out.dropped, 2, 'the old M-FAIL and M-SQL answers are gone');
   const r = maturityReport(dir, 'backend');
   assert.equal(r.files[0].level, 'hardened');
-  assert.equal(r.rollup.at_needed, 1);
+  assert.equal(r.rollup.at_needed, 2);
 });
 
 test('history: the slice that last changed a file must have changed tests for production, and recorded a mutation score for hardened', (t) => {
@@ -151,7 +168,7 @@ test('the slice card has a Maturity row for its components once the project grad
   recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), fail(sql, 'security', 'the status is joined into the SQL text')] });
   const card = renderDecision(loadProject(dir), 'SL-002');
   assert.match(card, /^ {2}Maturity: *\n {6}- frontend: needed production · not graded\n/m, 'in the order the slice lists its components');
-  assert.match(card, /^ {6}- backend: needed production · 0 of 1 files there · weakest src\/routes\.ts \(prototype\)$/m);
+  assert.match(card, /^ {6}- backend: needed production · 1 of 2 files there · weakest src\/routes\.ts \(prototype\)$/m);
   assert.match(card, /^ {6}- database: needed production · not graded$/m);
   assert.match(card, /Code this slice adds must pass the production checklist .*existing fails are not this slice's work unless it pays their debt/s);
 });
