@@ -18,6 +18,8 @@ Moved here from the README so that the front page stays short.
 | **Technical debt** (`DEBT-BE-001`) | A known shortcut, recorded; the agent proposes it, a person decides |
 | **Mutation testing** | Breaking the code on purpose to see whether the tests notice |
 | **Walking skeleton** | The thinnest system that runs end to end |
+| **Shortcut comment** | `shortcut: <the limit>, <when to upgrade>` in the code: a simplification left on purpose (Ponytail's convention). `ppc shortcuts` lists the ones a slice added, and the person picks which become proposed debt |
+| **Known tool** | The one tool pp-suite names for a role because it read it at a pinned version (today Ponytail, for `lean-code`); offered, never installed or chosen for the person |
 | **Step** | A Claude Code command the model runs in a phase of the cycle (`/code-review low` at the audit, `/claude-api build-eval` while building), from one table in `ppc`; unlike a tool role, nothing to choose |
 
 ## How Claude Code uses it
