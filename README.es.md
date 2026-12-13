@@ -8,9 +8,10 @@
 
 [Read in English →](README.md)
 
-**Construye con IA. Conserva el volante.** pp-suite es una forma ágil de construir software con agentes de IA. Diseñas
-el proyecto una vez, el agente lo construye en rebanadas finas que siempre funcionan, y cada decisión importante queda
-en tus manos y por escrito, de modo que el proyecto sigue teniendo sentido después de semanas de código escrito por IA.
+**Construye con IA. Conserva el volante.** pp-suite es un kit de código abierto para construir software con agentes de
+programación con IA. No afirma escribir mejor código que un buen prompt: lo probamos y no se sostuvo al tamaño de una
+rebanada. Afirma **control y registro**: el diseño no cambia sin una decisión, cada atajo queda por escrito, y semanas
+después del inicio todavía puedes decir qué se decidió, quién lo decidió y por qué.
 
 > **Hecho para Claude Code, y solo para Claude Code.** pp-suite usa los hooks y las skills de Claude Code para mantener
 > al agente dentro de las reglas, así que no funciona con otros agentes de código.
@@ -22,6 +23,9 @@ en tus manos y por escrito, de modo que el proyecto sigue teniendo sentido despu
 - **Para quién:** quien quiere que un agente construya un proyecto real, no una demo, sin perderle el rastro.
 - **Qué haces tú:** escribes **`/pp`** en el chat. El agente avanza solo hasta que una decisión es tuya, y entonces te
   pregunta en un panel, con una línea por opción que dice qué pasa si la eliges.
+
+Sigue con: [cómo usarlo](docs/how-to-use.md) (una primera sesión) · [cómo funciona](docs/how-it-works.md) · [comandos](docs/commands.md).
+Esos documentos están en inglés.
 
 ## El problema que resuelve
 
@@ -37,6 +41,24 @@ Los agentes de IA escriben código rápido. Lo que sale mal no es la primera hor
 pp-suite responde a cada uno con algo que una herramienta puede verificar: un diseño que la construcción no puede
 editar, rebanadas con una cerca, tests que el agente no puede debilitar, un registro de deuda, y decisiones escritas
 junto al trabajo.
+
+Los desarrolladores con experiencia ya trabajan así. En un estudio de 13 profesionales observados y 99 encuestados,
+["conservan su autonomía en el diseño y la implementación del software"](https://arxiv.org/abs/2512.14012) en vez de hacer
+vibe coding (traducción nuestra de *"retain their agency in software design and implementation"*). pp-suite lo vuelve la
+forma por defecto y deja registro de ello.
+
+## Qué reportan otros, y qué hace pp-suite al respecto
+
+| Dónde ocurre | Qué sale mal | Lo reporta | Qué hace pp-suite |
+|---|---|---|---|
+| Vibe coding, un prompt simple | El agente hace más de lo que se pidió | Nuestras corridas: una petición ambiciosa de una frase produjo 4,6 veces el código de producción y construyó lo que el diseño lista como fuera de alcance; una frase clara no ([informe](docs/experiment-report-2.md)) | Un diseño que la construcción no puede editar; cada rebanada tiene una lista de lo que **no** hace |
+| Cualquier agente que escribe tests | Los tests se saltan, se simulan o se borran para llegar al verde | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) sobre agentes que borran tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (los agentes a veces se saltan o simulan el paso rojo) | En el ciclo estricto los tests aprobados se bloquean, y `ppc check-git` lee la historia en CI. El ciclo ligero no tiene bloqueo, y lo dice |
+| Desarrollo guiado por specs, al pie de la letra | Especificar todo, planificar todo, construir todo: la sorpresa llega al final | Marmelab: ["SDD reminds me of the Waterfall model"](https://marmelab.com/blog/2025/11/12/spec-driven-development-waterfall-strikes-back) (me recuerda al modelo en cascada) | Diseñar una vez, ligero; la rebanada 1 funciona de punta a punta; una rebanada que encuentra el diseño mal abre una solicitud de cambio |
+| Desarrollo guiado por specs, al pie de la letra | Revisar cuesta tanto como escribir | Marmelab: "review time doubles" (el tiempo de revisión se duplica) cuando la spec ya contiene código | El agente escribe los registros y una persona decide: unas 50 decisiones en el proyecto corto. Los registros fueron cerca del 70% de los commits, y ese costo es real |
+| Entregar el volante | Las decisiones que importan salen de tus manos | El estudio de arriba: los profesionales conservan el control del diseño y la implementación | Las aprobaciones son de una persona, un clic en el panel; el agente no puede aprobar por ti |
+| Un proyecto que dura más que el chat | Se pierden el *porqué* y los atajos | Nuestro primer proyecto, un desarrollador | Estado en archivos y git; cada atajo es deuda que una persona decide; `ppc next` responde "¿dónde estamos?" en una línea |
+
+Esta tabla dice qué reportan otros. No es una prueba de pp-suite; lo que medimos está [más abajo](#cómo-se-probó-con-honestidad).
 
 ## Cómo funciona
 
@@ -56,6 +78,17 @@ junto al trabajo.
 | 5. Construcción | — | Construye una rebanada, tests y código juntos, en commits pequeños |
 | 6. Cierre | Decides la deuda que registró | Escribe la auditoría: qué cambió, qué quedó fuera, qué sigue abierto |
 | 7. El diseño estaba mal | Decides el cambio | Se detiene y abre una solicitud de cambio; el diseño se revisa y las rebanadas afectadas quedan marcadas |
+
+### Un solo bucle, no un equipo de agentes
+
+`/pp` es un solo bucle de agente en tu propia sesión. Ningún modelo decide quién sigue: lo hace `ppc next`, en código
+común, a partir de los archivos y la historia de git. Lo que debe pasar siempre es un hook, lo que debe responder igual
+cada vez es `ppc`, el orden de los pasos es una skill, y el estado del proyecto son archivos y git, así que una sesión
+puede terminar y la siguiente retomar. Es la forma que
+[Anthropic recomienda](https://claude.com/es/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop)
+para los agentes: menos subagentes, los pasos en skills, las restricciones duras en herramientas. El único segundo agente es
+un revisor opcional del trabajo terminado, que no lo construyó. **No hemos medido que un solo bucle funcione mejor que
+varios agentes.** [Más](docs/how-it-works.md#one-loop-not-a-team-of-agents).
 
 ### Una rebanada atraviesa todo el stack
 
@@ -80,7 +113,7 @@ la historia real de git.
 | Obtienes | Cómo | Evidencia |
 |---|---|---|
 | **Un diseño que sigue siendo tuyo** | El diseño se verifica; una construcción no puede editarlo; un cambio pasa por una solicitud que tú decides | En una prueba lado a lado, Spec Kit solo reescribió el diseño y quitó una regla de la base de datos. pp-suite no, y ahora una verificación lo detecta ([prueba](docs/e2e-test-report.md)) |
-| **Piezas pequeñas que siempre funcionan** | La primera rebanada es el sistema más fino que funciona de punta a punta; cada una después añade un comportamiento visible, con una lista de lo que **no** hace | En corridas controladas, una petición de una frase produjo 4,6 veces más código; una rebanada estrecha lo mantuvo acotado ([informe](docs/experiment-report-2.md)) |
+| **Piezas pequeñas que siempre funcionan** | La primera rebanada es el sistema más fino que funciona de punta a punta; cada una después añade un comportamiento visible, con una lista de lo que **no** hace | En corridas controladas, una petición ambiciosa de una frase produjo 4,6 veces el código de producción, con funciones que el diseño excluye; una rebanada estrecha lo mantuvo acotado. Una petición clara de una frase igualó a la rebanada y costó menos ([informe](docs/experiment-report-2.md)) |
 | **Tests que el agente no puede debilitar** | En el ciclo estricto, un hook bloquea los cambios a los tests que aprobaste; en cualquier ciclo, `ppc check-git` verifica la auditoría de cada rebanada contra los commits reales | Los tests del guardián y del verificador corren en cada push |
 | **Deuda que no se olvida** | Cada atajo se vuelve una entrada en `.sddpp/debt.yaml`; una persona la decide, y se puede asignar a la rebanada que la paga | En el proyecto corto de abajo se pagaron 18 de 34 entradas y cada una de las demás tiene una decisión |
 | **Decisiones que perduran** | Las aprobaciones, las solicitudes de cambio y los extras se registran con quién decidió y por qué | Una sesión nueva respondió "¿qué hago ahora?" sin buscar |
@@ -88,33 +121,23 @@ la historia real de git.
 
 ## Un proyecto corto con pp-suite
 
-Cómo fue un proyecto real, desde una carpeta vacía hasta una primera versión que funciona. Era una app de escritorio
-para un único usuario profesional: un proceso local de datos, una base de datos, una interfaz en React y un servidor que
-deja a un asistente de IA leer los datos de la app. Un desarrollador, Linux, 18 días de calendario.
+Una app de escritorio para un único usuario profesional, desde una carpeta vacía hasta una primera versión que funciona:
+un proceso local de datos, una base de datos, una interfaz en React y un servidor que deja a un asistente de IA leer los
+datos de la app. Un desarrollador, Linux, 18 días de calendario. El relato completo es el
+[informe del primer proyecto real](docs/first-real-project-report.md). Tres cosas muestran para qué sirve el método:
 
-**Primero: el diseño y el esqueleto andante.**
-El desarrollador respondió la entrevista de The Architect. La entrega marcó 13 cosas que el diseño añadió sin que nadie
-las pidiera (una pantalla de ajustes, atajos de teclado, una política de seguridad estricta, y más); el desarrollador
-conservó 9 y cortó 4 en cinco minutos. La primera rebanada construyó solo una ventana, servida en local, con sus
-primeros tests a cada lado. Encontró un conflicto real en el diseño: la política de seguridad estricta bloqueaba el
-puente entre la interfaz y el backend. El agente se detuvo en vez de improvisar, abrió una solicitud de cambio, y la
-decisión se tomó y se aplicó en seis minutos.
+- **Se detuvo en vez de improvisar.** La entrega marcó 13 cosas que el diseño añadió sin que nadie las pidiera; el
+  desarrollador conservó 9 y cortó 4 en cinco minutos. La primera rebanada encontró un conflicto real en el diseño (la
+  política de seguridad estricta bloqueaba el puente entre la interfaz y el backend), el agente abrió una solicitud de
+  cambio, y la decisión se tomó y se aplicó en seis minutos.
+- **Decidió con números.** Antes de comprometerse con un motor de procesamiento, una rebanada con tiempo acotado midió dos
+  candidatos con la misma entrada: uno tardó 573 s para 46 minutos de audio y cumplió la meta del diseño; el otro tardó
+  2.350 s y no.
+- **Se le escapó algo, y eso quedó en el registro.** La app real no se había abierto en 23 rebanadas, porque todos los tests
+  de interfaz usaban un sustituto del backend. Usar la app lo encontró. El arreglo entró en el propio pp-suite: una
+  rebanada con pantallas ahora necesita la app real abierta y capturada.
 
-**Después: decidir con números, y construir.**
-Antes de comprometerse con un motor de procesamiento, una rebanada con tiempo acotado midió dos candidatos con la misma
-entrada: uno tardó 573 s para 46 minutos de audio y cumplió la meta del diseño; el otro tardó 2.350 s y no. El diseño
-se revisó con una solicitud de cambio, y las rebanadas siguientes añadieron cada una un comportamiento visible:
-importar, procesar, listar, reproducir, editar.
-
-**Al final: usarla, y arreglar lo que el uso muestra.**
-La interfaz se diseñó con maquetas aprobadas y el desarrollador empezó a usar la app. Eso encontró lo que los tests no:
-la app real no se había abierto en 23 rebanadas, porque todos los tests de interfaz usaban un sustituto del backend. El
-arreglo entró en el propio pp-suite (una rebanada ahora necesita la app real abierta y capturada) y en cuatro rebanadas
-de corrección del proyecto.
-
-**Resultados en la primera versión:**
-
-| | |
+| Resultados en la primera versión | |
 |---|---|
 | Rebanadas hechas | 34 de 40 planificadas (6 quedan para la siguiente versión) |
 | Código | unas 6.500 líneas de producción y 6.500 de tests; 560 tests pasan, verificación estricta de tipos limpia |
@@ -135,8 +158,11 @@ lista de tareas, recordar un atajo ni reconstruir por qué se hizo algo. En cual
   proyecto corto de arriba. [Experimento 1](docs/experiment-report.md) · [Experimento 2](docs/experiment-report-2.md) ·
   [prueba de tres vías](docs/e2e-test-report.md) · [primer proyecto real](docs/first-real-project-report.md).
 - **Qué cuesta.** En tareas del tamaño de una rebanada, el ciclo estricto completo (rojo, verde, refactor con
-  aprobaciones) igualó en calidad a un prompt simple y costó 2,5 veces más. El proyecto corto usó el ciclo ligero (tests
-  y código juntos) en todas las rebanadas; el estricto vale la pena en rebanadas de riesgo.
+  aprobaciones) igualó en calidad a un prompt simple y costó 2,5 veces más. Una evaluación pequeña y aparte de TDD en un
+  bucle de agente, de Birgitta Böckeler en martinfowler.com, encontró
+  [ninguna diferencia de calidad claramente discernible](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html)
+  con varias veces los tokens; es una prueba distinta de la nuestra y pequeña, y apunta en la misma dirección. El proyecto
+  corto usó el ciclo ligero (tests y código juntos) en todas las rebanadas; el estricto vale la pena en rebanadas de riesgo.
 - **Qué no afirmamos.** **No tenemos evidencia controlada de que pp-suite escriba mejor código** que un buen prompt. Lo
   que da, y lo que sí vimos, es control y un registro: el diseño no se movió sin una decisión, la deuda se siguió y se
   pagó, y un proyecto largo siguió siendo comprensible.
@@ -163,8 +189,7 @@ Rara vez necesitas más que `/pp`. Los demás corren una fase a propósito.
 | `/pp-red`, `/pp-green`, `/pp-refactor` | El ciclo estricto, cuando una rebanada lo usa |
 
 En una terminal: `ppc next` (a quién le toca), `ppc status` (todas las rebanadas), `ppc validate` (verifica el
-proyecto). La lista completa y su equivalencia con Spec Kit y OpenSpec están en
-[cómo funciona](docs/how-it-works.md#you-type-pp).
+proyecto). La lista completa y su equivalencia con Spec Kit y OpenSpec están en [comandos](docs/commands.md).
 
 ## Inicio rápido
 
@@ -185,6 +210,7 @@ node tools/ppc/bin/ppc.mjs init ~/mi-proyecto --apply --shim   # lo instala; --s
 [Detalles de instalación](install/README.md).
 
 Luego abre Claude Code en tu proyecto y escribe `/pp`. Si aún no hay diseño, te lleva a la entrevista de The Architect.
+La primera sesión, paso a paso, está en [cómo usarlo](docs/how-to-use.md).
 
 ## Por qué rebanadas verticales
 
@@ -203,13 +229,14 @@ descubrir al final qué estaba mal. Sus críticos lo llaman
 El diseño es **firme, no congelado**: una rebanada que lo encuentra mal se detiene y pregunta, una persona decide, y el
 cambio queda registrado.
 
-## Créditos: sobre qué está construido, y por qué
+## Construido sobre
 
 La meta es una forma ágil de trabajar con agentes de IA en la que el trabajo avanza en rebanadas que ves funcionar, los
-tests sostienen lo hecho, la deuda se sigue y las decisiones no se pierden en un proyecto largo. El diseño busca dejarle
-al agente menos espacio para adivinar, desviarse o quitarte el control. Cada pieza de abajo aporta una parte de eso. No
-copiamos código de ninguna, salvo el mapa de Floorplan, adoptado sin cambios y registrado en
-[THIRD_PARTY.md](THIRD_PARTY.md); cada una se puede actualizar por separado.
+tests sostienen lo hecho, la deuda se sigue y las decisiones no se pierden en un proyecto largo. Cada pieza de abajo aporta
+una parte de eso. No copiamos código de ninguna, salvo el mapa de Floorplan, adoptado sin cambios y registrado en
+[THIRD_PARTY.md](THIRD_PARTY.md); cada una se puede actualizar por separado. Las ideas y las fuentes detrás del método
+(agile, TDD, deuda técnica, registros de decisiones, la investigación citada arriba) están en
+[de dónde vienen las ideas](docs/ideas.md) (en inglés).
 
 | Construido sobre | Qué aporta al flujo | Por qué esta |
 |---|---|---|
@@ -217,18 +244,6 @@ copiamos código de ninguna, salvo el mapa de Floorplan, adoptado sin cambios y 
 | **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | La entrevista de diseño | Hace las preguntas correctas y verifica versiones en vivo, así el agente parte de hechos y no de suposiciones. Conservamos su diseño y dejamos su plan de construcción, ordenado por capas |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | El instalador que pone nuestras skills y hooks en un proyecto | Es muy usado y ya hace bien este trabajo, así que construimos sobre él en vez de rehacerlo. Fijamos una versión probada |
 | **Node y git simples** (`ppc`) | Las verificaciones, los tamaños, a quién le toca | Las reglas deben responder igual cada vez, así que son código común, no el juicio del agente; git es el registro de lo que realmente pasó |
-
-**De dónde vienen las ideas:**
-
-| Idea | Qué toma pp-suite de ella |
-|---|---|
-| **Desarrollo guiado por especificaciones** ([Spec Kit](https://github.com/github/spec-kit), [OpenSpec](https://github.com/Fission-AI/OpenSpec)) | Escribirlo antes de construir, para que el agente trabaje desde una verdad compartida |
-| **Agile y XP: rebanadas verticales, el esqueleto andante** (Alistair Cockburn), **balas trazadoras** (*The Pragmatic Programmer*) | Algo funciona desde la primera rebanada, y cada rebanada es un paso pequeño y visible que puedes revisar |
-| **Desarrollo guiado por tests y el [augmented coding de Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/)** | Los tests atrapan lo que un agente rompe. Beck cuenta que los agentes borran tests para ver todo en verde, así que en el ciclo estricto los nuestros se bloquean |
-| **[Deuda técnica](https://c2.com/doc/oopsla92.html)** (Ward Cunningham) | Un atajo es un préstamo: se registra, una persona lo decide y una rebanada lo paga |
-| **[Registros de decisiones de arquitectura](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)** (Michael Nygard) | Las decisiones son cortas, fechadas y viven junto al diseño, para que el *por qué* sobreviva al proyecto |
-| **[Las buenas prácticas de Claude Code](https://code.claude.com/docs/en/best-practices)** | Lo que siempre debe pasar va en un hook, no en una petición |
-| **[Ponytail](https://github.com/DietrichGebert/ponytail)** (Dietrich Gebert) | El mínimo código que funciona, y un comentario `shortcut: <límite>, <cuándo mejorarlo>` por cada simplificación hecha a propósito: pp-suite lo nombra para el rol `lean-code` y convierte esos comentarios en deuda propuesta al cierre ([herramientas](docs/tools.md#ponytail-the-known-tool-for-lean-code-2026-12-13)) |
 
 ## Estado
 

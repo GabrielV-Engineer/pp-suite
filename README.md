@@ -8,9 +8,10 @@
 
 [Leer en español →](README.es.md)
 
-**Build with AI. Keep the wheel.** pp-suite is an agile way and open source toolkit to build software with AI coding agents. You design the
-project once, the agent builds it in thin slices that always run, and every decision that matters stays in your hands
-and on record, so the project still makes sense after weeks of AI-written code.
+**Build with AI. Keep the wheel.** pp-suite is an open source toolkit for building software with AI coding agents. It does
+not claim better code than a good prompt: we tested that and it was not supported at slice size. It claims **control and a
+record**: the design does not change without a decision, every shortcut is written down, and weeks into the project you can
+still say what was decided, by whom and why.
 
 > **Made for Claude Code, and only for Claude Code.** pp-suite uses Claude Code's hooks and skills to keep the agent
 > inside the rules, so it does not work with other coding agents.
@@ -21,6 +22,8 @@ and on record, so the project still makes sense after weeks of AI-written code.
 - **Who it is for:** a developer who wants an agent to build a real project, not a demo, without losing track of it.
 - **What you do:** type **`/pp`** in the chat. The agent goes on by itself until a decision is yours, then asks you in
   a question panel, with one line per option saying what happens if you pick it.
+
+Read next: [how to use it](docs/how-to-use.md) (a first session) · [how it works](docs/how-it-works.md) · [commands](docs/commands.md).
 
 ## The problem it solves
 
@@ -34,6 +37,23 @@ AI agents write code fast. What goes wrong is not the first hour; it is week two
 
 pp-suite answers each one with something a tool can check: a design the build cannot edit, slices with a fence, tests
 the agent cannot weaken, a debt register, and decisions written next to the work.
+
+Experienced developers already work this way. In a study of 13 observed and 99 surveyed professionals, they
+["retain their agency in software design and implementation"](https://arxiv.org/abs/2512.14012) instead of vibe coding. pp-suite
+makes that the default and leaves a record of it.
+
+## What others report, and what pp-suite does about it
+
+| Where it happens | What goes wrong | Reported by | What pp-suite does |
+|---|---|---|---|
+| Vibe coding, a plain prompt | The agent does more than was asked | Our runs: an ambitious one-sentence request produced 4.6 times the production code and built what the design lists as non-goals; a clear sentence did not ([report](docs/experiment-report-2.md)) | A design the build cannot edit; each slice has a "does not" list |
+| Any agent that writes tests | Tests are skipped, faked or deleted to reach green | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) on agents deleting tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | In the strict cycle the approved tests are locked, and `ppc check-git` reads the history in CI. The light cycle has no lock, and says so |
+| Spec-driven, to the letter | Specify all, plan all, build all: the surprise comes at the end | Marmelab: ["SDD reminds me of the Waterfall model"](https://marmelab.com/blog/2025/11/12/spec-driven-development-waterfall-strikes-back) | Design once, lightly; slice 1 runs end to end; a slice that finds the design wrong opens a change request |
+| Spec-driven, to the letter | Reviewing costs as much as writing | Marmelab: "review time doubles" when the spec already contains code | The agent writes the records and a person decides: about 50 decisions in the short project. The records were about 70% of the commits, and that cost is real |
+| Handing over the wheel | The decisions that matter leave your hands | The study above: professionals keep control of design and implementation | Approvals are a person's, one click in the panel; the agent cannot approve for you |
+| A project that outlives the chat | The *why* and the shortcuts are lost | Our first project, one developer | State in files and git; every shortcut is debt a person decides; `ppc next` answers "where are we?" in one line |
+
+This table says what others report. It is not a test of pp-suite; what we measured is [below](#how-it-was-tested-honestly).
 
 ## How it works
 
@@ -53,6 +73,16 @@ the agent cannot weaken, a debt register, and decisions written next to the work
 | 5. Build | — | Builds one slice, tests and code together, in small commits |
 | 6. Close | Decide the debt it recorded | Writes the audit: what changed, what was left out, what is still open |
 | 7. Design was wrong | Decide the change | Stops, opens a change request; the design is revised and the affected slices are flagged |
+
+### One loop, not a team of agents
+
+`/pp` is one agent loop in your own session. No model decides who goes next: `ppc next` does, in plain code, from the files
+and the git history. What must always happen is a hook, what must answer the same way every time is `ppc`, the order of the
+steps is a skill, and the state of the project is files and git, so a session can end and the next one pick up. That is the
+shape [Anthropic recommends](https://claude.com/es/resources/articles/building-agents-when-to-fold-subagents-into-your-main-agent-loop)
+for agents: fewer subagents, steps in skills, hard constraints in tools. The only second agent is an optional reviewer of the
+finished work, who did not build it. **We have not measured that one loop does better than several agents.**
+[More](docs/how-it-works.md#one-loop-not-a-team-of-agents).
 
 ### One slice crosses the whole stack
 
@@ -77,7 +107,7 @@ the real git history.
 | You get | How | Evidence |
 |---|---|---|
 | **A design that stays yours** | The design is checked; a build cannot edit it; a change goes through a request that you decide | In a side-by-side test, Spec Kit alone rewrote the design and dropped a database rule. pp-suite did not, and a check now catches it ([test](docs/e2e-test-report.md)) |
-| **Small pieces that always run** | The first slice is the thinnest system that runs end to end; each next one adds one visible behavior, with a list of what it does **not** do | In controlled runs, a one-sentence request produced 4.6 times more code; a narrow slice kept it bounded ([report](docs/experiment-report-2.md)) |
+| **Small pieces that always run** | The first slice is the thinnest system that runs end to end; each next one adds one visible behavior, with a list of what it does **not** do | In controlled runs, an ambitious one-sentence request produced 4.6 times the production code, with features the design excludes; a narrow slice kept it bounded. A clear one-sentence request did as well as the slice, and cost less ([report](docs/experiment-report-2.md)) |
 | **Tests the agent cannot weaken** | In the strict cycle, a hook blocks edits to the tests you approved; in every cycle, `ppc check-git` verifies each slice's audit against the real commits | Unit tests for the guard and the checker run on every push |
 | **Debt that is not forgotten** | Every shortcut becomes an entry in `.sddpp/debt.yaml`; a person decides it, and it can be scheduled into the slice that pays it | In the short project below, 18 of 34 entries were paid and each of the rest has a decision |
 | **Decisions that last** | Approvals, change requests and additions are recorded with who decided and why | A fresh session answered "what do I do now?" without searching |
@@ -85,31 +115,22 @@ the real git history.
 
 ## A short project with pp-suite
 
-How a real project went, from a blank folder to a working first version. It was a desktop app for one professional
-user: a local processing pipeline, a database, a React interface and a server that lets an AI assistant read the
-app's data. One developer, Linux, 18 calendar days.
+A desktop app for one professional user, from a blank folder to a working first version: a local processing pipeline, a
+database, a React interface and a server that lets an AI assistant read the app's data. One developer, Linux, 18 calendar
+days. The full account is the [first real project report](docs/first-real-project-report.md). Three things in it show what
+the method is for:
 
-**First: design and the walking skeleton.**
-The developer answered The Architect's interview. The hand-off flagged 13 things the design added that nobody had asked
-for (a settings screen, keyboard shortcuts, a strict security policy, and more); the developer kept 9 and cut 4 in five
-minutes. The first slice built only a window, served locally, with its first tests on each side. It found a real conflict in
-the design: the strict security policy blocked the bridge between the interface and the backend. The agent stopped
-instead of improvising, opened a change request, and the decision was made and applied in six minutes.
+- **It stopped instead of improvising.** The hand-off flagged 13 things the design added that nobody had asked for; the
+  developer kept 9 and cut 4 in five minutes. The first slice found a real conflict in the design (the strict security policy
+  blocked the bridge between interface and backend), the agent opened a change request, and the decision was made and applied in
+  six minutes.
+- **It decided with numbers.** Before committing to a processing engine, a timeboxed slice measured two candidates on the same
+  input: one took 573 s for 46 minutes of audio and met the design's target; the other took 2,350 s and did not.
+- **It missed something, and that is in the record.** The real app had not been opened during 23 slices, because every
+  interface test used a stand-in for the backend. Using the app found it. The fix went into pp-suite itself: a slice with
+  screens now needs the real app opened and captured.
 
-**Then: decide with numbers, and build.**
-Before committing to a processing engine, a timeboxed slice measured two candidates on the same input: one took 573 s
-for 46 minutes of audio and met the design's target; the other took 2,350 s and did not. The design was revised through
-a change request, and the following slices each added one visible behavior: import, process, list, play, edit.
-
-**Last: use it, and fix what using it shows.**
-The interface was designed with approved mockups, and the developer started using the app. That found what tests had
-not: the real app had not been opened during 23 slices, because every interface test used a stand-in for the backend.
-The fix went into pp-suite itself (a slice now needs the real app opened and captured), and into four fix slices in
-the project.
-
-**Results at the first version:**
-
-| | |
+| Results at the first version | |
 |---|---|
 | Slices done | 34 of 40 planned (6 left for the next version) |
 | Code | about 6,500 lines of production code and 6,500 of tests; 560 tests pass, strict type checks clean |
@@ -130,8 +151,10 @@ of the project was complete when the version shipped.
   project above. [Experiment 1](docs/experiment-report.md) · [Experiment 2](docs/experiment-report-2.md) ·
   [three-way test](docs/e2e-test-report.md) · [first real project](docs/first-real-project-report.md).
 - **What it costs.** On slice-sized tasks, the full strict cycle (red, green, refactor with approvals) matched a plain
-  prompt in quality and cost 2.5 times more. The short project used the light cycle (tests and code together) for
-  every slice; the strict one is worth it for risky slices.
+  prompt in quality and cost 2.5 times more. A separate small eval of TDD in an agent loop, by Birgitta Böckeler on
+  martinfowler.com, found [no clearly discernible quality difference](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html)
+  at several times the tokens; it is a different test from ours and a small one, and it points the same way. The short project
+  used the light cycle (tests and code together) for every slice; the strict one is worth it for risky slices.
 - **What we do not claim.** We have **no controlled evidence that pp-suite writes better code** than a good prompt. What
   it gives you, and what we did see, is control and a record: the design did not move without a decision, the debt was
   tracked and paid, and a long project stayed understandable.
@@ -157,8 +180,8 @@ You rarely need more than `/pp`. The others run one phase on purpose.
 | `/pp-change` | Applies an accepted change to the design |
 | `/pp-red`, `/pp-green`, `/pp-refactor` | The strict cycle, when a slice uses it |
 
-In a terminal: `ppc next` (whose turn), `ppc status` (every slice), `ppc validate` (check the project). The full list
-and how they map to Spec Kit and OpenSpec are in [how it works](docs/how-it-works.md#you-type-pp).
+In a terminal: `ppc next` (whose turn), `ppc status` (every slice), `ppc validate` (check the project). Every command, and how
+they map to Spec Kit and OpenSpec, is in [commands](docs/commands.md).
 
 ## Quick start
 
@@ -178,6 +201,7 @@ node tools/ppc/bin/ppc.mjs init ~/my-project --apply --shim   # set it up; --shi
 `--apply` needs a clean git tree, so everything it does shows up as a diff you can review. [Install details](install/README.md).
 
 Then open Claude Code in your project and type `/pp`. With no design yet, it points you to The Architect's interview.
+The first session, step by step, is in [how to use it](docs/how-to-use.md).
 
 ## Why vertical slices
 
@@ -195,13 +219,13 @@ the end. Critics call it ["the waterfall striking back"](https://marmelab.com/bl
 The design is **firm, not frozen**: a slice that finds it wrong stops and asks, a person decides, and the change is on
 record.
 
-## Credits: what it is built on, and why
+## Built on
 
 The goal is an agile way of working with AI agents in which the work moves in slices you can see running, tests hold
-what is done, the debt is tracked, and decisions are not lost over a long project. The design aims to leave the agent
-less room to guess, to drift or to take control away from you. Each piece below brings one part of that. We copy none
-of their code, except Floorplan's map, adopted unmodified and recorded in [THIRD_PARTY.md](THIRD_PARTY.md); each can be
-upgraded on its own.
+what is done, the debt is tracked, and decisions are not lost over a long project. Each piece below brings one part of that.
+We copy none of their code, except Floorplan's map, adopted unmodified and recorded in [THIRD_PARTY.md](THIRD_PARTY.md); each
+can be upgraded on its own. The ideas and the sources behind the method (agile, TDD, technical debt, decision records, the
+research quoted above) are in [where the ideas come from](docs/ideas.md).
 
 | Built on | What it brings to the workflow | Why this one |
 |---|---|---|
@@ -209,19 +233,6 @@ upgraded on its own.
 | **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | The design interview | It asks the right questions and checks versions live, so the agent starts from facts instead of guesses. We keep its design and drop its build plan, which is ordered by layers |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | The installer that puts our skills and hooks into a project | It is widely used and already does this job well, so we build on it instead of rebuilding it. We pin one tested version |
 | **Plain Node and git** (`ppc`) | The checks, the sizes, whose turn it is | Rules must answer the same way every time, so they are ordinary code, not the agent's judgment; git is the record of what really happened |
-
-**Where the ideas come from:**
-
-| Idea | What pp-suite takes from it |
-|---|---|
-| **Spec-driven development** ([Spec Kit](https://github.com/github/spec-kit), [OpenSpec](https://github.com/Fission-AI/OpenSpec)) | Write it down before you build, so the agent works from a shared truth |
-| **Agile and XP: vertical slices, the walking skeleton** (Alistair Cockburn), **tracer bullets** (*The Pragmatic Programmer*) | Something runs from the first slice, and every slice is a small, visible step you can review |
-| **Test-driven development and [Kent Beck's augmented coding](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/)** | Tests catch what an agent breaks. Beck reports agents deleting tests to get a green run, so in the strict cycle ours are locked |
-| **[Technical debt](https://c2.com/doc/oopsla92.html)** (Ward Cunningham) | A shortcut is a loan: it is recorded, a person decides it, and a slice pays it |
-| **[Architecture decision records](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)** (Michael Nygard) | Decisions are short, dated and kept next to the design, so the *why* survives the project |
-| **[Claude Code's best practices](https://code.claude.com/docs/en/best-practices)** | What must always happen belongs in a hook, not in a request |
-| **[Ponytail](https://github.com/DietrichGebert/ponytail)** (Dietrich Gebert) | The least code that works, and a `shortcut: <limit>, <when to upgrade>` comment for each simplification left on purpose: pp-suite names it for the `lean-code` role and turns those comments into proposed debt at the close ([tools](docs/tools.md#ponytail-the-known-tool-for-lean-code-2026-12-13)) |
-| **TDD for skills** (`writing-skills` in [Superpowers](https://github.com/obra/superpowers), Jesse Vincent) | A skill's rule is tested by watching an agent break it without the skill and hold it with the skill, under pressure ([pressure tests](docs/pressure-tests.md)) |
 
 ## Status
 
