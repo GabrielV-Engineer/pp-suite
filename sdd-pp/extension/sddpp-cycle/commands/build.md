@@ -27,6 +27,9 @@ $ARGUMENTS
 - **Tests follow the test policy** (`test_policy` in `.architect/blueprint.yaml`, or in the slice):
   `required` means the slice cannot close without test files; `optional` means they are expected, and if there are none
   `ppc finish` proposes a debt entry for a person to decide; `none` means they are not asked for.
+- **Reuse before you write.** Before you write a function, read "Existing files" on the card (`ppc show <id>`; `ppc show <id> --files`
+  lists them all) and search the code for one that already does the job. Use it the way the code around it does; a second
+  copy of a helper is debt the day it is written.
 - **Check the components before writing code.** List the files you are about to change and run `ppc touches <id> <files>`.
   If it names a component the slice does not list, stop before writing code and put it to the person: `ppc ask <id>
   --add-component <component>` (see **When the person decides**). Adding a component is not a design change; a component

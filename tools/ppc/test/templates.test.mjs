@@ -159,3 +159,14 @@ test('the /pp skill says the inbox once per run and asks it in one panel, never 
 test('"When the person decides" gives the map beside the decision when the card ends with it', () => {
   assert.match(DECIDES.replace(/\s+/g, ' '), /ends with a `Map:` line, give that link and say in a line which components the decision touches/);
 });
+
+// Point 3 of the 2026-12-13 analysis: the card of a slice in progress lists the files its components already have, so the agent can
+// reuse a helper instead of writing it again. The phases that write production code send it there before it writes a function.
+test('/pp-build and /pp-green send the agent to the existing files before it writes a function', () => {
+  for (const phase of ['build', 'green']) {
+    const prompt = text(CYCLE(phase));
+    assert.match(prompt, /\*\*Reuse before you write\.\*\*/, phase);
+    assert.match(prompt, /"Existing files"/, phase);
+    assert.match(prompt, /ppc show <id> --files/, phase);
+  }
+});
