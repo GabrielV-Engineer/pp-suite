@@ -158,7 +158,6 @@ export function rollup(needed, files) {
     modules,
     candidates: files.reduce((s, f) => s + f.candidates, 0),
     classified: files.reduce((s, f) => s + f.classified, 0),
-    unsupported: files.filter((f) => f.status === 'no detectors').length,
     without_candidates: graded.filter((f) => f.candidates === 0).length,
   };
 }
@@ -221,7 +220,7 @@ function survey(root, model, id) {
     if (!existsSync(abs)) continue;
     const text = readFileSync(abs, 'utf8');
     const found = detect(text, file);
-    files.push({ file, text, supported: found.supported, candidates: found.candidates.map((c) => ({ ...c, file })) });
+    files.push({ file, text, candidates: found.candidates.map((c) => ({ ...c, file })) });
   }
   const record = recordOf(model, id);
   const current = record && record.rubric_version === RUBRIC_VERSION;
@@ -237,7 +236,6 @@ export function maturityReport(root, id, { model = loadProject(root) } = {}) {
   // Before the component's first review nothing is graded, not even a file with no candidates: no reviewer has looked at it yet.
   const reviewed = Boolean(record) && !stale_rubric;
   const graded = files.map((f) => {
-    if (!f.supported) return { file: f.file, status: 'no detectors', level: null, fails: [], items: [], candidates: 0, classified: 0, unclassified: 0 };
     const g = gradeFile({ file: f.file, text: f.text, candidates: f.candidates, answers, notApplicable: needed.notApplicable, history: history.get(f.file) ?? { tests: null, mutation: null } });
     return reviewed || g.status !== 'graded' ? g : { ...g, status: 'not graded', level: null };
   });
@@ -278,7 +276,6 @@ export function maturityWorksheet(root, id, { all = false, model = loadProject(r
   const { files, answers, needed } = survey(root, model, id);
   const candidates = [];
   for (const f of files) {
-    if (!f.supported) continue;
     const lines = f.text.split('\n');
     for (const c of f.candidates) {
       if (needed.notApplicable[c.criterion] || (!all && answers.has(keyOf(c)))) continue;

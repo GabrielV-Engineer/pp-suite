@@ -81,7 +81,7 @@ function maturityRows(model, s) {
     const roll = r.rollup;
     let state;
     if (!roll.files) state = 'no files yet';
-    else if (!r.reviewed || roll.classified < roll.candidates || roll.graded < roll.files - roll.unsupported) state = `not graded${roll.candidates > roll.classified ? ` (${roll.candidates - roll.classified} candidates to classify)` : ''}`;
+    else if (!r.reviewed || roll.classified < roll.candidates || roll.graded < roll.files) state = `not graded${roll.candidates > roll.classified ? ` (${roll.candidates - roll.classified} candidates to classify)` : ''}`;
     else state = `${roll.at_needed} of ${roll.graded} files there${roll.weakest[0] ? ` · weakest ${roll.weakest[0].file} (${roll.weakest[0].level})` : ''}`;
     lines.push(`      - ${id}: needed ${r.needed.level} · ${state}`);
   }

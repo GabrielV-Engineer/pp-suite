@@ -105,10 +105,9 @@ test('rollup: the share of files at the level needed, the distribution, the weak
     f('src/server.ts', 'production'),
     f('src/util.ts', 'hardened'),
     { file: 'src/new.ts', status: 'not graded', level: null, fails: [], candidates: 3, classified: 1 },
-    { file: 'src/x.go', status: 'no detectors', level: null, fails: [], candidates: 0, classified: 0 },
   ];
   const r = rollup({ level: 'production' }, files);
-  assert.equal(r.files, 6);
+  assert.equal(r.files, 5);
   assert.equal(r.graded, 4);
   assert.equal(r.at_needed, 2);
   assert.deepEqual(r.distribution, { prototype: 1, mvp: 1, production: 1, hardened: 1 });
@@ -117,5 +116,4 @@ test('rollup: the share of files at the level needed, the distribution, the weak
   assert.deepEqual(r.modules.find((m) => m.module === 'src/routes'), { module: 'src/routes', files: 2, below_needed: 2, weakest: 'src/routes/tasks.ts' });
   assert.equal(r.candidates, 10);
   assert.equal(r.classified, 8);
-  assert.equal(r.unsupported, 1);
 });

@@ -49,7 +49,6 @@ test('after a review, a file with no candidates is graded by its size and histor
   const r = maturityReport(dir, 'backend');
   assert.deepEqual(r.files.map((f) => [f.file, f.status, f.level]), [['src/routes.ts', 'graded', 'hardened'], ['src/tool.go', 'graded', 'hardened'], ['src/util.ts', 'graded', 'hardened']]);
   assert.equal(r.rollup.without_candidates, 2);
-  assert.equal(r.rollup.unsupported, 0);
 });
 
 test('a file in another language goes through the same review: Go is asked about, recorded and graded', (t) => {
@@ -71,8 +70,6 @@ test('a file in another language goes through the same review: Go is asked about
 test('a language with no profile of its own is read by the generic one, and its comments are not evidence', (t) => {
   const { dir, commit } = project(t);
   commit('a job', { 'src/jobs.lua': ['local rows = db:execute("SELECT id FROM jobs WHERE owner = \'" .. owner .. "\'")', '-- bound as a parameter', ''].join('\n') });
-  const r = maturityReport(dir, 'backend');
-  assert.equal(r.rollup.unsupported, 0, 'no code file is left without detectors');
   const asked = maturityWorksheet(dir, 'backend').candidates;
   const sql = asked.find((c) => c.file === 'src/jobs.lua' && c.criterion === 'M-SQL');
   assert.equal(sql.line, 1);

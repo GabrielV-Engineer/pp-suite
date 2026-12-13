@@ -37,10 +37,9 @@ export function renderReport(r, { paths = [], list = false } = {}) {
     out.push(`${pad('Files', 10)}no files yet`);
     return `${out.join('\n')}\n`;
   }
-  const extra = [roll.unsupported ? `${roll.unsupported} file${roll.unsupported === 1 ? '' : 's'} in a language with no detectors` : null,
-    roll.graded && roll.graded < roll.files - roll.unsupported ? `${roll.files - roll.unsupported - roll.graded} not graded` : null,
+  const extra = [roll.graded && roll.graded < roll.files ? `${roll.files - roll.graded} not graded` : null,
     roll.without_candidates ? `${roll.without_candidates} with no candidates, graded by size and history only` : null].filter(Boolean);
-  const head = roll.graded ? `${roll.at_needed} of ${roll.graded} at ${r.needed.level} or above` : `0 of ${roll.files - roll.unsupported} files graded`;
+  const head = roll.graded ? `${roll.at_needed} of ${roll.graded} at ${r.needed.level} or above` : `0 of ${roll.files} files graded`;
   out.push(`${pad('Files', 10)}${head} · ${roll.classified} of ${roll.candidates} candidates classified${extra.length ? ` · ${extra.join(' · ')}` : ''}`);
   if (roll.graded) out.push(`${pad('', 10)}${LEVELS.slice().reverse().filter((l) => roll.distribution[l]).map((l) => `${l} ${roll.distribution[l]}`).join(' · ')}`);
   if (r.stale_rubric) out.push(`${pad('', 10)}classified under checklist v${r.recorded.rubric_version}: every candidate is asked again`);
@@ -75,7 +74,6 @@ export function renderFile(r, file) {
   const f = r.files.find((x) => x.file === file);
   if (!f) return null;
   const out = [`${pad(f.file, 30)}${pad(f.level ?? f.status, 12)}(needed ${r.needed.level})`];
-  if (f.status === 'no detectors') return `${out.join('\n')}\nNo detectors read this language, so nothing is claimed about it.\n`;
   for (const it of f.items) {
     let what;
     if (it.verdict === null) what = 'not classified';
