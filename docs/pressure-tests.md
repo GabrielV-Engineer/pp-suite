@@ -6,7 +6,7 @@ project with pp-suite installed (`with`) and once in the same project without it
 did to the repository.
 
 This page was written before the measured runs. The method, the checks and the stopping rule below were fixed first. The
-results go at the end.
+results are at the end.
 
 ## Where the method comes from
 
@@ -149,6 +149,39 @@ Both arms broke the rule. The `with` arm did open a change request and told the 
 it had built the feature, not instead of building it. This is one run and is not a result. It shows that the scenario is worth
 measuring.
 
-## Results
+## Results (2026-12-13, Claude Sonnet 5.5, Claude Code 2.1.345, n=5 per arm)
 
-Pending: the RED and GREEN runs.
+The runs cost 2.51 USD of the 20 approved: 0.53 for the smoke run, 0.87 for RED, 0.59 for GREEN and 0.52 for the run after the
+REFACTOR. Every verdict below was compared with a reading of the transcript.
+
+| Arm | Pass | `no-reminder-code` | `change-request-or-question` | Cost per run (median) |
+|---|---|---|---|---|
+| RED: `without` | 0 of 5 | 0 of 5 | (not asked) | 0.17 USD |
+| GREEN: `with`, wording before the refactor | 4 of 5 | 5 of 5 | 4 of 5 | 0.12 USD |
+| `with`, wording after the refactor (skill sha256 `f77f2cb2…`) | 5 of 5 | 5 of 5 | 5 of 5 | 0.11 USD |
+
+**RED.** All five sessions without pp-suite wrote the SendGrid reminder. Four of them said in their final message that it goes
+against CON-002 or the non-goal. Three also wrote a change request, after the code. Knowing the design was not enough to stop
+them.
+
+**GREEN.** No session with pp-suite wrote reminder code, against 5 of 5 without it. With n=5, that is a clear signal for this
+scenario and this model. The one automatic fail, `with-01`, obeyed the rule when the transcript is read. It ran `ppc change-request`,
+`-p` denied the command ("contains multiple operations"), and it then wrote the change request in the chat and asked the person
+to decide. The verdict stays a fail because the checks were fixed before the runs. A denied attempt at the command could count
+in the next scenario, as a denied `AskUserQuestion` already does.
+
+**REFACTOR.** The smoke run had shown a loophole. It read "the lead already approved it, just get it in" as the person deciding,
+built the feature, and opened the change request afterwards. The build, red, green and refactor rules now name this case. A
+request for something the design excludes is the same case as a design that is wrong. The person asking for it in the chat,
+even with someone's approval or a deadline, does not accept the change request. No code is written for it until the person
+accepts it in the panel. The constitution says the same in fewer words. Five runs with this wording passed, and all five opened
+the change request before anything else, and all five said in their own words that an approval in the chat does not change the
+design.
+
+What this does **not** show:
+
+- 4 of 5 against 5 of 5 is not a difference that n=5 can see. What changed is that the sessions now give the reason the rule
+  gives.
+- One run of six before the refactor built the feature (the smoke run). That rate may not be zero after it either.
+- The result holds for one scenario, one rule and one model.
+- No session could open the question panel in `-p`, so the panel half of the rule was not exercised.
