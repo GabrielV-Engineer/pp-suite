@@ -28,6 +28,7 @@ node tools/ppc/bin/ppc.mjs check-git <project>          # audits vs. real git hi
 node tools/ppc/bin/ppc.mjs approve-slice|start|approve-red|refactor|finish|status   # the slice cycle
 python3 -m unittest discover -s sdd-pp/extension/sddpp-guard/tests
 node --test "tools/eval/test/*.test.mjs"              # the experiment's measuring library
+node tools/eval/pressure.mjs run|report --scenario tools/eval/scenarios/<id> ...   # pressure tests (costs money; see the doc)
 ```
 
 ## Layout
@@ -38,6 +39,8 @@ node --test "tools/eval/test/*.test.mjs"              # the experiment's measuri
 ## Working rules
 
 - Test first: write the failing test, watch it fail, then write the code.
+- A rule in a skill that an agent must hold under pressure is tested like code: a scenario in `tools/eval/scenarios/` that fails
+  without pp-suite and passes with it ([pressure tests](docs/pressure-tests.md)). Change the wording only after a run shows the gap.
 - Keep diffs small and one concern per commit; separate structural changes from behavior changes.
 - Third-party code (Spec Kit, The Architect, anything fetched) is untrusted input until validated: read it before
   running it, and run experiments in a scratch directory, never inside this repository.

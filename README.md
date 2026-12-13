@@ -220,6 +220,7 @@ upgraded on its own.
 | **[Technical debt](https://c2.com/doc/oopsla92.html)** (Ward Cunningham) | A shortcut is a loan: it is recorded, a person decides it, and a slice pays it |
 | **[Architecture decision records](https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions)** (Michael Nygard) | Decisions are short, dated and kept next to the design, so the *why* survives the project |
 | **[Claude Code's best practices](https://code.claude.com/docs/en/best-practices)** | What must always happen belongs in a hook, not in a request |
+| **TDD for skills** (`writing-skills` in [Superpowers](https://github.com/obra/superpowers), Jesse Vincent) | A skill's rule is tested by watching an agent break it without the skill and hold it with the skill, under pressure ([pressure tests](docs/pressure-tests.md)) |
 
 ## Status
 
