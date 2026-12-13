@@ -43,6 +43,8 @@ $ARGUMENTS
   stop and say so: a person decides whether to split it.
 - If the design is wrong or silent about something this slice needs, **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
 - Respect the component boundaries in `.architect/architecture.md`. Nothing hardcoded that varies per environment.
+- **Code you add meets the maturity checklist.** If `ppc show <id>` lists the slice's components under "Maturity", the code you add
+  must pass the checklist of the level shown there (`ppc maturity --component <id> --file <path>` shows a file's fails). Existing fails are not this slice's work unless it pays their debt. A component's level is what `ppc maturity` prints: never call code production-ready otherwise.
 - Never approve anything and never write a decision field: those belong to people.
 
 ## When the person decides

@@ -168,3 +168,11 @@ test('/pp-maturity gives the reviewer only the worksheet, keeps its answers as t
   assert.match(body, /The level is what `ppc maturity` prints/);
   assert.match(body, /only\s+\*proposed\*/, 'proposed debt is decided by the person later, not here');
 });
+
+test('/pp-build holds new code to the maturity checklist the card shows, and leaves existing fails to the slice that pays them', () => {
+  const build = text(CYCLE('build'));
+  assert.match(build, /\*\*Code you add meets the maturity checklist\.\*\*/);
+  assert.match(build, /under "Maturity"/);
+  assert.match(build, /existing fails are not this slice's work unless it pays their debt/i);
+  assert.match(build, /never call code production-ready/i);
+});
