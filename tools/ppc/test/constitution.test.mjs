@@ -99,7 +99,7 @@ test('it is the same every time: no date, no randomness, and the revision is the
 
 // ── writing it into CLAUDE.md ────────────────────────────────────
 test('write: creates CLAUDE.md with the block when there is none', (t) => {
-  const { dir } = repo(t);
+  const { dir } = repo(t, { constitution: false });
   const r = writeConstitution(dir);
   assert.equal(r.file, 'CLAUDE.md');
   assert.equal(CONSTITUTION_FILE, 'CLAUDE.md');
@@ -145,7 +145,7 @@ test('write: no longer writes Spec Kit\'s constitution file', (t) => {
 });
 
 test('write: refuses a design that does not validate', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   r.write({ '.architect/blueprint.yaml': 'nonsense: true\n' });
   assert.throws(() => writeConstitution(r.dir), (e) => e instanceof ConstitutionError);
   assert.ok(!existsSync(join(r.dir, CONSTITUTION_FILE)));
@@ -169,7 +169,7 @@ test('write: undecided additions do not hold it back, since the block copies not
 
 // ── check ────────────────────────────────────────────────────────
 test('check: missing (no file, or a file without the block), current, out of date, and edited by hand', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   assert.match(checkConstitution(r.dir)[0], /missing/);
   assert.equal(hasConstitution(r.dir), false);
   writeFileSync(join(r.dir, 'CLAUDE.md'), '# only my notes\n');
@@ -187,7 +187,7 @@ test('check: missing (no file, or a file without the block), current, out of dat
 });
 
 test('CLI: constitution writes, --check verifies, and --check fails when it is out of date', (t) => {
-  const r = repo(t);
+  const r = repo(t, { constitution: false });
   const run = (...args) => spawnSync(process.execPath, [CLI, 'constitution', ...args, r.dir], { encoding: 'utf8' });
   assert.equal(run('--check').status, 1);
   const wrote = run();

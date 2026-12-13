@@ -36,6 +36,13 @@ recommends it in its report when the project has no skill of its own for launchi
 Status: tested through `ppc next` and the session start on a real repository; whether the person follows the suggestion is not
 measured.
 
+**The project rules stay current.** The block in `CLAUDE.md` is what every session loads, and `ppc constitution` generates it from
+the design, the standards, the tools and pp-suite's own text. `ppc next` and the session start generate it again in memory and compare
+it with the text between the markers: no dates, no stored hashes, no model. When it differs (the design moved to a new revision, a
+standard or a tool was decided, pp-suite was updated, someone edited inside the markers) or is missing, the first step is
+`ppc constitution`, which `/pp` runs like any plain command; text outside the markers is never compared or touched. A design with
+errors is left out, since the errors come first. Status: tested, end to end on a real repository; not seen in a session.
+
 **What a compaction keeps.** When Claude Code compacts a long conversation (by itself, or on `/compact`), a `PreCompact` hook's output
 becomes the instructions of the summary. pp-suite's (`precompact.py`, which runs `ppc session --compact`) asks the summary to keep the
 slice in progress, its phase and file, which acceptance criteria are met, its out of scope, what failed, and the person's decisions that
@@ -245,3 +252,4 @@ and the slice files. See [contract-v0.1.md](contract-v0.1.md) for the layout.
 | Tests were not edited during GREEN | `ppc check-git`, in CI | The real check, read from git history |
 | Traceability and lifecycle rules | `ppc validate`, in CI | Mechanical |
 | Human approvals | `approved_by` fields, checked for presence | A record, not a signature |
+| `CLAUDE.md` follows the design and the standards | `ppc next` and the session start compare the block with a fresh rendering, and put `ppc constitution` first | Mechanical; it relies on the agent running the step |

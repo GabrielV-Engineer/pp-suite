@@ -89,6 +89,29 @@ export function writeConstitution(root) {
   return { file: CONSTITUTION_FILE, status: 'written' };
 }
 
+/**
+ * Whether the block in CLAUDE.md is what the project's files would generate now, for `ppc next` and the session start: `current`,
+ * `stale` (it differs, or its end marker is gone), `missing` (no CLAUDE.md, or no block in it), or null when there is no valid design
+ * to generate it from. It compares the block with a fresh rendering of the model the caller loaded, so it never throws.
+ */
+export function constitutionState(root, model) {
+  if (!model?.blueprint) return null;
+  try {
+    if (designFindings(validateModel(model)).some((f) => f.severity === 'error')) return null;
+    const current = read(root);
+    if (current === null || !current.includes(BEGIN)) return 'missing';
+    let span;
+    try {
+      span = blockSpan(current);
+    } catch {
+      return 'stale';
+    }
+    return current.slice(span[0], span[1]) === renderConstitution(model) ? 'current' : 'stale';
+  } catch {
+    return null;
+  }
+}
+
 /** Problems with the block on disk, as messages; empty when it matches the design. */
 export function checkConstitution(root) {
   const current = read(root);

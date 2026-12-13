@@ -135,8 +135,16 @@ function answeredOf(model, steps, { answers = [], now = Date.now() / 1000 } = {}
     .map((a) => ({ decision: byCommand.get(a.command), command: a.command, label: a.label, at: a.at, fresh: now - a.at <= ANSWER_TTL_SECONDS }));
 }
 
+// The block of project rules in CLAUDE.md, when it is behind the files it is generated from (`constitutionState`): rewriting it takes no
+// time, and every step after it reads those rules, so it goes first, before any decision that waits.
+const CONSTITUTION = {
+  stale: 'CLAUDE.md does not match the design, the standards or this pp-suite: rewrite the project rules (anything written by hand between the markers is replaced)',
+  missing: 'CLAUDE.md has no project rules block: write it',
+};
+
 export function nextSteps(model, subjects, errors = [], facts = {}) {
-  const steps = stepsOf(model, subjects, errors, facts);
+  const found = stepsOf(model, subjects, errors, facts);
+  const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
   return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
