@@ -145,3 +145,18 @@ test('the slice card has a Maturity row for its components once the project grad
   assert.match(card, /^ {6}- database: needed production · 1 of 1 files there$/m);
   assert.match(card, /Code this slice adds must pass the production checklist .*existing fails are not this slice's work unless it pays their debt/s);
 });
+
+test('ppc next names the components not graded yet, once the project grades any, without reading the code', async (t) => {
+  const { nextSteps, renderNext } = await import('../src/next.mjs');
+  const { dir } = project(t);
+  const quiet = nextSteps(loadProject(dir), []);
+  assert.ok(!quiet.waiting.some((a) => a.command.startsWith('/pp-maturity')), 'a project that does not grade its code hears nothing');
+  const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
+  recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), pass(sql, 4, 'includes(status)')] });
+  const next = nextSteps(loadProject(dir), []);
+  const item = next.waiting.find((a) => a.command.startsWith('/pp-maturity'));
+  assert.equal(item.who, 'agent');
+  assert.equal(item.command, '/pp-maturity frontend');
+  assert.match(item.what, /2 components are not graded yet \(frontend, database\).*it holds nothing up/);
+  assert.match(renderNext(next), /\/pp-maturity frontend/);
+});
