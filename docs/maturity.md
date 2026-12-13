@@ -142,3 +142,6 @@ project. It cost 4.76 USD of a cap of 8 USD.
 - **The main agent writes the reviewer's answers to disk** through `ppc maturity --record`. An agent that wanted to could
   forge them. The evidence check makes a forged `pass` harder, but not impossible.
 - **The evidence check never fired in the spike.** It is kept as a defence, not as something measured.
+- **Only JavaScript/TypeScript and Python have detectors.** A file in any other language is "no detectors" and is never graded.
+  Detectors for every language are planned (ROADMAP, Next); the criteria and questions would not change, only the patterns
+  and the comment syntax.
