@@ -19,6 +19,7 @@ Status: **v0.1, unstable.** Expect breaking changes until v1.0.
 .sddpp/                          written by SDD.PP
   slices/SL-001-*.md             one file per slice: the leaves of the WBS
   debt.yaml                      one register of technical debt for the project; each entry names its component
+  maturity/<component>.yaml      optional: a reviewer's classification of the maturity candidates in one component's files
   change-requests/CR-0001-*.md   how SDD.PP asks for a blueprint change
   reviews/RV-001-*.md            a review of what people meet, as a whole (the experience standard): how it is done, the rubric, the answers,
                                  and whether someone other than the builder tried it (`outside_by`, `outside_on`, `outside_skipped`, `outside_note`)
@@ -152,6 +153,16 @@ own code calls a language model (optional, a boolean). At the close `ppc finish`
 called for, its `id`, its `command` and `used` (true, false, or null when nothing was recorded for the slice). No rule reads it: a
 step skipped on purpose is a deviation in words. See [how it works](how-it-works.md#steps).
 
+## Maturity (`.sddpp/maturity/<component>.yaml`)
+
+Optional: a project without the folder gets no finding. One file per component holds a reviewer's answers about the candidates `ppc`
+found in that component's files (`maturity.schema.json`; see [maturity](maturity.md)). Each candidate is keyed by its `criterion`
+(the list is in [`maturity-rubric.mjs`](../tools/ppc/src/maturity-rubric.mjs)), its `file` and the `hash` of its code. Its
+`verdict` is `pass` or `n/a`, with `evidence` (`file`, `line`, `quote`), or `fail`, with a `finding` (`problem`, `fix`,
+`cost_of_skipping`, `kind`). The file holds no level. `ppc maturity` computes the level each time it is read, from these answers
+and fixed rules, and checks the evidence again. `V01` keeps the file pointing at the design. A file written under an older
+`rubric_version` is stale, which `ppc maturity` says: it is not an error.
+
 ## Interface (`.architect/ui.md`)
 
 Optional, and expected when the design has a `frontend` component (`U01`). Its frontmatter (`ui.schema.json`) lists the screens:
@@ -230,6 +241,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `S03` | warning | Security, observability or experience is adopted and the design has no quality attribute of that kind (`security`, `operability`, `usability`); a change request puts it in the design. |
 | `S04` | warning | The experience standard is adopted, a slice closed against a performance or usability target, and no command that measures is declared: the targets are declared, not measured. A person can decide that none does (`measure_declined`), and `S04` stops. |
 | `K01` | error | A role in the tools file is not one pp-suite knows, or is listed twice. |
+| `V01` | error | A maturity file names a component the design does not have, or is not named after its component (`.sddpp/maturity/<component>.yaml`). It lists a candidate twice, or a candidate in a file that another component owns (the most specific `paths` pattern wins). Or it was written under a rubric version newer than this `ppc`. |
 | `K02` | warning | A role decided `later` has a trigger that has now happened (the design gets a component of that kind), so it should be decided again. |
 | `K03` | warning | The tools file exists, a role applies to a slice that is not closed (by the kinds of its components, its screens and the standards adopted), and the role has no decision. One warning per role, naming the slices. |
 | `U01` | warning | The design has a frontend component and no interface document (`.architect/ui.md`); `/pp-design ui` writes it. |

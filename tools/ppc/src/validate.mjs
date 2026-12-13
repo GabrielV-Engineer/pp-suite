@@ -5,10 +5,12 @@ import { basename } from 'node:path';
 import { matchesGlob } from './globs.mjs';
 import { modeOf, testPolicy, PAYERS, touchesDebt, testsOpen, redrawFirst } from './policy.mjs';
 import { STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
+import { keyOf, ownerOf } from './maturity.mjs';
+import { RUBRIC_VERSION } from './maturity-rubric.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
 
 const SCHEMA_DIR = new URL('../../../contract/v0.1/schemas/', import.meta.url);
-const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review'];
+const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review', 'maturity'];
 const WORK_TYPES = ['skeleton', 'feature', 'fix'];
 /** Heuristic budgets by declared level, a guard against over-engineering. They are defaults, not findings of any study. */
 const LEVEL_LIMITS = {
@@ -93,6 +95,7 @@ export const RULES = {
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
   X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
+  V01: 'A maturity file names a component the design does not have or is not named after its component, lists a candidate twice or in a file another component owns, or was written under a rubric version newer than this ppc.',
 };
 
 /** The rules that judge a design on its own, before any slice or debt register exists. */
@@ -555,6 +558,27 @@ export function validateModel(model, { now = new Date() } = {}) {
         }
         if (s.decision === 'adopt' && spec.product && !attributes.has(spec.attribute)) warn('S03', standardsFile, `${s.id} is adopted but the design has no ${spec.attribute} quality attribute; open a change request so the design carries it (\`ppc change-request --standard ${s.id}\`; it needs no slice)`);
       }
+    }
+  }
+
+  // ── maturity: V01. Optional, one file per component (docs/maturity.md). The level is computed when it is read, never checked here: this
+  // only keeps the classifications pointing at the design. A file under an older rubric is stale, which `ppc maturity` says; not an error.
+  for (const { file, data } of model.maturity ?? []) {
+    const found = schemaFindings('maturity', data, file);
+    out.push(...found);
+    if (found.length) continue;
+    const components = bp.components ?? [];
+    const name = file.slice(file.lastIndexOf('/') + 1).replace(/\.yaml$/, '');
+    if (!components.some((c) => c.id === data.component)) error('V01', file, `${data.component} is not a component of the design (${components.map((c) => c.id).join(', ')})`);
+    else if (name !== data.component) error('V01', file, `the classifications of ${data.component} belong in .sddpp/maturity/${data.component}.yaml, not ${name}.yaml`);
+    if (data.rubric_version > RUBRIC_VERSION) error('V01', file, `written under rubric version ${data.rubric_version}; this ppc knows version ${RUBRIC_VERSION}, so update pp-suite`);
+    const seen = new Set();
+    for (const c of data.candidates) {
+      const key = keyOf(c);
+      if (seen.has(key)) error('V01', file, `${key} is listed twice`);
+      seen.add(key);
+      const owner = ownerOf(c.file, components).component;
+      if (owner && owner !== data.component) error('V01', file, `${c.file} belongs to ${owner}, not ${data.component}: its candidates go in .sddpp/maturity/${owner}.yaml`);
     }
   }
 
