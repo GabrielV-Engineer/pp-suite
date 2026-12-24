@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { parse } from 'yaml';
 import { generatedGlobs, isGeneratedPath, isTestPath } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
@@ -95,6 +96,66 @@ export function measure(root, sha, generated = []) {
 export function dirtyPaths(root) {
   const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);
   return raw.split('\0').filter(Boolean).map((record) => record.slice(3)).filter((path) => !isBookkeeping(path));
+}
+
+/** The full id of HEAD, or null outside a repository or before the first commit. */
+export function headSha(root) {
+  try {
+    return git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Uncommitted changes under .architect/ (tracked or not). */
+export function dirtyDesign(root) {
+  const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect']);
+  return raw.split('\0').filter(Boolean).map((record) => record.slice(3));
+}
+
+/** A file's text at a revision, or null when it is not there. */
+function textAt(root, rev, path) {
+  try {
+    return git(root, ['show', `${rev}:${path}`]);
+  } catch {
+    return null;
+  }
+}
+
+const FRONT = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
+const frontOf = (text) => {
+  const m = FRONT.exec(text ?? '');
+  try {
+    return m ? { data: parse(m[1]) ?? {}, body: m[2] } : null;
+  } catch {
+    return null;
+  }
+};
+const revisionAt = (root, rev) => {
+  try {
+    return Number(parse(textAt(root, rev, '.architect/blueprint.yaml') ?? '')?.revision);
+  } catch {
+    return NaN;
+  }
+};
+const isInterface = (path) => path === '.architect/ui.md' || path.startsWith('.architect/ui/');
+
+/**
+ * C08 over the whole slice: the design files that differ between where the slice began (`started_at`, written by `ppc start`) and its
+ * end, when nothing allowed it. A change request that was applied raised the blueprint's revision (`ppc apply-change` checks it); naming
+ * `app.check` changes nothing else in ui.md; a redraw that was due when the slice began (`redraw_before`) changes only the interface.
+ */
+function designChangedWithoutRequest(root, start, tip) {
+  const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', start, tip, '--', '.architect']).split('\0').filter(Boolean);
+  if (!changed.length || revisionAt(root, tip) > revisionAt(root, start)) return [];
+  if (changed.every(isInterface)) {
+    const before = frontOf(textAt(root, start, '.architect/ui.md'));
+    if (before?.data.screens?.some((s) => s?.redraw_before)) return [];
+    const after = frontOf(textAt(root, tip, '.architect/ui.md'));
+    const withoutApp = (f) => JSON.stringify({ ...f.data, app: undefined, body: f.body });
+    if (changed.length === 1 && before && after && withoutApp(before) === withoutApp(after)) return [];
+  }
+  return changed;
 }
 
 function isAncestor(root, older, newer) {
@@ -213,6 +274,12 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     // From the approved red commit to the end of the slice, no test (and not what `npm test` runs) may change,
     // whether or not the audit lists the commit that changed it.
     const tip = tips.has(s.id) ? resolve(root, tips.get(s.id) === 'HEAD' ? git(root, ['rev-parse', 'HEAD']).trim() : tips.get(s.id)) : latestOf(root, found);
+    // C08 across the slice, for what the audit did not list (a listed commit that touches the design is reported above).
+    const start = s.started_at ? resolve(root, s.started_at) : null;
+    if (start && tip && isAncestor(root, start, tip) && !out.some((f) => f.rule === 'C08' && f.file === file)) {
+      const changed = designChangedWithoutRequest(root, start, tip);
+      if (changed.length) add('C08', file, `${s.id}: the design changed while the slice was in progress (${changed.join(', ')}, between ${start.slice(0, 7)} and ${tip.slice(0, 7)}), and no change request raised its revision; the design is read-only for a build: open a change request (ppc change-request) and let Architect.PP revise it`);
+    }
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
       const changed = testPathsChanged(root, lastRed, tip, generated).filter((p) => !reported.has(p));
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);

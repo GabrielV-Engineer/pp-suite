@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadProject } from '../src/load.mjs';
@@ -59,7 +59,9 @@ test('start only changes the lines it means to: flow lists keep their formatting
   const removed = before.filter((line) => !after.includes(line));
   const added = after.filter((line) => !before.includes(line));
   assert.deepEqual(removed, ['status: ready']);
-  assert.deepEqual(added.sort(), ['mode: strict', 'phase: red', 'status: in_progress']);
+  const started = added.filter((line) => line.startsWith('started_at: '));
+  assert.deepEqual(started, [`started_at: ${execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim()}`]);
+  assert.deepEqual(added.filter((line) => !started.includes(line)).sort(), ['mode: strict', 'phase: red', 'status: in_progress']);
 });
 
 test('start refuses what is not allowed', (t) => {
@@ -291,8 +293,13 @@ const killed = { status: 'Killed', mutatorName: 'StringLiteral', replacement: '"
 const mutationReport = (...mutants) => ({ schemaVersion: '1.0', files: { 'src/health.js': { language: 'javascript', source: '', mutants } } });
 const neverRun = () => assert.fail('the mutation tool must not run when the blueprint sets no gate');
 
+/** A mutation gate added while the slice is built: a change to the design, so it is committed with the revision raised, as a change
+ * request applied would leave it (C08 refuses an uncommitted design change, and a committed one that did not raise the revision). */
 function withGate(r, min = 0.8) {
-  r.write({ '.architect/blueprint.yaml': read(r.dir, '.architect/blueprint.yaml').replace(/(max_slice_production_lines: \d+)/, `$1\n  min_mutation_score: ${min}`) });
+  const blueprint = read(r.dir, '.architect/blueprint.yaml')
+    .replace(/(max_slice_production_lines: \d+)/, `$1\n  min_mutation_score: ${min}`)
+    .replace(/^revision: (\d+)/m, (_, n) => `revision: ${Number(n) + 1}`);
+  r.commit('docs(design): a mutation gate (CR applied)', { '.architect/blueprint.yaml': blueprint });
   return r;
 }
 

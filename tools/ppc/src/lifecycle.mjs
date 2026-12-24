@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { Document, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
-import { checkGit, dirtyPaths, isInstalledPath, measure } from './gitcheck.mjs';
+import { checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
 import { generatedGlobs } from './testpaths.mjs';
@@ -132,6 +132,9 @@ export function start(root, id) {
       doc.set('phase', phase);
       // Record the cycle that was applied, so a later change of the project default cannot rewrite this slice's history.
       if (WORK_TYPES.includes(s.type)) doc.set('mode', mode);
+      // Where the slice began: C08 compares the design there with the design at its end (docs/enforcement.md, R1).
+      const head = headSha(root);
+      if (head) doc.set('started_at', head);
     });
     writeActive(root, id, phase, phase === 'refactor' && testsOpen(model, s) ? { tests_open: true } : {});
     ensureValid(root);
@@ -170,6 +173,7 @@ export function stop(root, id) {
       doc.set('status', 'ready');
       doc.delete('phase');
       doc.delete('mode');
+      doc.delete('started_at');
     });
     writeActive(root, null, null);
     ensureValid(root);
@@ -687,6 +691,9 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     if (s.status !== 'in_progress') fail(`${id} is ${s.status}, not in_progress`);
     if (WORK_TYPES.includes(s.type) && s.phase === 'red') fail(`${id} is still in the red phase: its red tests were not approved`);
     requireCommitted(root);
+    // A design change left uncommitted would never reach C08 (docs/enforcement.md, R1).
+    const design = dirtyDesign(root);
+    if (design.length) fail(`the design has uncommitted changes (${design.slice(0, 8).join(', ')}); a build does not edit .architect/. Undo them, or, if the design is wrong, open a change request (ppc change-request) and let a person decide`);
     for (const field of ['diff_lines', 'production_lines', 'test_lines']) {
       if (field in (input ?? {})) fail(`${field} is computed from git; remove it from the audit input`);
     }

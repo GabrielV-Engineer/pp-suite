@@ -93,6 +93,8 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 - A slice's audit may carry `measurements`: what the project's measuring command printed for each performance or usability target the slice names (`qa`, `command`, `value`, and `met`, the auditor's reading; `ppc finish` checks the shape, not `met`).
 - A slice may carry `estimate`: the production lines it is expected to change (`production_lines`) and how that was reckoned, per acceptance criterion (`basis`). `/pp-plan` writes it; `B02` warns while a slice still to be built is estimated over the budget, and its card says so before it is approved; a closed slice's card shows it beside what was measured. Optional: slices planned before the field have none.
 - `finish` writes `closed_on`, the day the slice closed (a slice closed before this field existed has none).
+- `start` writes `started_at`, the commit the slice began at; `C08` compares the design there with the design at the slice's end, and
+  `stop` removes it (a slice started before this field existed has none, and is checked on its listed commits only).
 - A closed slice may carry `glanced_by` and `glanced_on`: a person looked at what it built, as a user would meet it (the
   experience standard, `ppc glance`); `glance_skipped: true` says they decided not to. Never required, never a gate.
 - An acceptance criterion may carry `audience: system` when nobody who uses the thing could see it being met (CI, the build); the look-at list of a closed slice and the guide for someone else leave it out and say which were left out. Without the field it is shown.
@@ -211,7 +213,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C05` | error | The red commit is not an ancestor of the green commit. (`ppc check-git`) |
 | `C06` | error | A test file changed between the approved red commit and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
 | `C07` | error | The test script in `package.json` changed between the approved red commit and the end of the slice. (`ppc check-git`) |
-| `C08` | error | A commit of a slice changes the design (`.architect/`), which is read-only for a build. Open a change request. |
+| `C08` | error | A commit of a slice changes the design (`.architect/`), or the design changed while the slice was in progress (from `started_at` to its end) and no change request raised the blueprint's revision. The design is read-only for a build: open a change request. Naming `app.check` (`ppc app-check`) and a redraw that was due when the slice began are not changes. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |
 | `C10` | error | A commit whose subject names the slice and a kind that can change code (`build(SL-001): ...`, also `red`, `green`, `refactor`, `structural`) changes hand-written files and is not in the slice's audit. Commits that change only bookkeeping or generated files, and others such as `chore(SL-001)`, do not count. C06 catches the same omission for test files, between the red commit and the end. |
 | `C11` | warning | A commit of a slice changes source code (by extension: `.ts`, `.py`, `.sql`, `.css` and the like) in a folder that no component's `paths` claim. Files at the root, documentation, data, workflows and tests are left out. Opt-in like `C09`: nothing when no component declares `paths`. A heuristic, so `ppc finish` does not refuse a close over it. |
@@ -274,7 +276,8 @@ of the repository the project lives in, for every slice that has an audit:
 - the first `red` commit is an ancestor of the first `green` commit (`C05`);
 - no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
   or not the audit lists the commit (`C06`, `C07`);
-- a listed commit changes nothing under `.architect/` (`C08`), and no file of a component the slice does not list (`C09`, when
+- a listed commit changes nothing under `.architect/`, and the design at the end of the slice is the design at `started_at` unless a
+  change request raised its revision (`C08`); no listed commit changes a file of a component the slice does not list (`C09`, when
   components declare `paths`);
 - a commit named for the slice (`build(SL-…)`, `red(SL-…)`, ...) that changes hand-written code is in the audit (`C10`);
 - a commit changes no source code in a folder that no component claims (`C11`, a warning).
