@@ -128,7 +128,8 @@ A standard listed twice is `T12`, like any other duplicated id.
 
 - `ppc init` writing the GitLab pipeline. For `github` it writes `.github/workflows/pp.yml` once (2026-12-11; tests, not yet run on
   GitHub from a project): `ppc validate . --strict` and `ppc check-git .` on every push, with pp-suite pinned at the commit `ppc init`
-  ran from. It never overwrites a workflow that exists.
+  ran from. It never overwrites a workflow that exists. When the standard is `github` and the workflow is missing (decided after the
+  install), `ppc next` and the session start say so, with the command that writes it.
 - `check-git` reading the git standard (warning before a squash, branch names).
 - A team profile file reused across projects.
 

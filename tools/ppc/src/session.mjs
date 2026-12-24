@@ -5,7 +5,7 @@ import { loadProject } from './load.mjs';
 import { validateModel } from './validate.mjs';
 import { designState, nextSteps, noDesignNext, renderNext } from './next.mjs';
 import { isTestPath } from './testpaths.mjs';
-import { GUARD_SCRIPT, HOOK_NAME } from './install.mjs';
+import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
@@ -105,7 +105,8 @@ const skillsLine = (root, next) => {
 };
 
 export function sessionContext(root, options = {}) {
-  return guardWarning(root) + stateContext(root, options);
+  const ci = ciWarning(root);
+  return guardWarning(root) + (ci ? `${ci}\n\n` : '') + stateContext(root, options);
 }
 
 // Claude Code cuts a PreCompact hook's output at 10,000 characters (changelog 2.1.314); these instructions stay well under it.

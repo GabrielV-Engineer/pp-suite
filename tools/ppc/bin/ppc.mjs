@@ -11,7 +11,7 @@ import { DESCRIPTION_PLACES, drawMap, mapCardLine, mapLine, mapStatus, openPage,
 import { designState, inboxOf, nextSteps, nextJson, noDesignNext, overview, renderNext } from '../src/next.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkConstitution, writeConstitution, ConstitutionError } from '../src/constitution.mjs';
-import { apply, plan as installPlan, renderPlan, InstallError } from '../src/install.mjs';
+import { apply, ciWarning, plan as installPlan, renderPlan, InstallError } from '../src/install.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { applyChange, decideChange, openChange } from '../src/changes.mjs';
@@ -675,8 +675,8 @@ switch (command) {
     // not a git repository: the phase alone decides, as if no commit had been made yet
     const subjects = gitSubjects(root);
     const next = nextSteps(model, subjects, findings.filter((f) => f.severity === 'error'), nextFacts(root, model));
-    const warning = skillsWarning(root, skillCommands(next));
-    process.stdout.write(flags.has('--json') ? `${JSON.stringify({ ...nextJson(next), map: mapStatus(root, model), ...(warning ? { warnings: [warning] } : {}) }, null, 2)}\n` : (warning ? `${warning}\n\n` : '') + renderNext(next) + (mapLine(root, model) ? `\n${mapLine(root, model)}` : ''));
+    const warnings = [skillsWarning(root, skillCommands(next)), ciWarning(root)].filter(Boolean);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify({ ...nextJson(next), map: mapStatus(root, model), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n` : warnings.map((w) => `${w}\n\n`).join('') + renderNext(next) + (mapLine(root, model) ? `\n${mapLine(root, model)}` : ''));
     break;
   }
   case 'map': {

@@ -331,6 +331,15 @@ jobs:
 `;
 }
 
+/**
+ * The CI standard is github and the project has no .github/workflows/pp.yml, so `ppc validate` and `ppc check-git` do not run on push
+ * (docs/enforcement.md, R8). `ppc init --apply` writes it once; a standard decided after the install leaves it unwritten. Empty otherwise.
+ */
+export function ciWarning(root) {
+  if (adoptedChoice(root, 'ci') !== 'github' || existsSync(join(root, '.github/workflows/pp.yml'))) return '';
+  return 'pp-suite WARNING: the CI standard is github, but .github/workflows/pp.yml is missing, so ppc validate and ppc check-git do not run on push. Run `ppc init --apply --update`, which writes it once, and commit it as its own chore commit.';
+}
+
 /** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */
 function adoptedChoice(root, id) {
   const file = join(root, '.sddpp/standards.yaml');
