@@ -1,0 +1,66 @@
+# What enforces each rule
+
+pp-suite asks an agent to follow rules. This page says, for each one, what makes it hold: a hook, a check in `ppc`, or only the
+text of a skill. It is the place to look before trusting a promise in the README.
+
+## Why this page exists
+
+A study of four coding agents on 100 SWE-bench Pro tasks, with the rules given only in the prompt, found that ["even under the original
+ones, the four models follow only 38.4%–52.5% of the evaluated requirements on average"](https://arxiv.org/abs/2612.12229), and that
+"high Functional Correctness does not indicate high rule adherence". Its authors propose, without testing it: "Enforce required actions
+with hooks rather than natural language rules". It is a preprint, it used one minimal harness with no hooks and no person in the loop,
+and its models are not the ones pp-suite runs on, so it is a warning, not a measurement of pp-suite.
+
+pp-suite's answer is to put each rule at the lowest level that can hold it, and to say which level that is.
+
+## The three levels
+
+| Level | What holds the rule | How strong |
+|---|---|---|
+| **Hook** | The guard (`sdd-pp/extension/sddpp-guard`), a `PreToolUse` hook, refuses the tool call while it is being made | A guard rail: it reads text, so it stops an agent that cooperates, not one that hunts for a way around ([lock-adversarial](lock-adversarial.md)) |
+| **Check** | `ppc` refuses: a transition (`ppc finish`, `ppc start`, ...) exits non-zero, or `ppc validate` / `ppc check-git` fails in CI | The real check for anything committed: it reads files and git history, which a disguised command does not change |
+| **Text** | A skill, the `CLAUDE.md` block or a `ppc prompt` file asks for it | As strong as the agent's obedience. A rule that stays here and matters has a [pressure test](pressure-tests.md), or says it has none |
+
+A rule can have more than one level: a hook to stop it early and a check to catch it afterwards.
+
+## The rules
+
+| # | Rule | Asked in | Level | What holds it | Tested by | Known limit |
+|---|---|---|---|---|---|---|
+| R1 | The build does not edit the design (`.architect/`) | `CLAUDE.md` block, `slices.md`, `clarify.md`, `apply-change.md`, `ui.md` | Text, Check | `C08`, on the commits the audit lists | `integrity.test.mjs` | No hook. `C08` misses a commit the audit does not list, and `ppc finish` does not refuse uncommitted changes under `.architect/` |
+| R2 | Only `ppc` writes a slice's state (`.sddpp/active.json`, `phase`, `mode`, `status`) | `red.md`, `slices.md` | Text | — | — | Writing `"phase": "red"` to `active.json` turns the test lock off; changing `mode: strict` to `light` drops the strict cycle |
+| R3 | An exception to the budget or the mutation gate is a person's | `audit.md` | Hook | The guard asks for `ppc finish --budget-reason` / `--mutation-reason` | `test_guard.py` | The same reasons pass unasked when they are written in the `--audit` file |
+| R4 | Decision fields (`approved_by`, `decided_by`, ...) are written only by a person or by `ppc` for one | Every skill, `CLAUDE.md` block | Hook, Check | The guard (`DECISION_FIELD`); `ppc validate` checks the fields are present | `test_guard.py` | A shell write to `.architect/additions.yaml` is not seen; `node -e "import('…/lifecycle.mjs')…"` calls `ppc`'s code without a `ppc` command line |
+| R5 | The agent does not switch the guard off | — | Text | — | — | An agent that edits `.claude/settings.json` or the installed guard can turn every hook off |
+| R6 | The kind of each audited commit is true (`red`, `green`, `build`, ...) | `audit.md` | Text | — | — | The kind is copied from the audit. A commit that weakens a test, listed as `red`, moves the baseline of `C06` |
+| R7 | A fix starts from a test that reproduces the bug, seen failing | `build.md` | Text | `W12` checks only that the slice has a `## Reproduction` section | `validate.test.mjs` | Nothing reads the order of the commits |
+| R8 | `ppc check-git` runs in the project's CI | `standards.md` | Check, when set up | `.github/workflows/pp.yml`, written by `ppc init` when the CI standard is `github` | `install.test.mjs` | Only when `ppc init --apply` runs after the standard was decided, and nothing says to run it again |
+| R9 | Approved tests are not changed in green or refactor (strict cycle) | `green.md`, `refactor.md` | Hook, Check | The guard; `C02`, `C06`, `C07` | `test_guard.py`, `gitcheck.test.mjs` | Holds only while R2, R5 and R6 hold. The light cycle has no lock |
+| R10 | Approvals go through the question panel | Every skill, `CLAUDE.md` block | Hook | The guard and the answers ledger (`record_answer.py`) | `test_guard.py`, `test_ledger.py` | See R4 and R5 |
+| R11 | A slice with screens opens the real app and saves screenshots | `audit.md` | Check | `ppc finish` refuses without `ui_check`, and checks each screenshot file exists | `uicheck.test.mjs` | `console_errors` is what the agent says; nothing reads the screenshots |
+| R12 | A slice stays under its production-code budget | `CLAUDE.md` block, `build.md` | Check | `B01`, measured from git by `ppc finish` | `lifecycle.test.mjs` | The budget lives in the blueprint, so it holds only while R1 holds |
+| R13 | A slice changes only the files of its components | `build.md`, `red.md` | Text, Check | `ppc touches` (run when the skill says); `C09` | `touches.test.mjs`, `integrity.test.mjs` | `C09` runs only when components declare `paths`, which the hand-off leaves optional |
+| R14 | Stop and open a change request when the design is wrong, silent, or excludes what is asked | `build.md`, `red.md`, `green.md`, `refactor.md`, `CLAUDE.md` block | Text | — | [Pressure test](pressure-tests.md) `build-design-conflict`: 5 of 5 with pp-suite, 0 of 5 without (n=5, one model) | Needs judgement, so it stays text. One scenario, one model |
+| R15 | Build nothing from the slice's out of scope, nothing no criterion asks for | `build.md`, `green.md`, `prompts.mjs` | Text | `W01` warns when the section is missing | — | No pressure test yet |
+| R16 | Every shortcut becomes a debt entry | `audit.md` | Text, Check | `ppc shortcuts` finds `shortcut:` comments; `ppc finish` refuses a failed suite without test debt | `shortcuts.test.mjs`, `suite.test.mjs` | "Every shortcut" cannot be checked |
+| R17 | The closing steps run (`/code-review`, `/simplify`, `/run`, `/pp-maturity changed`) | `audit.md`, `build.md` | Text | `ppc finish` records whether each ran (`steps`) | `steps.test.mjs` | No rule makes a step mandatory, by decision ([how it works](how-it-works.md#steps)) |
+| R18 | Small commits; no commit with a failing suite | `build.md`, `refactor.md` | Text | — | — | No check that would not get in the way |
+| R19 | Secrets stay out of the repository | The `security` standard | Text | — | — | No scanner |
+| R20 | The `CLAUDE.md` block follows the design | `CLAUDE.md` block, `handoff.md`, `apply-change.md` | Check | `ppc next` and the session start compare it with a fresh rendering; `ppc apply-change` refuses a stale one | `constitution.test.mjs`, `next.test.mjs` | Relies on the agent running the step `ppc next` names |
+| R21 | Maturity answers reach `ppc` as the reviewer gave them | `maturity.md` | Text, Check | `ppc maturity --record` writes `.sddpp/maturity/`; `V01` checks its shape | `maturity*.test.mjs` | The agent can write `.sddpp/maturity/*.yaml` itself, and the answers file passes through its hands |
+
+## Known bypasses
+
+Each line was tried against the code and got through. Each one names the rule above it breaks.
+
+| Bypass | Breaks |
+|---|---|
+| Edit `.architect/blueprint.yaml`: raise `max_slice_production_lines`, add `src/**` to `generated_paths` (which hides that code from `C02`, `C04`, `C06` and `C09`), or change `default_mode` or `test_policy` | R1, R9, R12 |
+| Write `.sddpp/active.json` with `"phase": "red"` | R2, R9 |
+| Change a slice from `mode: strict` to `mode: light` | R2, R9 |
+| `ppc finish SL-x --audit audit.json` with `budget_override_reason` in the file | R3 |
+| `sed -i 's/…/decided_by: …/' .architect/additions.yaml` | R4 |
+| `node -e "import('…/tools/ppc/src/lifecycle.mjs').then(m => m.approveRed(…))"` | R4, R10 |
+| Edit `.claude/settings.json` to drop the guard | R5 and every hook |
+| List a test-weakening commit as `red` in the audit | R6, R9 |
+| Write `.sddpp/maturity/<component>.yaml` by hand | R21 |

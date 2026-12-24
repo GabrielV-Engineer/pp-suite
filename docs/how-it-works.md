@@ -283,10 +283,7 @@ and the slice files. See [contract-v0.1.md](contract-v0.1.md) for the layout.
 
 ## What enforces what
 
-| Property | Enforced by | Strength |
-|---|---|---|
-| Tests are not edited during GREEN | The guard (`PreToolUse` hook) | A guard rail: stops a cooperating agent only |
-| Tests were not edited during GREEN | `ppc check-git`, in CI | The real check, read from git history |
-| Traceability and lifecycle rules | `ppc validate`, in CI | Mechanical |
-| Human approvals | `approved_by` fields, checked for presence | A record, not a signature |
-| `CLAUDE.md` follows the design and the standards | `ppc next` and the session start compare the block with a fresh rendering, and put `ppc constitution` first | Mechanical; it relies on the agent running the step |
+Each rule is held at one of three levels: a **hook** that refuses the tool call (a guard rail for an agent that cooperates), a
+**check** in `ppc` that refuses a transition or fails in CI (the real check, read from files and git), or only the **text** of a
+skill. [What enforces each rule](enforcement.md) lists every rule with its level, what holds it, the test that proves it, and the
+bypasses that are still open.
