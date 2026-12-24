@@ -140,6 +140,22 @@ export function start(root, id) {
 }
 
 /**
+ * Name the command that opens the real app: `app.check` in .architect/ui.md, and nothing else in the design. The audit of the first slice
+ * with screens writes it, while the slice is in progress and the design is closed to the agent's own edits (docs/enforcement.md, R1).
+ */
+export function setAppCheck(root, command) {
+  return transact(root, () => {
+    const model = loadValid(root);
+    if (!model.ui) fail('the design has no .architect/ui.md, so there is no app.check to name');
+    const check = typeof command === 'string' ? command.trim() : '';
+    if (check.length < 3) fail('give the command that opens the real app and saves a screenshot of each screen: ppc app-check "npm run ui-check"');
+    editFrontmatter(root, model.ui.file, (doc) => doc.setIn(['app', 'check'], check));
+    ensureValid(root);
+    return { file: model.ui.file, app_check: check, text: `app.check in ${model.ui.file}: ${check}\nCommit it on its own: docs(design): app.check` };
+  });
+}
+
+/**
  * Undo a start: a slice in progress with no commits of its own goes back to ready (found in the first real project, F-D13: a slice
  * started as the wrong type could only be undone with git in a terminal). Once it has commits, it is finished or changed instead.
  */

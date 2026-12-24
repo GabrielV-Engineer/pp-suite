@@ -31,7 +31,7 @@ import { renderInbox, askInbox } from '../src/inbox.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
 import { renderFile, renderOverview, renderReport } from '../src/maturity-render.mjs';
 import { askedReport, renderAsked } from '../src/asked.mjs';
-import { start, stop, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from '../src/lifecycle.mjs';
+import { start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from '../src/lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
 
@@ -74,6 +74,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: planned -> ready
     ppc start <slice> [dir]              ready -> in progress, red phase
     ppc stop <slice> [dir]               in progress -> ready again, while the slice has no commits of its own (undo a start)
+    ppc app-check "<command>" [dir]      name the command that opens the real app (app.check in .architect/ui.md), and nothing else
     ppc touches <slice> <file>... [dir]  before writing code: the components those files belong to that the slice does not list
     ppc shortcuts <slice> [--json] [dir] the "shortcut: <limit>, <when to upgrade>" comments the slice's commits added and are still in the code
     ppc shortcuts <slice> --propose-debt [--only <file:line>,...] [dir]
@@ -181,7 +182,7 @@ const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--part', '--chec
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
-  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
+  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
   show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
@@ -327,6 +328,9 @@ switch (command) {
   }
   case 'widen':
     transition(() => widen(dirAt(1), positionals[0], options.get('component')));
+    break;
+  case 'app-check':
+    transition(() => setAppCheck(dirAt(1), positionals[0]));
     break;
   case 'stop':
     transition(() => stop(dirAt(1), positionals[0]));
