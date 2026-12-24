@@ -16,11 +16,11 @@ function finished(t, { red = RED, green = GREEN, production_lines = 5, test_line
   const r = repo(t);
   let redSha, greenSha;
   if (greenFirst) {
-    greenSha = r.commit('green', green);
-    redSha = r.commit('red', red);
+    greenSha = r.commit('green(SL-001): the code', green);
+    redSha = r.commit('red(SL-001): the tests', red);
   } else {
-    redSha = r.commit('red', red);
-    greenSha = r.commit('green', green);
+    redSha = r.commit('red(SL-001): the tests', red);
+    greenSha = r.commit('green(SL-001): the code', green);
   }
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-001').data;
@@ -33,11 +33,11 @@ function finished(t, { red = RED, green = GREEN, production_lines = 5, test_line
 }
 const rules = (found) => found.map((f) => f.rule);
 /** Commit extra files on top of whatever `finished` built, inside the same temporary repository. */
-const repoCommit = (dir, files) => {
+const repoCommit = (dir, files, message = 'extra') => {
   const run = (...a) => spawnSync('git', a, { cwd: dir, encoding: 'utf8' });
   for (const [path, content] of Object.entries(files)) writeFileSync(join(dir, path), content);
   run('add', '-A');
-  run('commit', '-q', '-m', 'extra');
+  run('commit', '-q', '-m', message);
   return run('rev-parse', 'HEAD').stdout.trim();
 };
 
@@ -101,8 +101,7 @@ test('C05: the red commit must come before the green commit in history', (t) => 
 
 test('a refactor slice may not touch test files (C02) but may change production code', (t) => {
   const r = repo(t);
-  const clean = r.commit('structural', { 'src/rules.js': lines(4) });
-  const touching = r.commit('structural 2', { 'tests/health.test.js': lines(3) });
+  const clean = r.commit('structural(SL-008): share the rules', { 'src/rules.js': lines(4) });
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-008').data;
   s.status = 'done';
@@ -111,13 +110,15 @@ test('a refactor slice may not touch test files (C02) but may change production 
   s.audit = audit([{ sha: clean, kind: 'structural' }], 4, 0);
   assert.deepEqual(checkGit(model, r.dir), []);
 
+  const touching = r.commit('structural(SL-008): touch a test', { 'tests/health.test.js': lines(3) });
+
   s.audit = audit([{ sha: clean, kind: 'structural' }, { sha: touching, kind: 'structural' }], 4, 3);
   assert.deepEqual(rules(checkGit(model, r.dir)), ['C02']);
 });
 
 test('C02: a refactor-kind commit may not touch tests in any slice, since green and refactor both lock them', (t) => {
   const { model, dir, audit } = finished(t);
-  const touching = repoCommit(dir, { 'tests/health.test.js': lines(3) + 'weakened\n' });
+  const touching = repoCommit(dir, { 'tests/health.test.js': lines(3) + 'weakened\n' }, 'refactor(SL-001): tidy');
   audit.commits.push({ sha: touching, kind: 'refactor' });
   audit.test_lines = 4;
   assert.deepEqual(rules(checkGit(model, dir)), ['C02']);
@@ -130,8 +131,8 @@ test('contract bookkeeping (.sddpp, .architect) is not code: it never trips C03 
 
 test('binary files count as zero lines and renames count as delete plus add', (t) => {
   const r = repo(t);
-  const first = r.commit('add', { 'src/a.js': lines(4) });
-  const binary = r.commit('binary', { 'src/logo.bin': Buffer.from([0, 1, 2, 3, 0, 255]) });
+  const first = r.commit('structural(SL-008): add', { 'src/a.js': lines(4) });
+  const binary = r.commit('structural(SL-008): binary', { 'src/logo.bin': Buffer.from([0, 1, 2, 3, 0, 255]) });
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-008').data;
   s.status = 'done';
@@ -190,9 +191,9 @@ test('CLI: check-git refuses an invalid project', (t) => {
 /** red, then `between` (not listed in the audit), then green: the audit lists only red and green. */
 function withUnlistedCommit(t, between, { red = RED, green = GREEN } = {}) {
   const r = repo(t);
-  const redSha = r.commit('red', red);
+  const redSha = r.commit('red(SL-001): the tests', red);
   r.commit('something nobody listed', between);
-  const greenSha = r.commit('green', green);
+  const greenSha = r.commit('green(SL-001): the code', green);
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-001').data;
   Object.assign(s, { status: 'done', red_approved_by: 'reviewer' });
@@ -212,10 +213,10 @@ test('C06: a commit between red and green that weakens a test is caught even tho
 
 test('C06: deleting an approved test between red and green is caught as well', (t) => {
   const r = repo(t);
-  const redSha = r.commit('red', RED);
+  const redSha = r.commit('red(SL-001): the tests', RED);
   r.git('rm', '-q', 'tests/health.test.js');
   r.git('commit', '-q', '-m', 'quietly drop the test');
-  const greenSha = r.commit('green', GREEN);
+  const greenSha = r.commit('green(SL-001): the code', GREEN);
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-001').data;
   s.audit = { commits: [{ sha: redSha, kind: 'red' }, { sha: greenSha, kind: 'green' }], production_lines: 5, test_lines: 3, tests_added: 1, mutation_score: null, decisions: [], debt_created: [], deviations: [] };
@@ -245,9 +246,9 @@ test('C07: other changes to package.json are fine, and a package.json born after
 
 test('C06: a reopened red phase may change tests; only what follows the last red commit is locked', (t) => {
   const r = repo(t);
-  const red1 = r.commit('red', RED);
-  const red2 = r.commit('red again, after the human reopened the tests', { 'tests/health.test.js': lines(3) + 'a better case\n' });
-  const green = r.commit('green', GREEN);
+  const red1 = r.commit('red(SL-001): the tests', RED);
+  const red2 = r.commit('red(SL-001): again, after the human reopened the tests', { 'tests/health.test.js': lines(3) + 'a better case\n' });
+  const green = r.commit('green(SL-001): the code', GREEN);
   const model = loadProject(r.dir);
   const s = model.slices.find((x) => x.data.id === 'SL-001').data;
   s.audit = {

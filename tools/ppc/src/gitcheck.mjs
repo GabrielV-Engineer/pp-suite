@@ -7,6 +7,8 @@ import { testsOpen } from './policy.mjs';
 const SHA = /^[0-9a-f]{7,40}$/;
 /** Contract bookkeeping is neither code nor tests: it is never measured and never trips C02/C03. */
 const BOOKKEEPING = /^(\.sddpp|\.architect)\//;
+/** The subjects that name each kind of audited commit (C12). `docs` names no slice, so its subject is not read. */
+const KIND_SUBJECTS = { red: ['red'], green: ['green'], refactor: ['refactor'], build: ['build'], structural: ['structural', 'refactor'] };
 /** Commit kinds that must leave the tests untouched: green and every kind of refactoring. */
 const TESTS_LOCKED_KINDS = ['green', 'refactor', 'structural'];
 
@@ -234,6 +236,10 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
         allFound = false;
         continue;
       }
+      // C12: the kind is the one the commit's subject names, for this slice; the audit only copies it.
+      const subject = git(root, ['log', '-1', '--format=%s', m.full]).trim();
+      const names = KIND_SUBJECTS[kind];
+      if (names && !names.some((name) => subject.startsWith(`${name}(${s.id})`))) add('C12', file, `${s.id}: ${sha} is listed as ${kind}, but its subject is "${subject}"; an audited ${kind} commit is named ${names.map((n) => `${n}(${s.id}): …`).join(' or ')}. List it under the kind its subject names, or leave it out`);
       first[kind] ??= m.full;
       found.push(m.full);
       if (kind === 'red') lastRed = m.full;
