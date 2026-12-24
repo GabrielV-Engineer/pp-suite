@@ -59,6 +59,9 @@ provides:
     - name: "speckit.sddpp-cycle.audit"
       file: "commands/audit.md"
       description: "AUDIT: record debt and deviations, then close the slice with ppc finish"
+    - name: "speckit.sddpp-cycle.maturity"
+      file: "commands/maturity.md"
+      description: "MATURITY: have a reviewer without the project's context classify the checklist candidates in a component's code, and report how far each file is from the level the design needs"
 
 events:
   session_start:

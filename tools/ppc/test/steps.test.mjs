@@ -73,6 +73,22 @@ test('stepsFor: a slice that touches a component calling a language model builds
   assert.ok(!ids(spike, 'SL-002').includes('llm-eval'), 'a spike only explores');
 });
 
+test('stepsFor: a slice that adds behavior to a component someone graded runs /pp-maturity changed before it closes, and none other does', () => {
+  const m = withReview('none');
+  delete slice(m, 'SL-002').screens;
+  assert.deepEqual(ids(m, 'SL-002'), [], 'no component is graded: the step stays out, so a project that does not use it hears nothing');
+  m.maturity = [{ file: '.sddpp/maturity/backend.yaml', data: { component: 'backend', rubric_version: 1, graded_on: '2026-12-13', candidates: [] } }];
+  const steps = stepsFor(m, slice(m, 'SL-002'));
+  assert.deepEqual(steps.map((s) => s.id), ['maturity']);
+  assert.equal(steps[0].phase, 'audit');
+  assert.equal(steps[0].command, '/pp-maturity changed');
+  slice(m, 'SL-002').type = 'spike';
+  assert.deepEqual(ids(m, 'SL-002'), [], 'a spike only explores');
+  slice(m, 'SL-002').type = 'feature';
+  slice(m, 'SL-002').components = ['frontend'];
+  assert.deepEqual(ids(m, 'SL-002'), [], 'only the graded components count');
+});
+
 test('calls_llm is an optional yes or no on a component, and the contract says so', () => {
   const m = base();
   m.blueprint.data.components[1].calls_llm = true;

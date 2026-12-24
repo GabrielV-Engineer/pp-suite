@@ -43,6 +43,7 @@ export function loadProject(root) {
     changeRequests: [],
     reviews: [],
     debt: [],
+    maturity: [],
     active: null,
     additions: null,
     standards: null,
@@ -89,6 +90,15 @@ export function loadProject(root) {
       model.debt.push({ file: '.sddpp/debt.yaml', data: parseYaml(read('.sddpp/debt.yaml')) });
     } catch (e) {
       fail('.sddpp/debt.yaml', `invalid YAML: ${e.message}`);
+    }
+  }
+
+  // The classifications of each component's maturity candidates, one file per component (docs/maturity.md); no folder, none.
+  for (const file of listFiles(root, '.sddpp/maturity', '.yaml')) {
+    try {
+      model.maturity.push({ file, data: parseYaml(read(file)) });
+    } catch (e) {
+      fail(file, `invalid YAML: ${e.message}`);
     }
   }
 

@@ -189,6 +189,13 @@ function stepsOf(model, subjects, errors, facts) {
     const where = [...new Set(stranded.map((e) => e.component))].join(', ');
     waiting.push({ who: 'agent', what: `${stranded.length === 1 ? `${stranded[0].id} (${stranded[0].title}) is open` : `${stranded.length} debt entries are open (${stranded.map((e) => e.id).join(', ')})`} in ${where}, and no slice still to be built touches ${stranded.length === 1 ? 'that component' : 'those components'}, so nothing could pay ${stranded.length === 1 ? 'it' : 'them'}: plan a slice for ${stranded.length === 1 ? 'it' : 'them'}; it holds nothing up`, command: `/pp-plan ${stranded.map((e) => e.id).join(',')}` });
   }
+  // Maturity (docs/maturity.md): once the project grades any component, the ones not graded yet. Read from the files under .sddpp/maturity/
+  // only, never from the code, since this runs at every session start; the audit step /pp-maturity changed keeps the graded ones current.
+  if (model.maturity?.length) {
+    const graded = new Set(model.maturity.map((m) => m.data?.component));
+    const left = (model.blueprint?.data.components ?? []).map((c) => c.id).filter((id) => !graded.has(id));
+    if (left.length) waiting.push({ who: 'agent', what: `${left.length === 1 ? `${left[0]} is` : `${left.length} components are`} not graded yet${left.length === 1 ? '' : ` (${left.join(', ')})`}: a reviewer without the project's context classifies its checklist candidates, one component at a time; it holds nothing up`, command: `/pp-maturity ${left[0]}` });
+  }
   // The interface (F-U1): with a frontend, the screens are designed and their mockups approved before slices are built to them
   const hasFrontend = model.blueprint?.data.components?.some((c) => c.kind === 'frontend');
   const unapprovedScreens = (Array.isArray(model.ui?.data?.screens) ? model.ui.data.screens : []).filter((s) => !screenApproved(model, s));

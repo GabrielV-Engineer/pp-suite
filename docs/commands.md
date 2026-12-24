@@ -8,7 +8,7 @@ for a first session, [how to use it](how-to-use.md). Which commands are tested, 
 ## In Claude Code
 
 The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
-`/pp-audit`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
+`/pp-audit`, `/pp-maturity`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
 command files and removes the long names Spec Kit gives them (`/speckit-sddpp-cycle-build` and the like). The names follow Spec
 Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 
@@ -23,6 +23,7 @@ Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 | `/pp-build` | `/speckit-implement` | `/openspec-apply-change` |
 | `/pp-check` | `/speckit-converge` | `/openspec-verify-change` |
 | `/pp-audit` | — | `/openspec-archive-change` |
+| `/pp-maturity` | — | — |
 | `/pp-change` | — | — |
 | `/pp-red`, `/pp-green`, `/pp-refactor` | — | — |
 
