@@ -49,6 +49,17 @@ HOOK_SETTINGS = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$")
 HOOK_SCRIPTS = re.compile(r"(^|/)\.specify/extensions/sddpp-[\w-]+/")
 HOOK_SETTINGS_IN_COMMAND = re.compile(r"\.claude/settings(\.local)?\.json|\.specify/extensions/sddpp-")
 
+# The design (`.architect/`) is read-only for a build (docs/enforcement.md, R1). While a slice is in progress the agent may write it only
+# to carry out a change request a person accepted (`status: accepted` with its `decided_by`; R2 keeps the agent from writing either), or,
+# for the interface alone, to redraw the mockups an applied request asked for (`redraw_before` in ui.md). Before and between slices the
+# design phases write it freely. `ppc app-check` names the command that opens the real app without the agent touching the design.
+DESIGN = ".architect/"
+INTERFACE = re.compile(r"\.architect/ui(\.md|/)")
+DESIGN_IN_COMMAND = re.compile(r"\.architect/[^\s'\";&|<>)]*")
+ACCEPTED = re.compile(r"^status\s*:\s*[\"']?accepted[\"']?\s*$", re.MULTILINE)
+DECIDED = re.compile(r"^decided_by\s*:\s*\S", re.MULTILINE)
+REDRAW = re.compile(r"^\s*redraw_before\s*:\s*\S", re.MULTILINE)
+
 # A command that loads `ppc`'s own code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) runs an approval or a decision without the
 # `ppc approve…` command line that APPROVAL looks for. Reading that code, and running `ppc` itself, stay free.
 PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
@@ -245,6 +256,39 @@ def _switches_hooks_off(payload) -> bool:
     return False
 
 
+def _a_change_was_accepted(root: Path) -> bool:
+    """True when a change request a person accepted is waiting to be carried out into the design."""
+    for request in sorted((root / ".sddpp" / "change-requests").glob("CR-*.md")):
+        try:
+            text = request.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if ACCEPTED.search(text) and DECIDED.search(text):
+            return True
+    return False
+
+
+def _a_redraw_is_due(root: Path) -> bool:
+    try:
+        return bool(REDRAW.search((root / ".architect" / "ui.md").read_text(encoding="utf-8")))
+    except OSError:
+        return False
+
+
+def _design_paths(payload):
+    """The design paths a tool call would write, or an empty list."""
+    if not isinstance(payload, dict):
+        return []
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        return [target] if DESIGN in "/" + target else []
+    if tool == "Bash":
+        command = without_inert_text(args.get("command", ""))
+        return DESIGN_IN_COMMAND.findall(command) if DESIGN in command and writes(command) else []
+    return []
+
+
 def _writes_the_state(payload, root: Path):
     """What part of the work's state a tool call would write by hand (see ACTIVE_FILE, MATURITY_DIR, LIFECYCLE), or None."""
     if not isinstance(payload, dict):
@@ -374,6 +418,15 @@ def decide(payload, root: Path):
         return 2, (
             "SDD.PP guard: a slice is in progress, and this would change what keeps its rules running (Claude Code's settings or the "
             "installed pp-suite hooks). Only the person changes them while a slice is built: stop and tell the person what you need."
+        )
+
+    # While a slice is built, the design changes only through a change request a person accepted.
+    design = _design_paths(payload) if phase is not None or problem else []
+    if design and not _a_change_was_accepted(root) and not (_a_redraw_is_due(root) and all(INTERFACE.search(p) for p in design)):
+        return 2, (
+            "SDD.PP guard: a slice is in progress, and .architect/ is the design, which a build does not edit. If the design is wrong or "
+            "silent about what the slice needs, stop and open a change request (`ppc change-request --slice <id> ...`); once a person accepts "
+            "it, /pp-change revises the design. To name the command that opens the real app, run `ppc app-check \"<command>\"`."
         )
 
     # The state of the work moves only through `ppc`, whose commands check each step.

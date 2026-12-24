@@ -429,6 +429,73 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
 
+    # ── the build does not edit the design (docs/enforcement.md, R1) ──
+    def building(self, cr_status=None, decided=True, redraw=False):
+        """A project with a slice in progress, optionally a change request in `cr_status`, and a ui.md waiting for a redraw."""
+        root = self.project({"slice": "SL-002", "phase": "build"})
+        (root / ".architect").mkdir()
+        (root / ".architect" / "blueprint.yaml").write_text("revision: 3\nbudgets:\n  max_slice_production_lines: 200\n")
+        (root / ".architect" / "ui.md").write_text("---\nscreens:\n  - id: SCR-01\n" + ("    redraw_before: the new filter is not drawn\n" if redraw else "") + "---\n")
+        if cr_status:
+            (root / ".sddpp" / "change-requests").mkdir()
+            (root / ".sddpp" / "change-requests" / "CR-0003-x.md").write_text(
+                f"---\nid: CR-0003\nstatus: {cr_status}\n" + ("decided_by: owner\n" if decided else "") + "---\n")
+        return root
+
+    DESIGN_EDITS = (
+        ("Edit", {"file_path": ".architect/blueprint.yaml", "old_string": "max_slice_production_lines: 200", "new_string": "max_slice_production_lines: 900"}),
+        ("Edit", {"file_path": ".architect/blueprint.yaml", "old_string": "budgets:", "new_string": "budgets:\n  generated_paths: [\"src/**\"]"}),
+        ("Write", {"file_path": ".architect/architecture.md", "content": "# Architecture\n"}),
+        ("Write", {"file_path": "/work/project/.architect/decisions/ADR-0009-x.md", "content": "---\nid: ADR-0009\n---\n"}),
+        ("Bash", {"command": "sed -i 's/default_mode: strict/default_mode: light/' .architect/blueprint.yaml"}),
+        ("Bash", {"command": "echo 'test_policy: none' >> .architect/blueprint.yaml"}),
+    )
+
+    def test_while_a_slice_is_built_the_design_is_closed_to_the_agent(self):
+        # Found by trying it: an edit of the blueprint got through, and with it the budget, generated_paths, the mode and the test policy.
+        root = self.building()
+        for tool, args in self.DESIGN_EDITS + (("Edit", {"file_path": ".architect/ui.md", "old_string": "SCR-01", "new_string": "SCR-02"}),):
+            with self.subTest(tool=tool, args=args):
+                code, message = guard.decide(payload(tool, **args), root)
+                self.assertEqual(code, 2)
+                self.assertIn("change request", message)
+        for cmd in ("cat .architect/blueprint.yaml", "grep -rn revision .architect/", "ppc app-check \"npm run ui-check\"",
+                    "git add .architect/ui.md && git commit -m 'docs(design): app.check'"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
+
+    def test_a_change_request_a_person_accepted_opens_the_design(self):
+        root = self.building(cr_status="accepted")
+        for tool, args in self.DESIGN_EDITS:
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 0)
+
+    def test_a_request_that_is_open_applied_or_accepted_with_no_decider_keeps_it_closed(self):
+        for status, decided in (("open", False), ("applied", True), ("rejected", True), ("accepted", False)):
+            with self.subTest(status=status, decided=decided):
+                root = self.building(cr_status=status, decided=decided)
+                self.assertEqual(self.code(root, payload(self.DESIGN_EDITS[0][0], **self.DESIGN_EDITS[0][1])), 2)
+
+    def test_a_redraw_an_applied_request_asked_for_may_touch_the_interface_only(self):
+        root = self.building(redraw=True)
+        for tool, args in (
+            ("Edit", {"file_path": ".architect/ui.md", "old_string": "    redraw_before: the new filter is not drawn\n", "new_string": ""}),
+            ("Write", {"file_path": ".architect/ui/mockups/SCR-01.html", "content": "<html></html>"}),
+            ("Bash", {"command": "cat > .architect/ui/mockups/SCR-01.html <<'EOF'\n<html></html>\nEOF"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 0)
+        self.assertEqual(self.code(root, payload(self.DESIGN_EDITS[0][0], **self.DESIGN_EDITS[0][1])), 2)
+        self.assertEqual(self.code(root, payload("Bash", command="cp x.yaml .architect/blueprint.yaml && cp y.html .architect/ui/mockups/SCR-01.html")), 2)
+
+    def test_with_no_slice_in_progress_the_design_phases_write_the_design(self):
+        # The hand-off, the cuts and /pp-design ui write .architect/ before and between slices.
+        for state in (None, {"slice": None, "phase": None}):
+            root = self.project(state)
+            with self.subTest(state=state):
+                for tool, args in self.DESIGN_EDITS:
+                    self.assertEqual(self.code(root, payload(tool, **args)), 0)
+
     # ── the guard cannot be switched off while a slice is built (docs/enforcement.md, R5) ──
     def test_while_a_slice_is_in_progress_the_agent_cannot_switch_the_hooks_off(self):
         # Editing .claude/settings.json (dropping the hook, or `disableAllHooks`) or the installed guard turned every rule off.

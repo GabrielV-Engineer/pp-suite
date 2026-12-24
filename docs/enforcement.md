@@ -27,7 +27,7 @@ A rule can have more than one level: a hook to stop it early and a check to catc
 
 | # | Rule | Asked in | Level | What holds it | Tested by | Known limit |
 |---|---|---|---|---|---|---|
-| R1 | The build does not edit the design (`.architect/`) | `CLAUDE.md` block, `slices.md`, `clarify.md`, `apply-change.md`, `ui.md` | Text, Check | `C08`, on the commits the audit lists | `integrity.test.mjs` | No hook. `C08` misses a commit the audit does not list, and `ppc finish` does not refuse uncommitted changes under `.architect/` |
+| R1 | The build does not edit the design (`.architect/`) | `CLAUDE.md` block, `slices.md`, `clarify.md`, `apply-change.md`, `ui.md` | Hook, Check | While a slice is in progress the guard refuses writes to `.architect/`, unless a change request a person accepted is waiting (`status: accepted` and `decided_by`), or a redraw is due (`redraw_before`, and then only `ui.md` and the mockups). `ppc app-check` writes `app.check` for the audit. Afterwards, `C08` on the commits the audit lists | `test_guard.py`, `appcheck.test.mjs`, `integrity.test.mjs` | Before and between slices the design phases write the design freely. `C08` misses a commit the audit does not list, and `ppc finish` does not refuse uncommitted changes under `.architect/` |
 | R2 | Only `ppc` writes the state of the work: `.sddpp/active.json`, and a slice's `status`, `phase`, `mode` and `started_at` and a change request's `status` | `red.md`, `slices.md` | Hook | The guard refuses those files and lines to the agent. A new slice may be written `status: planned` and a new change request `status: open` | `test_guard.py` | A shell write is recognised by the words in the command, so a disguised one gets through (see [lock-adversarial](lock-adversarial.md)) |
 | R3 | An exception to the budget or the mutation gate is a person's | `audit.md` | Hook | The guard asks for `ppc finish --budget-reason` / `--mutation-reason` | `test_guard.py` | The same reasons pass unasked when they are written in the `--audit` file |
 | R4 | Decision fields (`approved_by`, `decided_by`, ...) are written only by a person or by `ppc` for one | Every skill, `CLAUDE.md` block | Hook, Check | The guard (`DECISION_FIELD`); `ppc validate` checks the fields are present | `test_guard.py` | A command that loads `ppc`'s code (`tools/ppc/…`) is refused; a copy of that code elsewhere, or a script file that loads it, is not seen |
@@ -56,6 +56,6 @@ leaves this list and becomes a test, named in the row of its rule.
 
 | Bypass | Breaks |
 |---|---|
-| Edit `.architect/blueprint.yaml`: raise `max_slice_production_lines`, add `src/**` to `generated_paths` (which hides that code from `C02`, `C04`, `C06` and `C09`), or change `default_mode` or `test_policy` | R1, R9, R12 |
+| Between slices, or with a shell write the guard does not recognise, edit `.architect/blueprint.yaml`: raise `max_slice_production_lines`, add `src/**` to `generated_paths` (which hides that code from `C02`, `C04`, `C06` and `C09`), or change `default_mode` or `test_policy`, in a commit the audit does not list | R1, R9, R12 |
 | `ppc finish SL-x --audit audit.json` with `budget_override_reason` in the file | R3 |
 | List a test-weakening commit as `red` in the audit | R6, R9 |
