@@ -633,7 +633,11 @@ switch (command) {
       } catch (e) {
         throw new LifecycleError(`cannot read the audit file: ${e.message}`);
       }
-      // A human records an exception on the command line; an agent is not allowed to (the guard blocks these flags).
+      // A human records an exception on the command line; an agent is not allowed to (the guard blocks these flags). Written into the
+      // audit file the same reasons would skip that question, so they come from the flags only (docs/enforcement.md, R3).
+      for (const [field, flag] of [['budget_override_reason', '--budget-reason'], ['mutation_override_reason', '--mutation-reason']]) {
+        if (field in input) throw new LifecycleError(`the audit file has ${field}: an exception is the person's, and reaches ppc finish only as ${flag}, which they pick in the question panel (ppc ask <slice> ${flag} "<why>"). Remove it from the file. Nothing was done.`);
+      }
       if (options.get('budget-reason')) input.budget_override_reason = options.get('budget-reason');
       if (options.get('mutation-reason')) input.mutation_override_reason = options.get('mutation-reason');
       return finish(dirAt(1), positionals[0], input);
