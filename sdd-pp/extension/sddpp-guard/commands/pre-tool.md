@@ -9,7 +9,10 @@ scripts:
 This is a runtime event, not a prompt: only the `scripts` entry above runs. It reads the agent's
 PreToolUse payload on stdin and exits 2, with a reason on stderr, to block the tool call.
 
-The lock is active while `.sddpp/active.json` reports `"phase": "green"` or `"refactor"`. If that file
-exists but cannot be read, test files stay locked. Independently of the phase, a shell command that runs
-`ppc approve-*` is blocked, and so is writing a field that records a human decision (`approved_by`,
-`red_approved_by`, `decided_by`, `accepted_reason`, `budget_override_reason`) into `.sddpp/`.
+The test lock is active while `.sddpp/active.json` reports `"phase": "green"` or `"refactor"`. If that file
+exists but cannot be read, test files stay locked. Independently of the phase, a human-only `ppc` command
+(`approve*`, `decide*` but `decide-addition`, `reread`, `glance`, `review`, `outside`, `widen`, and `finish` with
+`--budget-reason` or `--mutation-reason`) runs only after the person picked it in the question panel, and the
+agent cannot write a field that records a human decision (the list is `DECISION_FIELD` in the script), the
+person's choice of tools (`.sddpp/tools.yaml`), or the recorder's files. What each rule covers, and what it does
+not, is in `docs/enforcement.md`.

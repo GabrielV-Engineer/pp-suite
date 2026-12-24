@@ -16,7 +16,7 @@ $ARGUMENTS
 - Never provide the sizes or the mutation score. `ppc finish` measures production and test lines from git, and,
   when the blueprint sets `budgets.min_mutation_score`, runs mutation testing itself (it can take minutes).
 - If `ppc finish` refuses because the mutation score is below the gate, do **not** write
-  `mutation_override_reason` yourself and do not edit tests (they are locked). Stop, report the score and
+  `mutation_override_reason` yourself and do not edit tests (in the strict cycle they are also locked). Stop, report the score and
   the surviving mutants, and put the choice to the person: a recorded exception (`ppc ask <id> --mutation-reason "<the
   reason you propose>"`, see **When the person decides**), or reopening the tests.
 - For every surviving mutant you leave, propose a debt entry of kind `test` instead of hiding it.

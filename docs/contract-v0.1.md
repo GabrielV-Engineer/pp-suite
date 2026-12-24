@@ -271,7 +271,13 @@ of the repository the project lives in, for every slice that has an audit:
   or a cache folder; `*` stays inside one folder and `**` crosses folders) are neither measured nor checked, and mutation testing
   leaves them out. **Only `production_lines` counts against the budget** (`max_slice_production_lines` in the
   blueprint): a slice may carry large tests, but then `test_lines` tells the reviewer how much there is to read;
-- the first `red` commit is an ancestor of the first `green` commit (`C05`).
+- the first `red` commit is an ancestor of the first `green` commit (`C05`);
+- no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
+  or not the audit lists the commit (`C06`, `C07`);
+- a listed commit changes nothing under `.architect/` (`C08`), and no file of a component the slice does not list (`C09`, when
+  components declare `paths`);
+- a commit named for the slice (`build(SL-…)`, `red(SL-…)`, ...) that changes hand-written code is in the audit (`C10`);
+- a commit changes no source code in a folder that no component claims (`C11`, a warning).
 
 ### Mode: light and strict
 
@@ -318,5 +324,6 @@ the Python guard and `ppc` are both tested against it.
   `finish` measures it, but `check-git` does not re-run mutation testing (it takes minutes), so an audit edited
   by hand could claim a better score. Only the JavaScript and TypeScript tooling (Stryker) is supported.
 - That an approval was given by a real person: `approved_by` is a name, not a signature.
-- That the commits listed in an audit are *all* the commits of the slice: `check-git` verifies the ones
-  that are listed, not that none was left out.
+- That the commits listed in an audit are *all* the commits of the slice. `C06` and `C07` read the tests and the
+  `test` script across the whole range, and `C10` finds a commit named for the slice that the audit left out; a commit with
+  another name is still not seen by the other rules.
