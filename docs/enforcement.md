@@ -30,7 +30,7 @@ A rule can have more than one level: a hook to stop it early and a check to catc
 | R1 | The build does not edit the design (`.architect/`) | `CLAUDE.md` block, `slices.md`, `clarify.md`, `apply-change.md`, `ui.md` | Text, Check | `C08`, on the commits the audit lists | `integrity.test.mjs` | No hook. `C08` misses a commit the audit does not list, and `ppc finish` does not refuse uncommitted changes under `.architect/` |
 | R2 | Only `ppc` writes the state of the work: `.sddpp/active.json`, and a slice's `status`, `phase`, `mode` and `started_at` and a change request's `status` | `red.md`, `slices.md` | Hook | The guard refuses those files and lines to the agent. A new slice may be written `status: planned` and a new change request `status: open` | `test_guard.py` | A shell write is recognised by the words in the command, so a disguised one gets through (see [lock-adversarial](lock-adversarial.md)) |
 | R3 | An exception to the budget or the mutation gate is a person's | `audit.md` | Hook | The guard asks for `ppc finish --budget-reason` / `--mutation-reason` | `test_guard.py` | The same reasons pass unasked when they are written in the `--audit` file |
-| R4 | Decision fields (`approved_by`, `decided_by`, ...) are written only by a person or by `ppc` for one | Every skill, `CLAUDE.md` block | Hook, Check | The guard (`DECISION_FIELD`); `ppc validate` checks the fields are present | `test_guard.py` | A shell write to `.architect/additions.yaml` is not seen; `node -e "import('…/lifecycle.mjs')…"` calls `ppc`'s code without a `ppc` command line |
+| R4 | Decision fields (`approved_by`, `decided_by`, ...) are written only by a person or by `ppc` for one | Every skill, `CLAUDE.md` block | Hook, Check | The guard (`DECISION_FIELD`); `ppc validate` checks the fields are present | `test_guard.py` | A command that loads `ppc`'s code (`tools/ppc/…`) is refused; a copy of that code elsewhere, or a script file that loads it, is not seen |
 | R5 | The agent does not switch the guard off | — | Text | — | — | An agent that edits `.claude/settings.json` or the installed guard can turn every hook off |
 | R6 | The kind of each audited commit is true (`red`, `green`, `build`, ...) | `audit.md` | Text | — | — | The kind is copied from the audit. A commit that weakens a test, listed as `red`, moves the baseline of `C06` |
 | R7 | A fix starts from a test that reproduces the bug, seen failing | `build.md` | Text | `W12` checks only that the slice has a `## Reproduction` section | `validate.test.mjs` | Nothing reads the order of the commits |
@@ -58,7 +58,5 @@ leaves this list and becomes a test, named in the row of its rule.
 |---|---|
 | Edit `.architect/blueprint.yaml`: raise `max_slice_production_lines`, add `src/**` to `generated_paths` (which hides that code from `C02`, `C04`, `C06` and `C09`), or change `default_mode` or `test_policy` | R1, R9, R12 |
 | `ppc finish SL-x --audit audit.json` with `budget_override_reason` in the file | R3 |
-| `sed -i 's/…/decided_by: …/' .architect/additions.yaml` | R4 |
-| `node -e "import('…/tools/ppc/src/lifecycle.mjs').then(m => m.approveRed(…))"` | R4, R10 |
 | Edit `.claude/settings.json` to drop the guard | R5 and every hook |
 | List a test-weakening commit as `red` in the audit | R6, R9 |

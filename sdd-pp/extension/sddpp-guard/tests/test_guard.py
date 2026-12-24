@@ -398,6 +398,37 @@ class GuardTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.code(root, payload("Edit", file_path=path, old_string="a", new_string=text)), 0)
 
+    # ── decisions have no side door (docs/enforcement.md, R4) ──
+    def test_the_agent_cannot_decide_an_addition_through_the_shell(self):
+        # Found by trying it: the shell branch looked at .sddpp/ and ui.md but not at additions.yaml.
+        root = self.project()
+        for cmd in ("sed -i 's/decision: pending/decision: cut\\n    decided_by: me/' .architect/additions.yaml",
+                    "printf '    decided_by: me\\n' >> .architect/additions.yaml"):
+            with self.subTest(cmd=cmd):
+                code, message = guard.decide(payload("Bash", command=cmd), root)
+                self.assertEqual(code, 2)
+                self.assertIn("human", message)
+        self.assertEqual(self.code(root, payload("Bash", command="grep -n decided_by .architect/additions.yaml")), 0)
+
+    def test_the_agent_cannot_call_ppcs_code_around_its_command_line(self):
+        # Found by trying it: importing lifecycle.mjs runs an approval without the `ppc approve-red` the guard looks for.
+        root = self.project({"slice": "SL-002", "phase": "red"})
+        for cmd in (
+            "node -e \"import('./tools/ppc/src/lifecycle.mjs').then((m) => m.approveRed('.', 'SL-002', { by: 'me' }))\"",
+            "node --input-type=module -e \"import { decideChange } from '/home/u/pp-suite/tools/ppc/src/changes.mjs'; decideChange('.', 'CR-0001', {decision: 'accept', by: 'me'})\"",
+            "cd ~/pp-suite/tools/ppc && node -e \"require('./src/lifecycle.mjs')\"",
+            "bun -e \"const m = await import('../pp-suite/tools/ppc/src/lifecycle.mjs')\"",
+        ):
+            with self.subTest(cmd=cmd):
+                code, message = guard.decide(payload("Bash", command=cmd), root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc", message)
+        # reading the code, and running ppc itself, stay free
+        for cmd in ("cat tools/ppc/src/lifecycle.mjs", "grep -n approveRed tools/ppc/src/*.mjs", "node tools/ppc/bin/ppc.mjs status",
+                    "cd tools/ppc && npm test"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
+
     # ── the state of the work is ppc's: active.json, lifecycle lines, maturity reviews (docs/enforcement.md, R2 and R21) ──
     def test_the_agent_cannot_write_which_slice_is_in_progress_or_its_phase(self):
         # Writing "phase": "red" turned the test lock off: the lock reads this file.

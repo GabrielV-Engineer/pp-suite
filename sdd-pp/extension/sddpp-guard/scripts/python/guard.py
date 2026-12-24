@@ -42,6 +42,11 @@ APPROVAL = re.compile(
     re.IGNORECASE,
 )
 
+# A command that loads `ppc`'s own code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) runs an approval or a decision without the
+# `ppc approve…` command line that APPROVAL looks for. Reading that code, and running `ppc` itself, stay free.
+PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
+LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
+
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
 DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|allowed_tools)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
@@ -257,7 +262,8 @@ def _writes_a_decision(payload, root: Path) -> bool:
     if tool == "Bash":
         command = str(args.get("command", ""))
         # In a command line the path follows a space, so look for the folder anywhere in it.
-        return bool((".sddpp/" in command or ".architect/ui.md" in command) and DECISION_FIELD.search(command) and writes(command))
+        named = any(place in command for place in (".sddpp/", ".architect/ui.md", ".architect/additions.yaml"))
+        return bool(named and DECISION_FIELD.search(command) and writes(command))
     return False
 
 
@@ -317,6 +323,14 @@ def decide(payload, root: Path):
                     "question with the AskUserQuestion tool, and the command they pick goes through (`/pp` does it). Only if the panel "
                     "cannot be used do they run the command themselves."
                 )
+
+    if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
+        command = without_inert_text((payload.get("tool_input") or {}).get("command", ""))
+        if PPC_CODE.search(command) and LOADS_CODE.search(command):
+            return 2, (
+                "SDD.PP guard: this command loads ppc's own code, which goes around the ppc command line the guard reads. Run the `ppc` "
+                "command instead; a human-only one goes through the question panel."
+            )
 
     # The tools a person chose are theirs, line by line: the file is written by `ppc decide-tool` and by no other hand.
     if _writes_the_tools_file(payload):
