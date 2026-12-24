@@ -63,7 +63,8 @@ the plan**. It is a format conversion, not a redesign: do not improve, add or re
      the interface, the logic, the data.
    - `paths` on a component (optional): globs of the files it owns (for example `public/**`, `migrations/**`), only when the
      blueprint says where each component's files live. `ppc check-git` then reports a slice that changes files of a component it does
-     not list. Leave it out when the blueprint does not say.
+     not list. Leave it out when the blueprint does not say, and say so in your summary: once a slice of that component closes, `ppc validate`
+     warns (`W14`) until a change request adds them.
    - `contracts` on a component (optional): globs of the files that will state its data contracts (an OpenAPI file, a JSON
      Schema, the migrations), only when the blueprint names them. Once a slice of the component closes, each must match a file
      in git (`W13`). Leave it out when the blueprint does not say.

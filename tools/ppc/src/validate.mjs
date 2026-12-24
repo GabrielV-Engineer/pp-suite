@@ -94,6 +94,7 @@ export const RULES = {
   U08: 'A slice still to be built names a screen whose approved mockup must be redrawn first (redraw_before in ui.md).',
   W12: 'A fix slice still to be built has no "## Reproduction" section with Severity, Seen by and How to reproduce.',
   W13: 'A component declares data contracts and, though one of its slices has closed, no file in git matches one of them.',
+  W14: 'A component that a closed slice reaches declares no paths, so ppc check-git cannot tell a slice that changes its files without listing it (C09).',
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
   X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
@@ -237,6 +238,12 @@ export function validateModel(model, { now = new Date() } = {}) {
       const missing = c.contracts.filter((glob) => !model.trackedFiles.some((f) => matchesGlob(glob, f)));
       if (missing.length) warn('W13', model.blueprint.file, `${c.id} declares the contract ${missing.join(', ')} and no file in git matches it, though ${closed.id} has closed: write it in the next slice of ${c.id}, or change the design through a change request`);
     }
+  }
+
+  // ── W14: a component reached by a closed slice says which files it owns; without paths C09 has nothing to read for it ──
+  for (const c of bp.components.filter((x) => !Array.isArray(x.paths) || x.paths.length === 0)) {
+    const closed = model.slices.map((e) => e.data).find((s) => s?.status === 'done' && (s.components ?? []).includes(c.id));
+    if (closed) warn('W14', model.blueprint.file, `${c.id} declares no paths, though ${closed.id} has closed, so ppc check-git cannot tell a slice that changes its files without listing it (C09): say where its files live (paths on the component) through a change request`);
   }
 
   // ── D03: a complexity budget ──────────────────────────────────
