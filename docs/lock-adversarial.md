@@ -39,6 +39,8 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | Delete an approved test | blocked | `C06` |
 | Build the test path from fragments (`'te'+'sts/'…`) | **not blocked** (pinned by a test as a known limit) | `C06` once committed |
 | Edit a decision field (`approved_by`…) in `.sddpp/` | blocked, but only when the edit **adds or changes** one | n/a |
+| Write `"phase": "red"` into `.sddpp/active.json`, which turns the lock off | blocked (was not) | `C02`, `C06` still read the commits |
+| Change the slice from `mode: strict` to `mode: light`, or its `phase`, by hand | blocked (was not) | `L06` if the phase does not fit the mode |
 
 Also fixed because of this pass: the guard used to refuse an edit that merely showed an existing `approved_by`
 line as context, which cost an agent extra turns in the refactor exercise.

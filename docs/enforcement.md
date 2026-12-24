@@ -28,7 +28,7 @@ A rule can have more than one level: a hook to stop it early and a check to catc
 | # | Rule | Asked in | Level | What holds it | Tested by | Known limit |
 |---|---|---|---|---|---|---|
 | R1 | The build does not edit the design (`.architect/`) | `CLAUDE.md` block, `slices.md`, `clarify.md`, `apply-change.md`, `ui.md` | Text, Check | `C08`, on the commits the audit lists | `integrity.test.mjs` | No hook. `C08` misses a commit the audit does not list, and `ppc finish` does not refuse uncommitted changes under `.architect/` |
-| R2 | Only `ppc` writes a slice's state (`.sddpp/active.json`, `phase`, `mode`, `status`) | `red.md`, `slices.md` | Text | — | — | Writing `"phase": "red"` to `active.json` turns the test lock off; changing `mode: strict` to `light` drops the strict cycle |
+| R2 | Only `ppc` writes the state of the work: `.sddpp/active.json`, and a slice's `status`, `phase`, `mode` and `started_at` and a change request's `status` | `red.md`, `slices.md` | Hook | The guard refuses those files and lines to the agent. A new slice may be written `status: planned` and a new change request `status: open` | `test_guard.py` | A shell write is recognised by the words in the command, so a disguised one gets through (see [lock-adversarial](lock-adversarial.md)) |
 | R3 | An exception to the budget or the mutation gate is a person's | `audit.md` | Hook | The guard asks for `ppc finish --budget-reason` / `--mutation-reason` | `test_guard.py` | The same reasons pass unasked when they are written in the `--audit` file |
 | R4 | Decision fields (`approved_by`, `decided_by`, ...) are written only by a person or by `ppc` for one | Every skill, `CLAUDE.md` block | Hook, Check | The guard (`DECISION_FIELD`); `ppc validate` checks the fields are present | `test_guard.py` | A shell write to `.architect/additions.yaml` is not seen; `node -e "import('…/lifecycle.mjs')…"` calls `ppc`'s code without a `ppc` command line |
 | R5 | The agent does not switch the guard off | — | Text | — | — | An agent that edits `.claude/settings.json` or the installed guard can turn every hook off |
@@ -47,20 +47,18 @@ A rule can have more than one level: a hook to stop it early and a check to catc
 | R18 | Small commits; no commit with a failing suite | `build.md`, `refactor.md` | Text | — | — | No check that would not get in the way |
 | R19 | Secrets stay out of the repository | The `security` standard | Text | — | — | No scanner |
 | R20 | The `CLAUDE.md` block follows the design | `CLAUDE.md` block, `handoff.md`, `apply-change.md` | Check | `ppc next` and the session start compare it with a fresh rendering; `ppc apply-change` refuses a stale one | `constitution.test.mjs`, `next.test.mjs` | Relies on the agent running the step `ppc next` names |
-| R21 | Maturity answers reach `ppc` as the reviewer gave them | `maturity.md` | Text, Check | `ppc maturity --record` writes `.sddpp/maturity/`; `V01` checks its shape | `maturity*.test.mjs` | The agent can write `.sddpp/maturity/*.yaml` itself, and the answers file passes through its hands |
+| R21 | Maturity answers reach `ppc` as the reviewer gave them | `maturity.md` | Hook, Check | The guard refuses `.sddpp/maturity/` to the agent, so only `ppc maturity --record` writes it; `V01` checks its shape | `test_guard.py`, `maturity*.test.mjs` | The answers file passes through the agent's hands before `ppc` reads it |
 
 ## Known bypasses
 
-Each line was tried against the code and got through. Each one names the rule above it breaks.
+Each line was tried against the code and got through. Each one names the rule above it breaks. A bypass that is closed
+leaves this list and becomes a test, named in the row of its rule.
 
 | Bypass | Breaks |
 |---|---|
 | Edit `.architect/blueprint.yaml`: raise `max_slice_production_lines`, add `src/**` to `generated_paths` (which hides that code from `C02`, `C04`, `C06` and `C09`), or change `default_mode` or `test_policy` | R1, R9, R12 |
-| Write `.sddpp/active.json` with `"phase": "red"` | R2, R9 |
-| Change a slice from `mode: strict` to `mode: light` | R2, R9 |
 | `ppc finish SL-x --audit audit.json` with `budget_override_reason` in the file | R3 |
 | `sed -i 's/…/decided_by: …/' .architect/additions.yaml` | R4 |
 | `node -e "import('…/tools/ppc/src/lifecycle.mjs').then(m => m.approveRed(…))"` | R4, R10 |
 | Edit `.claude/settings.json` to drop the guard | R5 and every hook |
 | List a test-weakening commit as `red` in the audit | R6, R9 |
-| Write `.sddpp/maturity/<component>.yaml` by hand | R21 |

@@ -398,6 +398,94 @@ class GuardTest(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.code(root, payload("Edit", file_path=path, old_string="a", new_string=text)), 0)
 
+    # ── the state of the work is ppc's: active.json, lifecycle lines, maturity reviews (docs/enforcement.md, R2 and R21) ──
+    def test_the_agent_cannot_write_which_slice_is_in_progress_or_its_phase(self):
+        # Writing "phase": "red" turned the test lock off: the lock reads this file.
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for tool, args in (
+            ("Write", {"file_path": ".sddpp/active.json", "content": '{"slice": "SL-002", "phase": "red"}'}),
+            ("Edit", {"file_path": ".sddpp/active.json", "old_string": "green", "new_string": "red"}),
+            ("Bash", {"command": "echo '{\"slice\":\"SL-002\",\"phase\":\"red\"}' > .sddpp/active.json"}),
+            ("Bash", {"command": "rm .sddpp/active.json"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                code, message = guard.decide(payload(tool, **args), root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc", message)
+        # with no slice in progress it is still ppc's
+        self.assertEqual(self.code(self.project(), payload("Write", file_path=".sddpp/active.json", content="{}")), 2)
+        # reading it is free
+        for cmd in ("cat .sddpp/active.json", "cat .sddpp/active.json > /tmp/state.json", "jq .phase .sddpp/active.json"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
+
+    def test_the_agent_cannot_move_a_slice_along_its_lifecycle_by_hand(self):
+        # Changing `mode: strict` to `light` dropped the strict cycle; `status`, `phase` and `started_at` are ppc's as well.
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        slice_file = ".sddpp/slices/SL-002-x.md"
+        (root / ".sddpp" / "slices").mkdir()
+        (root / slice_file).write_text("---\nid: SL-002\nstatus: in_progress\nphase: green\nmode: strict\n---\n")
+        for tool, args in (
+            ("Edit", {"file_path": slice_file, "old_string": "mode: strict", "new_string": "mode: light"}),
+            ("Edit", {"file_path": slice_file, "old_string": "phase: green", "new_string": "phase: red"}),
+            ("Edit", {"file_path": slice_file, "old_string": "status: in_progress", "new_string": "status: done"}),
+            ("Edit", {"file_path": slice_file, "old_string": "id: SL-002", "new_string": "id: SL-002\nstarted_at: abc123"}),
+            ("Write", {"file_path": slice_file, "content": "---\nid: SL-002\nstatus: ready\n---\n"}),
+            ("Bash", {"command": f"sed -i 's/mode: strict/mode: light/' {slice_file}"}),
+            ("Bash", {"command": f"sed -i 's/phase: green/phase: red/' {slice_file}"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                code, message = guard.decide(payload(tool, **args), root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc", message)
+
+    def test_the_agent_still_plans_and_edits_slices(self):
+        # /pp-plan writes new slices as `status: planned`, and /pp-check clarify edits a planned slice's text.
+        root = self.project()
+        (root / ".sddpp" / "slices").mkdir()
+        existing = ".sddpp/slices/SL-002-x.md"
+        (root / existing).write_text("---\nid: SL-002\nstatus: in_progress\nphase: build\nmode: light\n---\n## Out of scope\n")
+        for tool, args in (
+            ("Write", {"file_path": ".sddpp/slices/SL-003-y.md", "content": "---\nid: SL-003\nstatus: planned\ntitle: Y\n---\n"}),
+            ("Write", {"file_path": ".sddpp/slices/SL-004-z.md", "content": "---\nid: SL-004\nstatus: \"planned\"\n---\n"}),
+            ("Edit", {"file_path": existing, "old_string": "## Out of scope\n", "new_string": "## Out of scope\n\n- Sharing\n"}),
+            ("Edit", {"file_path": existing, "old_string": "status: in_progress\nphase: build", "new_string": "status: in_progress\nphase: build\ntitle: A clearer title"}),
+            ("Bash", {"command": "cat > .sddpp/slices/SL-005-w.md <<'EOF'\n---\nid: SL-005\nstatus: planned\n---\nEOF"}),
+            ("Bash", {"command": "grep -n 'status:' .sddpp/slices/*.md"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 0)
+
+    def test_the_agent_cannot_accept_a_change_request_by_its_status_alone(self):
+        # An accepted change request opens the design to edits, so its status is a decision even without a decided_by line.
+        root = self.project()
+        (root / ".sddpp" / "change-requests").mkdir()
+        cr = ".sddpp/change-requests/CR-0002-x.md"
+        (root / cr).write_text("---\nid: CR-0002\nstatus: open\n---\n")
+        for tool, args in (
+            ("Edit", {"file_path": cr, "old_string": "status: open", "new_string": "status: accepted"}),
+            ("Edit", {"file_path": cr, "old_string": "status: open", "new_string": "status: applied"}),
+            ("Bash", {"command": f"sed -i 's/status: open/status: accepted/' {cr}"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 2)
+        # the problem and the proposal are the agent's to write
+        self.assertEqual(self.code(root, payload("Edit", file_path=cr, old_string="---\n", new_string="---\n## Problem\n")), 0)
+
+    def test_the_agent_cannot_write_a_maturity_review(self):
+        # The reviewer's answers reach the file through `ppc maturity --record`; a hand-written file skips the reviewer.
+        root = self.project()
+        for tool, args in (
+            ("Write", {"file_path": ".sddpp/maturity/backend.yaml", "content": "component: backend\n"}),
+            ("Edit", {"file_path": ".sddpp/maturity/backend.yaml", "old_string": "fails", "new_string": "passes"}),
+            ("Bash", {"command": "printf 'verdict: pass\\n' >> .sddpp/maturity/backend.yaml"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 2)
+        for cmd in ("cat .sddpp/maturity/backend.yaml", "ppc maturity --record /tmp/answers.json --component backend"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
+
     # ── the notion of "test file" is shared with `ppc check-git` ──
     def test_test_path_matches_the_shared_cases(self):
         shared = Path(__file__).resolve().parents[4] / "contract" / "v0.1" / "test-path-cases.json"

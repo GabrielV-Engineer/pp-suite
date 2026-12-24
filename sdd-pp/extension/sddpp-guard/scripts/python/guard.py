@@ -51,6 +51,19 @@ CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.archit
 # refused to an agent; `ppc decide-tool` writes it, and that command goes through the person (APPROVAL matches it).
 TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 
+# The state of the work is written by `ppc` and by no other hand (docs/enforcement.md, R2 and R21). Changing it by hand turns a rule off:
+# `"phase": "red"` in active.json opens the locked tests, `mode: light` drops the strict cycle, `status: accepted` on a change request
+# opens the design. A new slice is written `status: planned` and a new change request `status: open`; every later value is ppc's. The
+# maturity reviews are written by `ppc maturity --record` from the reviewer's answers.
+ACTIVE_FILE = ".sddpp/active.json"
+MATURITY_DIR = ".sddpp/maturity/"
+LIFECYCLE = (
+    # (folder, pattern for one line of the file, pattern for a command line that writes it)
+    (".sddpp/slices/", re.compile(r"^\s*(phase|mode|started_at)\s*:|^\s*status\s*:(?!\s*[\"']?planned[\"']?\s*$)"),
+     re.compile(r"\b(phase|mode|started_at)\s*:|\bstatus\s*:(?!\s*[\"']?planned\b)")),
+    (".sddpp/change-requests/", re.compile(r"^\s*status\s*:(?!\s*[\"']?open[\"']?\s*$)"), re.compile(r"\bstatus\s*:(?!\s*[\"']?open\b)")),
+)
+
 TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__|spec)/"  # tests/, test/, __tests__/, spec/
     r"|[._-](test|spec)\.[a-z0-9]+$"  # name.test.ts, name_spec.rb
@@ -180,15 +193,15 @@ def _written_text(tool_input):
     return "\n".join(parts)
 
 
-def _decision_lines(text):
-    return {line.strip() for line in text.splitlines() if DECISION_FIELD.search(line)}
+def _marked_lines(text, pattern):
+    return {line.strip() for line in text.splitlines() if pattern.search(line)}
 
 
-def _adds_a_decision(args, root: Path, target: str) -> bool:
-    """True when a file tool would write a decision line that is not already there.
+def _adds_a_line(args, root: Path, target: str, pattern=DECISION_FIELD) -> bool:
+    """True when a file tool would write a line matching `pattern` (a decision, by default) that is not already there.
 
-    An edit often shows a decision line only as context (the `status` of a debt entry sits next to its
-    `approved_by`); leaving an existing decision as it is does not record a new one.
+    An edit often shows such a line only as context (the `status` of a debt entry sits next to its
+    `approved_by`); leaving an existing line as it is does not record a new one.
     """
     pairs = [(str(e.get("old_string", "")), str(e.get("new_string", ""))) for e in args.get("edits") or [] if isinstance(e, dict)]
     if "old_string" in args or "new_string" in args:
@@ -199,7 +212,40 @@ def _adds_a_decision(args, root: Path, target: str) -> bool:
         except OSError:
             existing = ""
         pairs.append((existing, str(args["content"])))
-    return any(_decision_lines(new) - _decision_lines(old) for old, new in pairs)
+    return any(_marked_lines(new, pattern) - _marked_lines(old, pattern) for old, new in pairs)
+
+
+def _target(args) -> str:
+    return str(args.get("file_path") or args.get("notebook_path") or "").replace("\\", "/")
+
+
+def _writes_the_state(payload, root: Path):
+    """What part of the work's state a tool call would write by hand (see ACTIVE_FILE, MATURITY_DIR, LIFECYCLE), or None."""
+    if not isinstance(payload, dict):
+        return None
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        if target == ACTIVE_FILE or target.endswith("/" + ACTIVE_FILE):
+            return "which slice is in progress and its phase (.sddpp/active.json)"
+        if MATURITY_DIR in "/" + target:
+            return "a maturity review (.sddpp/maturity/)"
+        for folder, line, _ in LIFECYCLE:
+            if folder in "/" + target and _adds_a_line(args, root, target, line):
+                return f"the status, phase or mode of a file in {folder}"
+        return None
+    if tool == "Bash":
+        command = str(args.get("command", ""))
+        for name, what in ((ACTIVE_FILE, "which slice is in progress and its phase (.sddpp/active.json)"),
+                           (MATURITY_DIR, "a maturity review (.sddpp/maturity/)")):
+            # As for the recorder's files: naming it in text, or reading it into another plain path, writes nothing.
+            visible = without_other_redirects(without_inert_text(command), name)
+            if name in visible and writes(visible):
+                return what
+        for folder, _, words in LIFECYCLE:
+            if folder in command and writes(command) and words.search(command):
+                return f"the status, phase or mode of a file in {folder}"
+    return None
 
 
 def _writes_a_decision(payload, root: Path) -> bool:
@@ -207,7 +253,7 @@ def _writes_a_decision(payload, root: Path) -> bool:
     args = payload.get("tool_input") or {}
     if tool in FILE_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "").replace("\\", "/")
-        return bool(CONTRACT_DIR.search(target)) and _adds_a_decision(args, root, target)
+        return bool(CONTRACT_DIR.search(target)) and _adds_a_line(args, root, target)
     if tool == "Bash":
         command = str(args.get("command", ""))
         # In a command line the path follows a space, so look for the folder anywhere in it.
@@ -285,6 +331,15 @@ def decide(payload, root: Path):
             "SDD.PP guard: approvals and exceptions are human decisions. Do not write approved_by, "
             "red_approved_by, decided_by, accepted_reason, dropped_reason, budget_override_reason or mutation_override_reason; ask the human to "
             "record them (ppc approve-slice, ppc approve-red, or an edit by hand)."
+        )
+
+    # The state of the work moves only through `ppc`, whose commands check each step.
+    state = _writes_the_state(payload, root)
+    if state:
+        return 2, (
+            f"SDD.PP guard: {state} is written by ppc, not by hand: `ppc start`, `ppc finish`, `ppc stop`, `ppc refactor`, `ppc "
+            "change-request` and `ppc maturity --record` move it, each after its own checks. If the state looks wrong, stop and tell the "
+            "person."
         )
 
     phase, problem = read_phase(root)
