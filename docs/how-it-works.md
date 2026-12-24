@@ -278,8 +278,9 @@ and the slice files. See [contract-v0.1.md](contract-v0.1.md) for the layout.
   tests of the current behavior.
 - **A bug:** a `fix` slice that starts from a test reproducing it; no design phase. Its `## Reproduction` section holds the severity
   (`critical`, `high`, `medium`, `low`), who or what saw it and the steps (or `not reproduced yet`); `/pp-build` writes the test first
-  and watches it fail, and says in the audit how; `/pp-check analyze` reads for the section. All three are instructions to the agent, not rules
-  of `ppc validate`.
+  and watches it fail, commits it on its own before any production code, and says in the audit how it failed; `/pp-check analyze` reads for
+  the section. The order of the commits is checked (`C13`, in the light cycle); that the test failed, and the rest, are instructions to
+  the agent.
 - **Exploring an idea:** a `spike`: time-boxed, no TDD, thrown away; only its `outcome` is kept.
 
 ## What enforces what

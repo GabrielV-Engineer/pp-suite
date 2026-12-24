@@ -160,6 +160,12 @@ function designChangedWithoutRequest(root, start, tip) {
   return changed;
 }
 
+/** A fix's `## Reproduction` section, unless it says the bug is not reproduced yet (then /pp-build stops and asks the person). */
+function reproducible(body) {
+  const section = /^##\s+Reproduction\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? '')?.[1];
+  return section !== undefined && !/not reproduced yet/i.test(section);
+}
+
 function isAncestor(root, older, newer) {
   try {
     git(root, ['merge-base', '--is-ancestor', older, newer]);
@@ -219,7 +225,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
 
   const generated = generatedGlobs(model.blueprint?.data);
   const named = commitsBySlice(root);
-  for (const { file, data: s } of model.slices) {
+  for (const { file, data: s, body } of model.slices) {
     if (!s.audit) continue;
     let production = 0;
     let tested = 0;
@@ -227,6 +233,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const first = {};
     const found = [];
     let lastRed = null;
+    const order = []; // each listed commit with whether it changes tests and production code, for C13
     const reported = new Set(); // paths C02 already flagged, so C06 does not repeat them
 
     for (const { sha, kind } of s.audit.commits) {
@@ -247,6 +254,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       tested += m.test_lines;
       const tests = m.files.filter((f) => isTestPath(f.path)).map((f) => f.path);
       const productionFiles = m.files.filter((f) => !isTestPath(f.path)).map((f) => f.path);
+      order.push({ full: m.full, sha, tests: tests.length > 0, production: productionFiles.length > 0 });
 
       if (tests.length && TESTS_LOCKED_KINDS.includes(kind) && !(kind === 'refactor' && testsOpen(model, s))) {
         tests.forEach((p) => reported.add(p));
@@ -292,6 +300,15 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       const before = testScriptAt(root, lastRed);
       const after = testScriptAt(root, tip);
       if (before && after !== undefined && before !== after) add('C07', file, `${s.id}: the test script in package.json changed from "${before}" to "${after ?? '(none)'}" after the red commit`);
+    }
+    // C13: in the light cycle a fix starts from the test that reproduces its bug, committed before any production code (the strict cycle
+    // orders it with C03 and C05). Only slices started since `started_at` exists, and not a bug its slice says is not reproduced yet.
+    if (s.type === 'fix' && s.started_at && !first.red && reproducible(body)) {
+      const inHistory = [...order].sort((a, b) => (a.full === b.full ? 0 : isAncestor(root, a.full, b.full) ? -1 : 1));
+      const firstCode = inHistory.findIndex((c) => c.production);
+      if (firstCode !== -1 && !inHistory.slice(0, firstCode).some((c) => c.tests && !c.production)) {
+        add('C13', file, `${s.id} is a fix: the commit with the test that reproduces the bug comes first, with no production code; ${inHistory[firstCode].sha} changes production code and no test-only commit of the slice comes before it`);
+      }
     }
     if (first.red && first.green && !isAncestor(root, first.red, first.green)) add('C05', file, `${s.id}: the red commit ${first.red.slice(0, 7)} is not an ancestor of the green commit ${first.green.slice(0, 7)}`);
   }

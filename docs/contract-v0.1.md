@@ -218,6 +218,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C10` | error | A commit whose subject names the slice and a kind that can change code (`build(SL-001): ...`, also `red`, `green`, `refactor`, `structural`) changes hand-written files and is not in the slice's audit. Commits that change only bookkeeping or generated files, and others such as `chore(SL-001)`, do not count. C06 catches the same omission for test files, between the red commit and the end. |
 | `C11` | warning | A commit of a slice changes source code (by extension: `.ts`, `.py`, `.sql`, `.css` and the like) in a folder that no component's `paths` claim. Files at the root, documentation, data, workflows and tests are left out. Opt-in like `C09`: nothing when no component declares `paths`. A heuristic, so `ppc finish` does not refuse a close over it. |
 | `C12` | error | An audited commit is listed under a kind its subject does not name for the slice: a `red` commit is `red(SL-…)`, a `green` one `green(SL-…)`, and so on (`structural` may also be `refactor(SL-…)`; `docs` is not read). The kind comes from the commit, not from the audit. |
+| `C13` | error | A `fix` slice in the light cycle changes production code before a commit that adds the test reproducing the bug and no production code. Read only for slices with `started_at`, and not when its `## Reproduction` says `not reproduced yet`. That the test failed is not something git shows. |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -282,7 +283,8 @@ of the repository the project lives in, for every slice that has an audit:
   components declare `paths`);
 - a commit named for the slice (`build(SL-…)`, `red(SL-…)`, ...) that changes hand-written code is in the audit (`C10`);
 - a commit changes no source code in a folder that no component claims (`C11`, a warning);
-- each audited commit's kind is the one its subject names for the slice (`C12`).
+- each audited commit's kind is the one its subject names for the slice (`C12`);
+- a light-cycle `fix` commits the test that reproduces its bug before any production code (`C13`).
 
 ### Mode: light and strict
 
