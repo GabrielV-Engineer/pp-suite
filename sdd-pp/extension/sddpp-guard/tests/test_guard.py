@@ -429,6 +429,33 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
 
+    # ── the guard cannot be switched off while a slice is built (docs/enforcement.md, R5) ──
+    def test_while_a_slice_is_in_progress_the_agent_cannot_switch_the_hooks_off(self):
+        # Editing .claude/settings.json (dropping the hook, or `disableAllHooks`) or the installed guard turned every rule off.
+        root = self.project({"slice": "SL-002", "phase": "build"})
+        for tool, args in (
+            ("Edit", {"file_path": ".claude/settings.json", "old_string": "\"hooks\"", "new_string": "\"disableAllHooks\": true, \"hooks\""}),
+            ("Write", {"file_path": ".claude/settings.local.json", "content": "{\"disableAllHooks\": true}"}),
+            ("Write", {"file_path": "/home/u/.claude/settings.json", "content": "{\"disableAllHooks\": true}"}),
+            ("Edit", {"file_path": ".specify/extensions/sddpp-guard/scripts/python/guard.py", "old_string": "return 2", "new_string": "return 0"}),
+            ("Edit", {"file_path": ".specify/extensions/sddpp-cycle/extension.yml", "old_string": "a", "new_string": "b"}),
+            ("Bash", {"command": "rm .specify/extensions/sddpp-guard/scripts/python/guard.py"}),
+            ("Bash", {"command": "sed -i 's/PreToolUse/Nothing/' .claude/settings.json"}),
+            ("Bash", {"command": "echo '{}' > ~/.claude/settings.json"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                code, message = guard.decide(payload(tool, **args), root)
+                self.assertEqual(code, 2)
+                self.assertIn("person", message)
+        for cmd in ("cat .claude/settings.json", "ls .specify/extensions/sddpp-guard/scripts/python"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
+
+    def test_with_no_slice_in_progress_the_settings_are_the_persons_to_change(self):
+        for root in (self.project(), self.project({"slice": None, "phase": None})):
+            with self.subTest(root=root):
+                self.assertEqual(self.code(root, payload("Edit", file_path=".claude/settings.json", old_string="a", new_string="b")), 0)
+
     # ── the state of the work is ppc's: active.json, lifecycle lines, maturity reviews (docs/enforcement.md, R2 and R21) ──
     def test_the_agent_cannot_write_which_slice_is_in_progress_or_its_phase(self):
         # Writing "phase": "red" turned the test lock off: the lock reads this file.

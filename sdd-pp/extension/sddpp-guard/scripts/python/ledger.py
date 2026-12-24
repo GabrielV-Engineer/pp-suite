@@ -5,7 +5,8 @@
 with exactly that command, and marks it used. Standard library only, like the guard.
 
 This is a guard rail, not a security boundary: it stops an agent that cooperates. The file is written by hooks only, and the guard
-blocks the agent from writing it, but an agent that can edit `.claude/settings.json` could register a hook that writes it.
+blocks the agent from writing it and, while a slice is in progress, from editing `.claude/settings.json`; between slices an agent could
+still register a hook that writes it.
 """
 import json
 import os

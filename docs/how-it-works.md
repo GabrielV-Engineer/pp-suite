@@ -193,7 +193,8 @@ clicked through the whole flow: six panel answers in its ledger were consumed by
 (slice approvals and debt decisions; [report](first-real-project-report.md)). Not tried: pressing No on Claude Code's own
 confirmation, the bypass mode, and `/pp` going on by itself in an interactive session (checked only without interaction, where the
 panel is not available and it asked in the chat). It is a guard rail for an agent that cooperates, not a security
-boundary: an agent that can edit `.claude/settings.json` could register a hook that writes the ledger.
+boundary: while a slice is in progress the guard refuses edits to `.claude/settings.json` and to the installed hooks, but between
+slices, or with a write the guard does not recognise, an agent could register a hook that writes the ledger.
 
 ### Approvals are human-only
 

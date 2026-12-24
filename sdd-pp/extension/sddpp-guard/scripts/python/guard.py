@@ -42,6 +42,13 @@ APPROVAL = re.compile(
     re.IGNORECASE,
 )
 
+# What keeps the hooks running: Claude Code's settings (where the hooks are registered, and where `disableAllHooks` would turn every one
+# off), at the project's level or the user's, and the scripts `ppc init` installs. While a slice is in progress they are the person's alone;
+# between slices the person may change them through the assistant (docs/enforcement.md, R5).
+HOOK_SETTINGS = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$")
+HOOK_SCRIPTS = re.compile(r"(^|/)\.specify/extensions/sddpp-[\w-]+/")
+HOOK_SETTINGS_IN_COMMAND = re.compile(r"\.claude/settings(\.local)?\.json|\.specify/extensions/sddpp-")
+
 # A command that loads `ppc`'s own code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) runs an approval or a decision without the
 # `ppc approve…` command line that APPROVAL looks for. Reading that code, and running `ppc` itself, stay free.
 PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
@@ -224,6 +231,20 @@ def _target(args) -> str:
     return str(args.get("file_path") or args.get("notebook_path") or "").replace("\\", "/")
 
 
+def _switches_hooks_off(payload) -> bool:
+    """True when a tool call would write Claude Code's settings or the installed hook scripts (see HOOK_SETTINGS)."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        return bool(HOOK_SETTINGS.search(target) or HOOK_SCRIPTS.search(target))
+    if tool == "Bash":
+        command = str(args.get("command", ""))
+        return bool(HOOK_SETTINGS_IN_COMMAND.search(command) and writes(command))
+    return False
+
+
 def _writes_the_state(payload, root: Path):
     """What part of the work's state a tool call would write by hand (see ACTIVE_FILE, MATURITY_DIR, LIFECYCLE), or None."""
     if not isinstance(payload, dict):
@@ -347,6 +368,14 @@ def decide(payload, root: Path):
             "record them (ppc approve-slice, ppc approve-red, or an edit by hand)."
         )
 
+    phase, problem = read_phase(root)
+    # While a slice is built, the hooks that hold its rules stay as they are; a broken state file counts as a slice in progress.
+    if (phase is not None or problem) and _switches_hooks_off(payload):
+        return 2, (
+            "SDD.PP guard: a slice is in progress, and this would change what keeps its rules running (Claude Code's settings or the "
+            "installed pp-suite hooks). Only the person changes them while a slice is built: stop and tell the person what you need."
+        )
+
     # The state of the work moves only through `ppc`, whose commands check each step.
     state = _writes_the_state(payload, root)
     if state:
@@ -356,7 +385,6 @@ def decide(payload, root: Path):
             "person."
         )
 
-    phase, problem = read_phase(root)
     if problem is None and (phase not in LOCKED_PHASES or tests_open(root)):
         return 0, ""
     # Either the slice is in a locked phase, or the state file is broken: fail closed for test files.
