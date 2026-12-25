@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { dirname, join } from 'node:path';
 
 export const SEAL = '.git/sddpp/state.seal';
-const LIFECYCLE = /^(status|phase|mode|started_at):/;
+const LIFECYCLE = /^(status|phase|mode|started_at|red_approved_at):/;
 
 const readOr = (path, fallback) => {
   try {

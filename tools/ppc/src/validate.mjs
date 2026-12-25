@@ -53,7 +53,7 @@ export const RULES = {
   C03: 'A red commit touches production code.',
   C04: 'The audit production_lines or test_lines do not match what the commits changed.',
   C05: 'The red commit is not an ancestor of the green commit.',
-  C06: 'A test file changed between the approved red commit and the end of the slice, whether or not the audit lists the commit that changed it.',
+  C06: 'A test file changed between the approved red commit (the one ppc approve-red recorded, else the last listed as red) and the end of the slice, whether or not the audit lists the commit that changed it.',
   C07: 'The test script in package.json changed between the approved red commit and the end of the slice.',
   C08: 'A commit of a slice changes the design (.architect/), or the design changed while the slice was in progress and no change request raised its revision; the design is read-only for a build.',
   C09: 'A commit of a slice changes files that belong to a component the slice does not list.',

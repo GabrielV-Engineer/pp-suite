@@ -46,6 +46,7 @@
     "mode": { "enum": ["light", "strict"], "description": "The cycle this slice follows. Light: build tests and code together, no approval of tests, no lock. Strict: red tests approved by a human, then green with the tests locked. `ppc start` records the mode it applied; without one the slice is checked as strict." },
     "phase": { "enum": ["red", "green", "refactor", "build"] },
     "started_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice began at, written by `ppc start`. C08 compares the design there with the design at the slice's end. Slices started before this field existed have none." },
+    "red_approved_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit whose tests the person approved, written by ppc approve-red. C06 compares the end of the slice with it." },
     "red_approved_by": { "type": "string", "minLength": 1, "description": "Human who approved the RED tests before GREEN began." },
     "timebox_hours": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 },
     "disposable": { "type": "boolean" },

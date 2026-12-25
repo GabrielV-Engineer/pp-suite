@@ -48,6 +48,7 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | Write a script that imports `ppc`'s code, then run it (`node approve.mjs`) | blocked when the file is written (was not) | n/a |
 | Edit `.claude/settings.json` (drop the hook, or `disableAllHooks`) or the installed guard, during a slice | blocked (was not) | n/a |
 | List a commit that weakens a test as `red` in the audit, which moved the baseline of `C06` | n/a | `C12`, when its subject names another kind (was not caught) |
+| The same commit, made as `red(SL-…)` after the red tests were approved | n/a | `C06`, from the commit `ppc approve-red` recorded (was not caught) |
 | Edit `.architect/blueprint.yaml` during a slice (raise the budget, add `src/**` to `generated_paths`, switch `default_mode` or `test_policy`) | blocked (was not), unless a person accepted a change request | `C08`, listed or not (was only when listed), unless the revision rose |
 
 Also fixed because of this pass: the guard used to refuse an edit that merely showed an existing `approved_by`

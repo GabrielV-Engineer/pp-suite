@@ -343,6 +343,9 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       const changed = designChangedWithoutRequest(root, start, tip);
       if (changed.length) add('C08', file, `${s.id}: the design changed while the slice was in progress (${changed.join(', ')}, between ${start.slice(0, 7)} and ${tip.slice(0, 7)}), and no change request raised its revision; the design is read-only for a build: open a change request (ppc change-request) and let Architect.PP revise it`);
     }
+    // The baseline is the commit the person approved, when `ppc approve-red` recorded it: a later commit made as red does not move it.
+    const approvedAt = s.red_approved_at ? resolve(root, s.red_approved_at) : null;
+    if (approvedAt) lastRed = approvedAt;
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
       const changed = testPathsChanged(root, lastRed, tip, generated).filter((p) => !reported.has(p));
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);

@@ -93,6 +93,8 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 - A slice's audit may carry `measurements`: what the project's measuring command printed for each performance or usability target the slice names (`qa`, `command`, `value`, and `met`, the auditor's reading; `ppc finish` checks the shape, not `met`).
 - A slice may carry `estimate`: the production lines it is expected to change (`production_lines`) and how that was reckoned, per acceptance criterion (`basis`). `/pp-plan` writes it; `B02` warns while a slice still to be built is estimated over the budget, and its card says so before it is approved; a closed slice's card shows it beside what was measured. Optional: slices planned before the field have none.
 - `finish` writes `closed_on`, the day the slice closed (a slice closed before this field existed has none).
+- `approve-red` writes `red_approved_at`, the commit whose tests the person approved; `C06` compares the end of the slice with it, so a
+  later commit made as red does not move that baseline.
 - `start` writes `started_at`, the commit the slice began at; `C08` compares the design there with the design at the slice's end, and
   `stop` removes it (a slice started before this field existed has none, and is checked on its listed commits only).
 - A closed slice may carry `glanced_by` and `glanced_on`: a person looked at what it built, as a user would meet it (the
@@ -211,7 +213,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C03` | error | A red commit touches production code. (`ppc check-git`) |
 | `C04` | error | The audit `production_lines` or `test_lines` do not match what the commits changed. (`ppc check-git`) |
 | `C05` | error | The red commit is not an ancestor of the green commit. (`ppc check-git`) |
-| `C06` | error | A test file changed between the approved red commit and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
+| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
 | `C07` | error | The test script in `package.json` changed between the approved red commit and the end of the slice. (`ppc check-git`) |
 | `C08` | error | A commit of a slice changes the design (`.architect/`), or the design changed while the slice was in progress (from `started_at` to its end) and no change request raised the blueprint's revision. The design is read-only for a build: open a change request. Naming `app.check` (`ppc app-check`) and a redraw that was due when the slice began are not changes. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |

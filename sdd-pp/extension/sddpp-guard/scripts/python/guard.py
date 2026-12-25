@@ -86,11 +86,11 @@ MATURITY_DIR = ".sddpp/maturity/"
 # state is unknown. `_state_text` must build the same text as `stateText` in seal.mjs (tools/ppc/test/seal.test.mjs runs both).
 SEAL_DIR = ".git/sddpp/"
 SEAL_FILE = SEAL_DIR + "state.seal"
-SEAL_LINE = re.compile(r"(status|phase|mode|started_at):")
+SEAL_LINE = re.compile(r"(status|phase|mode|started_at|red_approved_at):")
 LIFECYCLE = (
     # (folder, pattern for one line of the file, pattern for a command line that writes it)
-    (".sddpp/slices/", re.compile(r"^\s*(phase|mode|started_at)\s*:|^\s*status\s*:(?!\s*[\"']?planned[\"']?\s*$)"),
-     re.compile(r"\b(phase|mode|started_at)\s*:|\bstatus\s*:(?!\s*[\"']?planned\b)")),
+    (".sddpp/slices/", re.compile(r"^\s*(phase|mode|started_at|red_approved_at)\s*:|^\s*status\s*:(?!\s*[\"']?planned[\"']?\s*$)"),
+     re.compile(r"\b(phase|mode|started_at|red_approved_at)\s*:|\bstatus\s*:(?!\s*[\"']?planned\b)")),
     (".sddpp/change-requests/", re.compile(r"^\s*status\s*:(?!\s*[\"']?open[\"']?\s*$)"), re.compile(r"\bstatus\s*:(?!\s*[\"']?open\b)")),
 )
 

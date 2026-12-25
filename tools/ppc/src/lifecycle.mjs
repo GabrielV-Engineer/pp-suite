@@ -182,6 +182,7 @@ export function stop(root, id) {
       doc.delete('phase');
       doc.delete('mode');
       doc.delete('started_at');
+      doc.delete('red_approved_at');
     });
     writeActive(root, null, null);
     ensureValid(root);
@@ -540,6 +541,9 @@ export function approveRed(root, by) {
 
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('red_approved_by', by.trim());
+      // The tests the person approved: C06 compares the end of the slice with this commit, not with a commit the agent named red.
+      const head = headSha(root);
+      if (head) doc.set('red_approved_at', head);
       doc.set('phase', 'green');
     });
     writeActive(root, s.id, 'green');
