@@ -435,6 +435,14 @@ def decide(payload, root: Path):
                     "cannot be used do they run the command themselves."
                 )
 
+    if isinstance(payload, dict) and payload.get("tool_name") in FILE_TOOLS:
+        # The same import written into a script that the shell runs later (`node approve.mjs`), where the command line shows nothing.
+        text = _written_text(payload.get("tool_input") or {})
+        if PPC_CODE.search(text) and LOADS_CODE.search(text):
+            return 2, (
+                "SDD.PP guard: this file would load ppc's own code, which goes around the ppc command line the guard reads. Run the `ppc` "
+                "command instead; a human-only one goes through the question panel."
+            )
     if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
         command = without_inert_text((payload.get("tool_input") or {}).get("command", ""))
         if PPC_CODE.search(command) and LOADS_CODE.search(command):

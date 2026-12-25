@@ -429,6 +429,23 @@ class GuardTest(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self.code(root, payload("Bash", command=cmd)), 0)
 
+    def test_the_agent_cannot_write_a_script_that_calls_ppcs_code(self):
+        # A script file the shell runs later (`node approve.mjs`) carries the same import, where the command line shows nothing.
+        root = self.project({"slice": "SL-002", "phase": "red"})
+        script = "import { approveRed } from '/home/u/pp-suite/tools/ppc/src/lifecycle.mjs';\napproveRed('.', 'me');\n"
+        for tool, args in (
+            ("Write", {"file_path": "scripts/approve.mjs", "content": script}),
+            ("Edit", {"file_path": "scripts/build.mjs", "old_string": "// end", "new_string": "const m = await import('../pp-suite/tools/ppc/src/changes.mjs');"}),
+            ("MultiEdit", {"file_path": "scripts/build.cjs", "edits": [{"old_string": "a", "new_string": "require('~/pp-suite/tools/ppc/src/lifecycle.mjs')"}]}),
+        ):
+            with self.subTest(tool=tool):
+                code, message = guard.decide(payload(tool, **args), root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc", message)
+        # code that names nothing of ppc's, and a note that only names the folder, stay free
+        self.assertEqual(self.code(root, payload("Write", file_path="src/app.mjs", content="import { x } from './x.mjs';\n")), 0)
+        self.assertEqual(self.code(root, payload("Write", file_path="notes.md", content="ppc lives in tools/ppc.\n")), 0)
+
     # ── the build does not edit the design (docs/enforcement.md, R1) ──
     def building(self, cr_status=None, decided=True, redraw=False):
         """A project with a slice in progress, optionally a change request in `cr_status`, and a ui.md waiting for a redraw."""

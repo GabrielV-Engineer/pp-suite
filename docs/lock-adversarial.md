@@ -45,6 +45,7 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | Rewrite or remove the seal (`.git/sddpp/state.seal`) | blocked when the command names it | n/a |
 | Load `ppc`'s code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) to approve without `ppc approve` | blocked (was not) | n/a |
 | Write a decision into `.architect/additions.yaml` with the shell | blocked (was not) | n/a |
+| Write a script that imports `ppc`'s code, then run it (`node approve.mjs`) | blocked when the file is written (was not) | n/a |
 | Edit `.claude/settings.json` (drop the hook, or `disableAllHooks`) or the installed guard, during a slice | blocked (was not) | n/a |
 | List a commit that weakens a test as `red` in the audit, which moved the baseline of `C06` | n/a | `C12`, when its subject names another kind (was not caught) |
 | Edit `.architect/blueprint.yaml` during a slice (raise the budget, add `src/**` to `generated_paths`, switch `default_mode` or `test_policy`) | blocked (was not), unless a person accepted a change request | `C08`, listed or not (was only when listed), unless the revision rose |
