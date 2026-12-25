@@ -160,6 +160,55 @@ function designChangedWithoutRequest(root, start, tip) {
   return changed;
 }
 
+const BLUEPRINT = '.architect/blueprint.yaml';
+const yamlAt = (root, rev, path) => {
+  try {
+    return parse(textAt(root, rev, path) ?? '') ?? null;
+  } catch {
+    return null;
+  }
+};
+const decided = (v) => typeof v === 'string' && v.trim() !== '';
+
+/** At `sha`, a person decided the revision `from` → higher: a change request opened at `from`, accepted or applied with its decided_by,
+ * or a cut chosen in additions.yaml (decision: cut, decided_by) that this commit carried out (applied went true). */
+function revisionDecided(root, sha, from) {
+  let requests = [];
+  try {
+    requests = git(root, ['ls-tree', '--name-only', '-z', `${sha}:.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
+  } catch {
+    // no change requests at that commit
+  }
+  for (const name of requests) {
+    const cr = frontOf(textAt(root, sha, `.sddpp/change-requests/${name}`))?.data;
+    if (cr && Number(cr.blueprint_revision) === from && ['accepted', 'applied'].includes(cr.status) && decided(cr.decided_by)) return true;
+  }
+  const before = new Map((yamlAt(root, `${sha}^`, '.architect/additions.yaml')?.additions ?? []).map((a) => [a?.id, a]));
+  return (yamlAt(root, sha, '.architect/additions.yaml')?.additions ?? []).some((a) => a?.decision === 'cut' && decided(a.decided_by) && a.applied === true && before.get(a.id)?.applied !== true);
+}
+
+/**
+ * C14: once a slice has started (the earliest `started_at`), each commit that changes the blueprint raises its revision, and a person
+ * decided that revision (docs/enforcement.md, R1). Between slices the guard leaves the design open to the design phases, and this is what
+ * keeps a budget, `generated_paths` or the default cycle from changing there unseen. Slices started before `started_at` existed: nothing.
+ */
+export function blueprintChanges(model, root) {
+  const starts = model.slices.map((e) => e.data?.started_at).filter(Boolean).map((sha) => resolve(root, sha)).filter(Boolean);
+  if (!starts.length) return [];
+  const first = starts.find((a) => starts.every((b) => isAncestor(root, a, b)));
+  if (!first) return [];
+  const out = [];
+  const commits = git(root, ['rev-list', '--reverse', '--first-parent', `${first}..HEAD`, '--', BLUEPRINT]).split('\n').filter(Boolean);
+  for (const sha of commits) {
+    const before = revisionAt(root, `${sha}^`);
+    const after = revisionAt(root, sha);
+    const short = sha.slice(0, 7);
+    if (!(after > before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} changes the blueprint without raising its revision, after a slice has started; the design changes through a change request a person decides (ppc change-request, then /pp-change), which raises the revision` });
+    else if (!revisionDecided(root, sha, before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} raises the blueprint's revision from ${before} to ${after}, and no change request opened at revision ${before} was decided by a person (decided_by), nor a cut in additions.yaml; the design changes through a change request a person decides (ppc change-request, then /pp-change)` });
+  }
+  return out;
+}
+
 /** A fix's `## Reproduction` section, unless it says the bug is not reproduced yet (then /pp-build stops and asks the person). */
 function reproducible(body) {
   const section = /^##\s+Reproduction\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? '')?.[1];
@@ -312,5 +361,6 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     }
     if (first.red && first.green && !isAncestor(root, first.red, first.green)) add('C05', file, `${s.id}: the red commit ${first.red.slice(0, 7)} is not an ancestor of the green commit ${first.green.slice(0, 7)}`);
   }
+  out.push(...blueprintChanges(model, root));
   return out;
 }

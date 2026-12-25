@@ -299,7 +299,8 @@ function withGate(r, min = 0.8) {
   const blueprint = read(r.dir, '.architect/blueprint.yaml')
     .replace(/(max_slice_production_lines: \d+)/, `$1\n  min_mutation_score: ${min}`)
     .replace(/^revision: (\d+)/m, (_, n) => `revision: ${Number(n) + 1}`);
-  r.commit('docs(design): a mutation gate (CR applied)', { '.architect/blueprint.yaml': blueprint });
+  const request = '---\nid: CR-0002\ntitle: A mutation gate for the slices\nstatus: applied\nraised_by: SL-001\nblueprint_revision: 1\ndecided_by: reviewer\naffects:\n  quality_attributes: [QA-001]\n---\n\n## Problem\n\nThe tests should kill most mutants.\n';
+  r.commit('docs(design): a mutation gate (CR applied)', { '.architect/blueprint.yaml': blueprint, '.sddpp/change-requests/CR-0002-mutation-gate.md': request });
   return r;
 }
 

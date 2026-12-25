@@ -60,6 +60,7 @@ export const RULES = {
   C10: 'A commit named for a slice (build, red, green, refactor or structural) changes hand-written code and is not in its audit.',
   C11: 'A commit of a slice changes source code in a folder that no component claims, when the components declare paths.',
   C12: 'An audited commit is listed under a kind its subject does not name for the slice (red, green, refactor, build or structural).',
+  C14: 'After a slice has started, a commit changes the blueprint without raising its revision, or raises it with no change request or cut a person decided.',
   C13: 'A light-cycle fix slice changes production code before a commit of its own that adds the test reproducing the bug.',
   A01: 'An ADR lacks a required section.',
   W01: 'A work slice does not state what it leaves out of scope.',

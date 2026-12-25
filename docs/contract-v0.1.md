@@ -219,6 +219,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C11` | warning | A commit of a slice changes source code (by extension: `.ts`, `.py`, `.sql`, `.css` and the like) in a folder that no component's `paths` claim. Files at the root, documentation, data, workflows and tests are left out. Opt-in like `C09`: nothing when no component declares `paths`. A heuristic, so `ppc finish` does not refuse a close over it. |
 | `C12` | error | An audited commit is listed under a kind its subject does not name for the slice: a `red` commit is `red(SL-…)`, a `green` one `green(SL-…)`, and so on (`structural` may also be `refactor(SL-…)`; `docs` is not read). The kind comes from the commit, not from the audit. |
 | `C13` | error | A `fix` slice in the light cycle changes production code before a commit that adds the test reproducing the bug and no production code. Read only for slices with `started_at`, and not when its `## Reproduction` says `not reproduced yet`. That the test failed is not something git shows. |
+| `C14` | error | Once a slice has started (the earliest `started_at`), a commit changes `.architect/blueprint.yaml` without raising its `revision`, or raises it with nothing a person decided behind it: a change request opened at the revision before, `accepted` or `applied`, with `decided_by`; or a cut in `additions.yaml` (`decision: cut`, `decided_by`) that the commit carried out. `ppc start` refuses a slice while this fires, and `ppc finish` refuses a close. Read along the first parent; nothing for projects whose slices have no `started_at`. |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -285,7 +286,8 @@ of the repository the project lives in, for every slice that has an audit:
 - a commit named for the slice (`build(SL-…)`, `red(SL-…)`, ...) that changes hand-written code is in the audit (`C10`);
 - a commit changes no source code in a folder that no component claims (`C11`, a warning);
 - each audited commit's kind is the one its subject names for the slice (`C12`);
-- a light-cycle `fix` commits the test that reproduces its bug before any production code (`C13`).
+- a light-cycle `fix` commits the test that reproduces its bug before any production code (`C13`);
+- once a slice has started, the blueprint changes only by a revision a person decided (`C14`).
 
 ### Mode: light and strict
 

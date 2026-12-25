@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { Document, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
-import { checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
+import { blueprintChanges, checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
 import { generatedGlobs } from './testpaths.mjs';
@@ -124,6 +124,9 @@ export function start(root, id) {
     if (busy) fail(`${busy.data.id} is already in progress; finish it first (one slice at a time)`);
     const unfinished = (s.depends_on ?? []).filter((d) => model.slices.find((x) => x.data.id === d)?.data.status !== 'done');
     if (unfinished.length) fail(`${id} depends on unfinished ${unfinished.join(', ')}`);
+    // A slice is checked against the blueprint: one changed since the last slice without a person's decision is not its design (R1).
+    const undecided = blueprintChanges(model, root);
+    if (undecided.length) fail(`the blueprint changed without a decision, so ${id} would be checked against a design nobody chose:\n${describe(undecided)}`);
 
     const mode = modeOf(model.blueprint.data, s);
     const phase = initialPhase(s.type, mode);
