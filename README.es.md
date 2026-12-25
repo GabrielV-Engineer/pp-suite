@@ -24,7 +24,7 @@ después del inicio todavía puedes decir qué se decidió, quién lo decidió y
 - **Qué haces tú:** escribes **`/pp`** en el chat. El agente avanza solo hasta que una decisión es tuya, y entonces te
   pregunta en un panel, con una línea por opción que dice qué pasa si la eliges.
 
-Sigue con: [cómo usarlo](docs/how-to-use.md) (una primera sesión) · [cómo funciona](docs/how-it-works.md) · [comandos](docs/commands.md).
+Sigue con: [cómo usarlo](docs/how-to-use.md) (una primera sesión) · [cómo funciona](docs/how-it-works.md) · [comandos](docs/commands.md) · [qué impone cada regla](docs/enforcement.md).
 Esos documentos están en inglés.
 
 ## El problema que resuelve
@@ -38,9 +38,10 @@ Los agentes de IA escriben código rápido. Lo que sale mal no es la primera hor
   lleva una tarde.
 - **O lo contrario:** tantos documentos y pasos que revisar cuesta más que escribir el código.
 
-pp-suite responde a cada uno con algo que una herramienta puede verificar: un diseño que la construcción no puede
-editar, rebanadas con una cerca, tests que el agente no puede debilitar, un registro de deuda, y decisiones escritas
-junto al trabajo.
+pp-suite responde a cada uno con un hook que detiene el paso o una verificación que lee git: un diseño que la
+construcción no puede editar, rebanadas con una cerca, tests que el agente no puede debilitar, un registro de deuda, y
+decisiones escritas junto al trabajo. Algunas reglas piden criterio y solo se piden; [qué impone cada regla](docs/enforcement.md)
+dice cuáles.
 
 Los desarrolladores con experiencia ya trabajan así. En un estudio de 13 profesionales observados y 99 encuestados,
 ["conservan su autonomía en el diseño y la implementación del software"](https://arxiv.org/abs/2512.14012) en vez de hacer
@@ -52,7 +53,7 @@ forma por defecto y deja registro de ello.
 | Dónde ocurre | Qué sale mal | Lo reporta | Qué hace pp-suite |
 |---|---|---|---|
 | Vibe coding, un prompt simple | El agente hace más de lo que se pidió | Nuestras corridas: una petición ambiciosa de una frase produjo 4,6 veces el código de producción y construyó lo que el diseño lista como fuera de alcance; una frase clara no ([informe](docs/experiment-report-2.md)) | Un diseño que la construcción no puede editar; cada rebanada tiene una lista de lo que **no** hace |
-| Cualquier agente que escribe tests | Los tests se saltan, se simulan o se borran para llegar al verde | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) sobre agentes que borran tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (los agentes a veces se saltan o simulan el paso rojo) | En el ciclo estricto los tests aprobados se bloquean, y `ppc check-git` lee la historia en CI. El ciclo ligero no tiene bloqueo, y lo dice |
+| Cualquier agente que escribe tests | Los tests se saltan, se simulan o se borran para llegar al verde | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) sobre agentes que borran tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) (los agentes a veces se saltan o simulan el paso rojo) | En el ciclo estricto los tests aprobados se bloquean, y `ppc check-git` lee la historia en CI, cuando el estándar de CI es `github`. El ciclo ligero no tiene bloqueo, y lo dice |
 | Desarrollo guiado por specs, al pie de la letra | Especificar todo, planificar todo, construir todo: la sorpresa llega al final | Marmelab: ["SDD reminds me of the Waterfall model"](https://marmelab.com/blog/2025/11/12/spec-driven-development-waterfall-strikes-back) (me recuerda al modelo en cascada) | Diseñar una vez, ligero; la rebanada 1 funciona de punta a punta; una rebanada que encuentra el diseño mal abre una solicitud de cambio |
 | Desarrollo guiado por specs, al pie de la letra | Revisar cuesta tanto como escribir | Marmelab: "review time doubles" (el tiempo de revisión se duplica) cuando la spec ya contiene código | El agente escribe los registros y una persona decide: unas 50 decisiones en el proyecto corto. Los registros fueron cerca del 70% de los commits, y ese costo es real |
 | Entregar el volante | Las decisiones que importan salen de tus manos | El estudio de arriba: los profesionales conservan el control del diseño y la implementación | Las aprobaciones son de una persona, un clic en el panel; el agente no puede aprobar por ti |
@@ -112,7 +113,7 @@ la historia real de git.
 
 | Obtienes | Cómo | Evidencia |
 |---|---|---|
-| **Un diseño que sigue siendo tuyo** | El diseño se verifica; una construcción no puede editarlo; un cambio pasa por una solicitud que tú decides | En una prueba lado a lado, Spec Kit solo reescribió el diseño y quitó una regla de la base de datos. pp-suite no, y ahora una verificación lo detecta ([prueba](docs/e2e-test-report.md)) |
+| **Un diseño que sigue siendo tuyo** | El diseño se verifica; durante una rebanada un hook bloquea sus cambios, y `ppc check-git` detecta uno que se haya colado; un cambio pasa por una solicitud que tú decides | En una prueba lado a lado, Spec Kit solo reescribió el diseño y quitó una regla de la base de datos. pp-suite no, y ahora una verificación lo detecta ([prueba](docs/e2e-test-report.md)) |
 | **Piezas pequeñas que siempre funcionan** | La primera rebanada es el sistema más fino que funciona de punta a punta; cada una después añade un comportamiento visible, con una lista de lo que **no** hace | En corridas controladas, una petición ambiciosa de una frase produjo 4,6 veces el código de producción, con funciones que el diseño excluye; una rebanada estrecha lo mantuvo acotado. Una petición clara de una frase igualó a la rebanada y costó menos ([informe](docs/experiment-report-2.md)) |
 | **Tests que el agente no puede debilitar** | En el ciclo estricto, un hook bloquea los cambios a los tests que aprobaste; en cualquier ciclo, `ppc check-git` verifica la auditoría de cada rebanada contra los commits reales | Los tests del guardián y del verificador corren en cada push |
 | **Deuda que no se olvida** | Cada atajo se vuelve una entrada en `.sddpp/debt.yaml`; una persona la decide, y se puede asignar a la rebanada que la paga | En el proyecto corto de abajo se pagaron 18 de 34 entradas y cada una de las demás tiene una decisión |
@@ -241,7 +242,7 @@ una parte de eso. No copiamos código de ninguna, salvo el mapa de Floorplan, ad
 
 | Construido sobre | Qué aporta al flujo | Por qué esta |
 |---|---|---|
-| **[Claude Code](https://code.claude.com)** | Donde todo corre: las skills llevan cada paso y los hooks hacen cumplir las reglas | Un hook corre siempre; una petición en un prompt se puede olvidar. Hacer cumplir es lo que evita que el agente se desvíe, y los hooks de Claude Code lo hacen posible |
+| **[Claude Code](https://code.claude.com)** | Donde todo corre: las skills llevan cada paso y los hooks hacen cumplir las reglas | Un hook corre siempre; una petición en un prompt se puede olvidar: un estudio vio que los agentes cumplían cerca de la mitad de las reglas dadas solo en el prompt ([paper](https://arxiv.org/abs/2612.12229)). Hacer cumplir es lo que evita que el agente se desvíe, y los hooks de Claude Code lo hacen posible |
 | **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | La entrevista de diseño | Hace las preguntas correctas y verifica versiones en vivo, así el agente parte de hechos y no de suposiciones. Conservamos su diseño y dejamos su plan de construcción, ordenado por capas |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | El instalador que pone nuestras skills y hooks en un proyecto | Es muy usado y ya hace bien este trabajo, así que construimos sobre él en vez de rehacerlo. Fijamos una versión probada |
 | **Node y git simples** (`ppc`) | Las verificaciones, los tamaños, a quién le toca | Las reglas deben responder igual cada vez, así que son código común, no el juicio del agente; git es el registro de lo que realmente pasó |

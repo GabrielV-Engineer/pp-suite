@@ -23,7 +23,7 @@ still say what was decided, by whom and why.
 - **What you do:** type **`/pp`** in the chat. The agent goes on by itself until a decision is yours, then asks you in
   a question panel, with one line per option saying what happens if you pick it.
 
-Read next: [how to use it](docs/how-to-use.md) (a first session) · [how it works](docs/how-it-works.md) · [commands](docs/commands.md).
+Read next: [how to use it](docs/how-to-use.md) (a first session) · [how it works](docs/how-it-works.md) · [commands](docs/commands.md) · [what enforces each rule](docs/enforcement.md).
 
 ## The problem it solves
 
@@ -35,8 +35,9 @@ AI agents write code fast. What goes wrong is not the first hour; it is week two
   an afternoon to answer.
 - **Or the opposite:** so many documents and steps that reviewing takes longer than writing the code.
 
-pp-suite answers each one with something a tool can check: a design the build cannot edit, slices with a fence, tests
-the agent cannot weaken, a debt register, and decisions written next to the work.
+pp-suite answers each one with a hook that stops the step or a check that reads git: a design the build cannot edit,
+slices with a fence, tests the agent cannot weaken, a debt register, and decisions written next to the work. A few
+rules need judgement and are only asked; [what enforces each rule](docs/enforcement.md) says which.
 
 Experienced developers already work this way. In a study of 13 observed and 99 surveyed professionals, they
 ["retain their agency in software design and implementation"](https://arxiv.org/abs/2512.14012) instead of vibe coding. pp-suite
@@ -47,7 +48,7 @@ makes that the default and leaves a record of it.
 | Where it happens | What goes wrong | Reported by | What pp-suite does |
 |---|---|---|---|
 | Vibe coding, a plain prompt | The agent does more than was asked | Our runs: an ambitious one-sentence request produced 4.6 times the production code and built what the design lists as non-goals; a clear sentence did not ([report](docs/experiment-report-2.md)) | A design the build cannot edit; each slice has a "does not" list |
-| Any agent that writes tests | Tests are skipped, faked or deleted to reach green | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) on agents deleting tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | In the strict cycle the approved tests are locked, and `ppc check-git` reads the history in CI. The light cycle has no lock, and says so |
+| Any agent that writes tests | Tests are skipped, faked or deleted to reach green | [Kent Beck](https://www.kentbeck.com/summaries/augmented-coding-beyond-the-vibes/) on agents deleting tests; Böckeler: ["agents still sometimes skipped or faked the red step"](https://martinfowler.com/articles/exploring-gen-ai/tdd-in-the-agent-loop.html) | In the strict cycle the approved tests are locked, and `ppc check-git` reads the history in CI, once the CI standard is `github`. The light cycle has no lock, and says so |
 | Spec-driven, to the letter | Specify all, plan all, build all: the surprise comes at the end | Marmelab: ["SDD reminds me of the Waterfall model"](https://marmelab.com/blog/2025/11/12/spec-driven-development-waterfall-strikes-back) | Design once, lightly; slice 1 runs end to end; a slice that finds the design wrong opens a change request |
 | Spec-driven, to the letter | Reviewing costs as much as writing | Marmelab: "review time doubles" when the spec already contains code | The agent writes the records and a person decides: about 50 decisions in the short project. The records were about 70% of the commits, and that cost is real |
 | Handing over the wheel | The decisions that matter leave your hands | The study above: professionals keep control of design and implementation | Approvals are a person's, one click in the panel; the agent cannot approve for you |
@@ -106,7 +107,7 @@ the real git history.
 
 | You get | How | Evidence |
 |---|---|---|
-| **A design that stays yours** | The design is checked; a build cannot edit it; a change goes through a request that you decide | In a side-by-side test, Spec Kit alone rewrote the design and dropped a database rule. pp-suite did not, and a check now catches it ([test](docs/e2e-test-report.md)) |
+| **A design that stays yours** | The design is checked; during a slice a hook blocks edits to it, and `ppc check-git` catches one that got through; a change goes through a request that you decide | In a side-by-side test, Spec Kit alone rewrote the design and dropped a database rule. pp-suite did not, and a check now catches it ([test](docs/e2e-test-report.md)) |
 | **Small pieces that always run** | The first slice is the thinnest system that runs end to end; each next one adds one visible behavior, with a list of what it does **not** do | In controlled runs, an ambitious one-sentence request produced 4.6 times the production code, with features the design excludes; a narrow slice kept it bounded. A clear one-sentence request did as well as the slice, and cost less ([report](docs/experiment-report-2.md)) |
 | **Tests the agent cannot weaken** | In the strict cycle, a hook blocks edits to the tests you approved; in every cycle, `ppc check-git` verifies each slice's audit against the real commits | Unit tests for the guard and the checker run on every push |
 | **Debt that is not forgotten** | Every shortcut becomes an entry in `.sddpp/debt.yaml`; a person decides it, and it can be scheduled into the slice that pays it | In the short project below, 18 of 34 entries were paid and each of the rest has a decision |
@@ -230,7 +231,7 @@ research quoted above) are in [where the ideas come from](docs/ideas.md).
 
 | Built on | What it brings to the workflow | Why this one |
 |---|---|---|
-| **[Claude Code](https://code.claude.com)** | Where everything runs: skills carry each step, hooks enforce the rules | A hook runs every time; a request in a prompt can be forgotten. Enforcement is what keeps the agent from drifting, and Claude Code's hooks make it possible |
+| **[Claude Code](https://code.claude.com)** | Where everything runs: skills carry each step, hooks enforce the rules | A hook runs every time; a request in a prompt can be forgotten: one study found agents followed about half of the rules given only in the prompt ([paper](https://arxiv.org/abs/2612.12229)). Enforcement is what keeps the agent from drifting, and Claude Code's hooks make it possible |
 | **[The Architect](https://github.com/soyenriquerocha/the-architect)** (Enrique Rocha) | The design interview | It asks the right questions and checks versions live, so the agent starts from facts instead of guesses. We keep its design and drop its build plan, which is ordered by layers |
 | **[Spec Kit](https://github.com/github/spec-kit)** (GitHub) | The installer that puts our skills and hooks into a project | It is widely used and already does this job well, so we build on it instead of rebuilding it. We pin one tested version |
 | **Plain Node and git** (`ppc`) | The checks, the sizes, whose turn it is | Rules must answer the same way every time, so they are ordinary code, not the agent's judgment; git is the record of what really happened |
