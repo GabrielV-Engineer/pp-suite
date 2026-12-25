@@ -11,6 +11,7 @@ Standard library only, on purpose: it must run anywhere the agent runs.
 This is a guard rail, not a security boundary. It stops an agent that cooperates; it does not stop
 one that looks for a way around (see docs/spike-findings.md). CI is the real check.
 """
+import hashlib
 import json
 import re
 import sys
@@ -80,6 +81,12 @@ TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 # maturity reviews are written by `ppc maturity --record` from the reviewer's answers.
 ACTIVE_FILE = ".sddpp/active.json"
 MATURITY_DIR = ".sddpp/maturity/"
+# The seal of the live state, written by `ppc` after each transition (tools/ppc/src/seal.mjs): a digest of active.json and the lifecycle lines
+# of the slice in progress. A state that no longer matches it was changed by another hand, however the command was written, so the lock
+# state is unknown. `_state_text` must build the same text as `stateText` in seal.mjs (tools/ppc/test/seal.test.mjs runs both).
+SEAL_DIR = ".git/sddpp/"
+SEAL_FILE = SEAL_DIR + "state.seal"
+SEAL_LINE = re.compile(r"(status|phase|mode|started_at):")
 LIFECYCLE = (
     # (folder, pattern for one line of the file, pattern for a command line that writes it)
     (".sddpp/slices/", re.compile(r"^\s*(phase|mode|started_at)\s*:|^\s*status\s*:(?!\s*[\"']?planned[\"']?\s*$)"),
@@ -163,8 +170,44 @@ TEST_SCRIPT = re.compile(r"[\"']test[\"']\s*:")
 NPM_TEST_SCRIPT = re.compile(r"\bnpm\s+(pkg\s+(set|delete)\s+scripts\.test|set-script\s+test)", re.IGNORECASE)
 
 
+def _read(path: Path, fallback):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return fallback
+
+
+def _state_text(root: Path) -> str:
+    """active.json as written, then the lifecycle lines of the slice it names: what `ppc` seals (seal.mjs, stateText)."""
+    active = _read(root / ".sddpp" / "active.json", "")
+    try:
+        data = json.loads(active)
+    except ValueError:
+        data = None
+    slice_id = data.get("slice") if isinstance(data, dict) else None
+    lines = []
+    if isinstance(slice_id, str) and slice_id:
+        folder = root / ".sddpp" / "slices"
+        try:
+            names = sorted(p.name for p in folder.iterdir())
+        except OSError:
+            names = []
+        name = next((n for n in names if n == slice_id + ".md" or n.startswith(slice_id + "-")), None)
+        front = re.match(r"---\n([\s\S]*?)\n---", _read(folder / name, "") if name else "")
+        lines = [line for line in front.group(1).split("\n") if SEAL_LINE.match(line)] if front else []
+    return active + "\0" + "\n".join(lines)
+
+
+def seal_broken(root: Path) -> bool:
+    """True when `ppc` sealed the state and it no longer matches. No seal: nothing is known, and the state is trusted as before."""
+    sealed = _read(root / SEAL_FILE, None)
+    return sealed is not None and sealed.strip() != hashlib.sha256(_state_text(root).encode("utf-8")).hexdigest()
+
+
 def read_phase(root: Path):
     """Return (phase, problem). `problem` is set when the state file exists but cannot be trusted."""
+    if seal_broken(root):
+        return None, "the state of the work (.sddpp/active.json, or the lifecycle lines of the slice in progress) changed outside ppc since its last transition"
     state = root / ".sddpp" / "active.json"
     try:
         raw = state.read_text(encoding="utf-8")
@@ -300,6 +343,8 @@ def _writes_the_state(payload, root: Path):
             return "which slice is in progress and its phase (.sddpp/active.json)"
         if MATURITY_DIR in "/" + target:
             return "a maturity review (.sddpp/maturity/)"
+        if SEAL_DIR in "/" + target:
+            return "the seal of the state (.git/sddpp/)"
         for folder, line, _ in LIFECYCLE:
             if folder in "/" + target and _adds_a_line(args, root, target, line):
                 return f"the status, phase or mode of a file in {folder}"
@@ -307,7 +352,8 @@ def _writes_the_state(payload, root: Path):
     if tool == "Bash":
         command = str(args.get("command", ""))
         for name, what in ((ACTIVE_FILE, "which slice is in progress and its phase (.sddpp/active.json)"),
-                           (MATURITY_DIR, "a maturity review (.sddpp/maturity/)")):
+                           (MATURITY_DIR, "a maturity review (.sddpp/maturity/)"),
+                           (SEAL_DIR, "the seal of the state (.git/sddpp/)")):
             # As for the recorder's files: naming it in text, or reading it into another plain path, writes nothing.
             visible = without_other_redirects(without_inert_text(command), name)
             if name in visible and writes(visible):

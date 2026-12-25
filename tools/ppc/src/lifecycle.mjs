@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { Document, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
+import { SEAL_BROKEN, sealBroken, writeSeal } from './seal.mjs';
 import { blueprintChanges, checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
@@ -51,9 +52,13 @@ function restore(root, snap) {
   }
 }
 export function transact(root, work) {
+  // A state changed by another hand since the last transition is not a state to go on from (seal.mjs, R2).
+  if (sealBroken(root)) fail(SEAL_BROKEN);
   const snap = snapshot(root);
   try {
-    return work();
+    const result = work();
+    writeSeal(root);
+    return result;
   } catch (error) {
     restore(root, snap);
     throw error;

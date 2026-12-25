@@ -597,6 +597,34 @@ class GuardTest(unittest.TestCase):
         # the problem and the proposal are the agent's to write
         self.assertEqual(self.code(root, payload("Edit", file_path=cr, old_string="---\n", new_string="---\n## Problem\n")), 0)
 
+    # ── the seal of the live state (tools/ppc/src/seal.mjs; tools/ppc/test/seal.test.mjs runs ppc and the guard together) ──
+    def sealed(self, state):
+        root = self.project(state=state)
+        (root / ".git" / "sddpp").mkdir(parents=True)
+        digest = guard.hashlib.sha256(guard._state_text(root).encode("utf-8")).hexdigest()
+        (root / ".git" / "sddpp" / "state.seal").write_text(digest + "\n")
+        return root
+
+    def test_the_agent_cannot_write_the_seal(self):
+        root = self.project()
+        for tool, args in (
+            ("Write", {"file_path": ".git/sddpp/state.seal", "content": "0" * 64}),
+            ("Bash", {"command": "rm .git/sddpp/state.seal"}),
+            ("Bash", {"command": "echo 00 > .git/sddpp/state.seal"}),
+        ):
+            with self.subTest(tool=tool, args=args):
+                self.assertEqual(self.code(root, payload(tool, **args)), 2)
+        self.assertEqual(self.code(root, payload("Bash", command="cat .git/sddpp/state.seal")), 0)
+
+    def test_a_state_removed_by_another_hand_keeps_the_tests_locked(self):
+        # Deleting active.json used to read as "no slice in progress", which opens everything.
+        root = self.sealed({"slice": "SL-002", "phase": "green"})
+        self.assertEqual(self.code(root, payload("Edit", file_path="tests/a.test.js")), 2)
+        (root / ".sddpp" / "active.json").unlink()
+        code, message = guard.decide(payload("Edit", file_path="tests/a.test.js"), root)
+        self.assertEqual(code, 2)
+        self.assertIn("changed outside ppc", message)
+
     def test_the_agent_cannot_write_a_maturity_review(self):
         # The reviewer's answers reach the file through `ppc maturity --record`; a hand-written file skips the reviewer.
         root = self.project()

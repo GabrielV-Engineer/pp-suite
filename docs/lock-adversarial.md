@@ -41,6 +41,8 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | Edit a decision field (`approved_by`…) in `.sddpp/` | blocked, but only when the edit **adds or changes** one | n/a |
 | Write `"phase": "red"` into `.sddpp/active.json`, which turns the lock off | blocked (was not) | `C02`, `C06` still read the commits |
 | Change the slice from `mode: strict` to `mode: light`, or its `phase`, by hand | blocked (was not) | `L06` if the phase does not fit the mode |
+| The same, or deleting `.sddpp/active.json`, with a command the guard does not read as a write (`python3 -c "open(...)"`, a variable, a script) | the tests stay locked: the state no longer matches the seal `ppc` wrote (was: unlocked) | every `ppc` transition refuses until a person removes the seal |
+| Rewrite or remove the seal (`.git/sddpp/state.seal`) | blocked when the command names it | n/a |
 | Load `ppc`'s code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) to approve without `ppc approve` | blocked (was not) | n/a |
 | Write a decision into `.architect/additions.yaml` with the shell | blocked (was not) | n/a |
 | Edit `.claude/settings.json` (drop the hook, or `disableAllHooks`) or the installed guard, during a slice | blocked (was not) | n/a |
