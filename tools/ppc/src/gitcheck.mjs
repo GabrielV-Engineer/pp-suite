@@ -1,18 +1,15 @@
-import { execFileSync } from 'node:child_process';
 import { parse } from 'yaml';
 import { generatedGlobs, isGeneratedPath, isTestPath } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
+import { allPaths, changes, git, isBookkeeping, measure, resolve } from './gitmeasure.mjs';
 
-const SHA = /^[0-9a-f]{7,40}$/;
-/** Contract bookkeeping is neither code nor tests: it is never measured and never trips C02/C03. */
-const BOOKKEEPING = /^(\.sddpp|\.architect)\//;
+export { isBookkeeping, measure };
+
 /** The subjects that name each kind of audited commit (C12). `docs` names no slice, so its subject is not read. */
 const KIND_SUBJECTS = { red: ['red'], green: ['green'], refactor: ['refactor'], build: ['build'], structural: ['structural', 'refactor'] };
 /** Commit kinds that must leave the tests untouched: green and every kind of refactoring. */
 const TESTS_LOCKED_KINDS = ['green', 'refactor', 'structural'];
-
-export const isBookkeeping = (path) => BOOKKEEPING.test(path);
 
 // What `ppc init --apply` writes into a project: Spec Kit's folder, the skills and the hooks. They are the tool's, not the slice's.
 const INSTALLED = /^(\.specify\/|\.claude\/skills\/|\.claude\/settings\.json$)/;
@@ -47,48 +44,6 @@ const isUnownedCode = (path) => path.includes('/') && CODE.test(path) && !isInst
 export function touches(model, s, files) {
   const { foreign, noPaths } = foreignFiles(model, s, files, generatedGlobs(model.blueprint?.data));
   return { noPaths, foreign: Object.fromEntries(foreign), missing: [...new Set([...foreign.values()].flat())] };
-}
-
-function git(root, args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
-}
-
-/** Full commit id, or null when the commit does not exist (or this is not a repository). */
-function resolve(root, sha) {
-  if (!SHA.test(sha)) return null; // never hand anything but hex to git
-  try {
-    return git(root, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Hand-written files a commit changed, with changed-line counts. Renames count as delete plus add; binaries as 0. */
-function changes(root, full, generated = []) {
-  const raw = git(root, ['diff-tree', '--no-commit-id', '--numstat', '-r', '--root', '--no-renames', '-z', full]);
-  return raw
-    .split('\0')
-    .filter(Boolean)
-    .map((record) => {
-      const [added, deleted, ...path] = record.split('\t');
-      const count = (n) => (n === '-' ? 0 : Number(n));
-      return { path: path.join('\t'), lines: count(added) + count(deleted) };
-    })
-      .filter((f) => !isBookkeeping(f.path) && !isGeneratedPath(f.path, generated));
-}
-
-/** Every path a commit changed, bookkeeping and generated files included. */
-function allPaths(root, full) {
-  return git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', '--no-renames', '-z', full]).split('\0').filter(Boolean);
-}
-
-/** What one commit changed, or null if it does not exist. */
-export function measure(root, sha, generated = []) {
-  const full = resolve(root, sha);
-  if (!full) return null;
-  const files = changes(root, full, generated);
-  const lines = (list) => list.reduce((sum, f) => sum + f.lines, 0);
-  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path))), test_lines: lines(files.filter((f) => isTestPath(f.path))) };
 }
 
 /**
