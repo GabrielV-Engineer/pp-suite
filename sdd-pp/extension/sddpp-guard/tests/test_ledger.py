@@ -320,6 +320,44 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(self.decide(root, command)[0], (2, guard.ASK))
 
+    # ── asking for help and searching are not approvals (issue #1) ───
+    def test_the_help_of_a_human_only_command_is_not_an_approval(self):
+        root = self.project()
+        for command in ("ppc approve --help", "ppc approve-red -h", "ppc approve SL-001 --help", "ppc decide-change --help 2>&1 | head -20",
+                        "cd proj && ppc reread --help"):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(root, command)[0], 0)
+
+    def test_searching_for_the_words_is_not_an_approval(self):
+        root = self.project()
+        for command in ('grep -rn "ppc approve-red" docs', "rg 'ppc approve' docs README.md", 'grep -rn "ppc approve" docs 2>/dev/null | sort -u | head -n 5',
+                        'cat a.md | grep x; grep -c "ppc finish SL-001 --budget-reason" log.md', 'grep -rn "ppc approve" docs | grep -v test | wc -l',
+                        'grep "ppc approve" docs/a.md | cut -d: -f1 | sort | uniq -c'):
+            with self.subTest(command=command):
+                self.assertEqual(self.decide(root, command)[0], 0)
+
+    def test_help_and_searches_that_could_approve_are_still_approvals(self):
+        root = self.project()
+        for command in ("ppc approve SL-001 # --help", "ppc approve SL-001 > --help", "ppc approve SL-001 '--help me'", "ppc approve SL-001; ppc --help",
+                        "ppc approve SL-001 && ppc approve --help", "ppc approve --help\nppc approve SL-001",
+                        "ppc approve SL-001 --accept $(echo --help)", "ppc approve SL-001 \\--help",
+                        'grep x y && ppc approve SL-001', 'grep "ppc approve x" y || ppc approve SL-001',
+                        # the text found is run
+                        'grep -h "ppc approve SL-001" notes | sh', 'grep -h "ppc approve SL-001" notes |& sh', 'grep -h "ppc approve SL-001" notes |\nsh',
+                        'grep -h "ppc approve SL-001" notes | head -1 | xargs -I{} sh -c {}', 'eval $(grep -h "ppc approve SL-001" notes)',
+                        'eval $(\ngrep -h "ppc approve SL-001" notes\n)', 'eval "`grep -h \'ppc approve SL-001\' notes`"',
+                        'for i in 1; do\ngrep -h "ppc approve SL-001" notes\ndone | sh', 'bash <(grep -h "ppc approve SL-001" notes)',
+                        '{ grep -h "ppc approve SL-001" notes\n} | sh', 'bash -c "grep -h \'ppc approve SL-001\' notes | sh"',
+                        # the text found is written to a file, which could be run next
+                        'grep -h "ppc approve SL-001" notes > x; sh x', 'grep -h "ppc approve SL-001" notes >&1x; sh 1x',
+                        'grep -h "ppc approve SL-001" notes | sort -o x; sh x', 'grep -h "ppc approve SL-001" notes | uniq - x; sh x',
+                        'grep -h "ppc approve SL-001" notes | tee x; sh x',
+                        # the search itself runs a program, or is not the search it looks like
+                        'rg --pre ./run "ppc approve SL-001" notes', 'rg --p""re=./run "ppc approve SL-001" notes', 'rg --hostname-bin ./run "ppc approve SL-001" notes',
+                        'alias grep=eval\ngrep "ppc approve SL-001"', 'grep "ppc approve SL-001 notes | sh'):
+            with self.subTest(command=command):
+                self.assertIn(self.decide(root, command)[0], (2, guard.ASK))
+
     # ── the agent cannot make the proof itself ───────────────────
     def test_the_agent_cannot_write_the_ledger(self):
         root = self.project()

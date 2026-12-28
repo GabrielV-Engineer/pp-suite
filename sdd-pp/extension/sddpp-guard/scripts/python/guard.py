@@ -14,6 +14,7 @@ one that looks for a way around (see docs/spike-findings.md). CI is the real che
 import hashlib
 import json
 import re
+import shlex
 import sys
 from pathlib import Path
 
@@ -153,6 +154,48 @@ def without_inert_text(command) -> str:
     mention of an approval in them is not mistaken for one."""
     text = INERT_HEREDOC.sub(lambda m: m.group("head") + m.group("end"), str(command))
     return GIT_COMMIT.sub(lambda c: SAFE_MESSAGE.sub(lambda m: m.group("flag") + '""', c.group(0)), text)
+
+
+# Asking `ppc` for help, and searching text, approve nothing (issue #1). `ppc` prints its usage and exits when `--help` or `-h` is one of its
+# arguments, before it looks at the command. `grep` and `rg` only print what they find. Such a pipeline is set aside when every stage after
+# the first is a filter that cannot write a file or run a program: `sort -o` and `uniq in out` write, so only the options listed pass.
+# Anything that could feed the text to a shell, or that this reading could get wrong (an expansion, a group, a loop, a comment, a redirection to a file,
+# an escape, `|&`), leaves the whole command line as it is.
+JOINS_STREAMS = re.compile(r"(?:(?:\d*|&)>>?\s*/dev/null|\d*>&\d)(?=\s|$|[;&|])")
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+NOT_PLAIN = re.compile(r"""[$`(){}<>#\\]|\|&""")
+SHELL_WORDS = re.compile(
+    r"(^|[;&|\n])\s*(for|foreach|while|until|repeat|if|then|elif|else|fi|case|esac|select|do|done|end|function|alias|coproc)\b"
+    r"|RIPGREP_CONFIG_PATH")
+PIPELINE = re.compile(r"""(?:'[^']*'|"[^"]*"|\|(?!\|)|[^'";&|\n])+""")
+HELP = re.compile(r"ppc(?:\s+[\w.-]+)*?\s+(?:--help|-h)(?:\s+[\w.-]+)*")
+FILTER = re.compile(
+    r"(?:head|tail)(?:\s+-(?:[nc]\s*)?\d+)*|wc(?:\s+-[lwcm]+)*|uniq(?:\s+-[cdui]+)*|sort(?:\s+-[bdfghiMnruVk]+[\d,.]*)*"
+    r"""|cut(?:\s+-(?:d\s*(?:'[^']*'|"[^"]*"|[^\s'"])|[fc]\s*[\d,-]+))+""")
+
+
+def _searches(stage) -> bool:
+    try:
+        words = shlex.split(stage)
+    except ValueError:
+        return False
+    if not words or words[0] not in ("grep", "rg"):
+        return False
+    # `rg --pre <program>` and `rg --hostname-bin <program>` run a program.
+    return words[0] == "grep" or not any(word.startswith(("--pre", "--hostname-bin")) for word in words)
+
+
+def _only_shows_text(pipeline) -> bool:
+    first, *rest = [stage.strip() for stage in ledger.segments(pipeline)]
+    return bool(HELP.fullmatch(first) or _searches(first)) and all(FILTER.fullmatch(stage) or _searches(stage) for stage in rest)
+
+
+def without_help_and_searches(command) -> str:
+    """The command line without the pipelines that only print `ppc`'s help or search text (see JOINS_STREAMS and what follows it)."""
+    text = JOINS_STREAMS.sub(" ", command)
+    if NOT_PLAIN.search(text) or SHELL_WORDS.search(text) or re.search(r"['\"]", QUOTED.sub("", text)):
+        return command
+    return PIPELINE.sub(lambda m: " " if _only_shows_text(m.group(0)) else m.group(0), text)
 
 
 # A redirection to a plain path (letters, digits, `.`, `/`, `_`, `-`) other than the file asked about writes something else. A target that is
@@ -423,7 +466,7 @@ def decide(payload, root: Path):
     # Approvals belong to a human, whatever the phase. A human has decided when they picked, in the question panel, the option that
     # names exactly this command (`/pp` asks it that way); that answer is used up by the approval it allows.
     if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
-        command = without_inert_text((payload.get("tool_input") or {}).get("command", ""))
+        command = without_help_and_searches(without_inert_text((payload.get("tool_input") or {}).get("command", "")))
         if APPROVAL.search(command):
             needed = [inv for inv in ledger.invocations(command) if APPROVAL.search(inv)]
             if not (needed and ledger.consume(root, needed, payload.get("session_id"), payload.get("tool_use_id"))):

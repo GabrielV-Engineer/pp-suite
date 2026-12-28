@@ -59,7 +59,7 @@ feature as named, proposed-and-accepted or not named. That tagging was done by t
 | Id | Finding | Verified | Direction |
 |---|---|---|---|
 | F-B1, F-B2 | Between install and hand-off, `ppc next` fails and `ppc session` is silent, against the README's "one command is enough to find your place" | Yes | **Fixed** in `d5ed70a`: both now point at The Architect and the hand-off when pp-suite is installed and `.architect/` is empty |
-| F-E1 | The guard refuses a command that writes text mentioning an approval command | Yes | Not a quick fix: matching the whole command string was a deliberate result of the [adversarial pass](lock-adversarial.md). Issue [#1](https://github.com/GabrielV-Engineer/pp-suite/issues/1) |
+| F-E1 | The guard refuses a command that writes text mentioning an approval command | Yes | Narrowed on 2026-12-28: a `grep` or `rg` that only prints passes; an `echo` still asks. Matching the whole command string was a deliberate result of the [adversarial pass](lock-adversarial.md). Issue [#1](https://github.com/GabrielV-Engineer/pp-suite/issues/1) |
 | F-A1 | The printed fix `ppc init --apply --shim` does not run when `ppc` is not on the PATH | Read in the log only | Print the full path |
 | F-A2 | Only the last of seven project-level `MISSING` lines carries a fix | Read in the log only | One fix for the block |
 | F-A3, F-D1 | No way to install The Architect at the pinned commit; a plugin installed mid-session is not loaded | Read in the log only | Document the order: install it before starting the session |
@@ -121,7 +121,7 @@ guard message all said "prefix it with `!`".
 | F-H4 | `!` does not exist in the VS Code extension; the docs and the guard message promised it | Log, and the owner's own attempts | **Fixed**: the message and the docs say to use a terminal; the guard asks in Claude Code's own prompt in the default and accept-edits modes ([spike](ask-spike.md)); the prompt itself was not seen by a person |
 | F-H5 | `ppc next` skips applying decided cuts | Yes | **Fixed** (`a6f9a1f`) |
 | (new) | The batch decision refused to split an overlapping pair | Yes | **Fixed** (`f137144`); the rule "one recommendation per overlap group" was dropped |
-| F-H3 | The guard blocks `--help` of a human-only command | Log | Open, together with F-E1 for `approve-*`. Issue [#1](https://github.com/GabrielV-Engineer/pp-suite/issues/1) |
+| F-H3 | The guard blocks `--help` of a human-only command | Log | Fixed on 2026-12-28. Issue [#1](https://github.com/GabrielV-Engineer/pp-suite/issues/1) |
 | F-H1 | Nothing checks that the hand-off carried over the risks | Log | Open. Issue [#2](https://github.com/GabrielV-Engineer/pp-suite/issues/2) |
 | F-H2 | No rule for interview proposals the person accepted; 11 went unflagged | Log | **Decided 2026-11-19** ([#3](https://github.com/GabrielV-Engineer/pp-suite/issues/3)): an accepted proposal is asked, so it is not flagged; the hand-off names them in its report. Text only, tested |
 | F-S1 | Planning a subset of capabilities is impossible: `T06` blocks every approval and start | Log, and code (`loadValid`) | **Decided 2026-11-19** ([#4](https://github.com/GabrielV-Engineer/pp-suite/issues/4)): `T06` stays, with no field to defer a capability. Plan every capability and approve only the ones to build now (a `planned` slice satisfies `T06`; tested). Text only |
