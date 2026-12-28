@@ -129,7 +129,8 @@ A standard listed twice is `T12`, like any other duplicated id.
 - Running the GitLab pipeline on GitLab. `ppc init` writes the workflow once, `.github/workflows/pp.yml` for `github` and
   `.gitlab-ci.yml` for `gitlab`: `ppc validate . --strict` and `ppc check-git .` on every push, with pp-suite pinned at the commit
   `ppc init` ran from. It never overwrites a workflow that exists. When none that runs `ppc` is there, `ppc next` and the session start
-  say so. The GitLab one is tested as text only.
+  say so. The GitHub one ran on GitHub on 2026-12-28, in a private copy of the example project: it passed on a clean branch and failed on
+  a branch that changed the blueprint without a decision (`C14`). The GitLab one has not run on GitLab; its commands were run by hand.
 - Making a merge wait for the check: a person turns that on in the host's settings (`ppc init` says where), and `ppc` cannot see it.
 - `check-git` reading the git standard (warning before a squash, branch names).
 - A team profile file reused across projects.
