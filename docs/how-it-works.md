@@ -168,6 +168,24 @@ keeps Spec Kit's hooks even when they are written after the plan), installed aga
 after Spec Kit removed and re-added an extension, and run there with a slice in progress. **Not seen in a real compaction**: what
 the summary keeps is not checked.
 
+### Which ppc a project runs
+
+`.sddpp/ppc-version` holds one commit of pp-suite, and every `ppc` command in that project runs that commit, so a new rule, or a new way
+of counting lines, does not reach audits that are already closed. `ppc init --apply` writes the file and makes the copy it needs, in
+`~/.local/share/pp-suite/<commit>` (a clone of the local pp-suite and `npm ci`). `ppc init --apply --update` moves the project to the
+commit pp-suite is at, together with the guard and the skills, as one diff to review.
+
+- `ppc init` and the help are always the current pp-suite's. Everything else is the pinned one's.
+- When the machine has no copy, `ppc` refuses and names the command that makes it (`ppc init --copy`). It never runs another version
+  instead. At the start of a session the hook shows that message.
+- `ppc init` refuses to pin a pp-suite that has uncommitted code, because no commit is that code.
+- A project with no such file runs whatever is checked out in pp-suite, as before.
+- The guard refuses the agent's writes to the file: an older commit would drop the rules added since.
+- The CI workflow `ppc init` writes reads the same file, so that commit must be on GitHub.
+- Old copies are not removed: another project may use them. Delete a folder by hand when none does.
+
+Status: tested; the copy was also made for real, with `npm ci`, in a scratch home directory.
+
 ### What counts as a person deciding
 
 The option of the panel that carries a decision out ends with the exact command it stands for

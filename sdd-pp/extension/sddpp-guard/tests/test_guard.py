@@ -145,6 +145,26 @@ class GuardTest(unittest.TestCase):
                     self.assertEqual(code, 2)
                     self.assertIn("human", message)
 
+    # ── the version of ppc the project runs (.sddpp/ppc-version): going back to an older one would drop a rule ──
+    def test_the_agent_cannot_change_which_ppc_the_project_runs(self):
+        root = self.project()
+        for data in (payload("Write", file_path=".sddpp/ppc-version", content="a" * 40),
+                     payload("Edit", file_path=str(root / ".sddpp" / "ppc-version"), old_string="a", new_string="b"),
+                     payload("Bash", command="echo abc > .sddpp/ppc-version"),
+                     payload("Bash", command="rm .sddpp/ppc-version"),
+                     payload("Bash", command="git checkout HEAD~3 -- .sddpp/ppc-version")):
+            with self.subTest(data=data):
+                code, message = guard.decide(data, root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc init", message)
+
+    def test_reading_or_committing_the_version_is_free(self):
+        root = self.project()
+        for command in ("cat .sddpp/ppc-version", "cat .sddpp/ppc-version > /tmp/v", "git add .sddpp/ppc-version", "ppc init . --apply --update",
+                        "git add -A && git commit -m 'chore: rm the old .sddpp/ppc-version > note'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+
     # ── the tools a person chose: `ppc decide-tool` is theirs, and so is the whole file ──
     def test_the_agent_cannot_decide_which_tool_a_project_uses(self):
         for state in (None, {"slice": "SL-002", "phase": "green"}):

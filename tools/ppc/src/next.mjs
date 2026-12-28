@@ -1,5 +1,5 @@
 // What to do next, and where the project stands. Pure functions over the loaded model (and the commit
-// subjects of git history), so they are tested without a repository; bin/ppc.mjs feeds them.
+// subjects of git history), so they are tested without a repository; cli.mjs feeds them.
 //
 // The aim: a person who comes back to the project after an hour or a month is told, without reading anything,
 // whose turn it is and which command to run.
