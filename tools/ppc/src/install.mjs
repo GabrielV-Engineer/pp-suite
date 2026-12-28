@@ -10,6 +10,7 @@ import { readInventory, bareName } from './inventory.mjs';
 // tested without installing anything.
 
 export class InstallError extends Error {}
+import { codeChanged, copyDir, copyReady, PIN_FILE, readPin } from './pin.mjs';
 const fail = (message) => {
   throw new InstallError(message);
 };
@@ -297,6 +298,9 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate . --strict and ppc check-git . on every push` });
     }
   }
+  const pinned = pinPlan(root, { suite, probe, home, update });
+  if (pinned.check) add(pinned.check);
+  if (pinned.blocked) blocked.push(pinned.blocked);
   if (shim) {
     const dir = pathDirs.find((d) => d === join(home, '.local/bin'));
     const status = checks.find((c) => c.id === 'ppc-on-path').status;
@@ -304,7 +308,71 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     else if (!dir && status === 'missing') blocked.push({ id: 'ppc-shim', why: '~/.local/bin is not on the PATH, so a shim there would not be found' });
     steps.push({ id: 'ppc-shim', title: 'Write the ppc shim', target: join(dir ?? join(home, '.local/bin'), 'ppc'), content: shimText(suite), done: status === 'ok' });
   }
+  steps.push(...pinned.steps); // last: the project names a version only once everything that goes with it is in place
   return { checks, steps, blocked };
+}
+
+/** The steps that make this machine's copy of one commit of pp-suite, or none when it is there. */
+function copySteps(suite, home, commit) {
+  if (copyReady(home, commit)) return [];
+  const dir = copyDir(home, commit);
+  return [
+    ...(existsSync(dir) ? [{ id: 'pin-clear', title: 'Remove a copy of ppc that was left half made', remove: dir, done: false }] : []),
+    { id: 'pin-clone', title: `Copy pp-suite at ${commit.slice(0, 7)} for the projects that use it`, command: ['git', 'clone', '--quiet', suite, dir], done: false },
+    { id: 'pin-checkout', title: 'Put the copy at that commit', command: ['git', '-C', dir, 'checkout', '--quiet', '--detach', commit], done: false },
+    { id: 'pin-dependencies', title: 'Install the dependencies of the copy', command: ['npm', 'ci'], cwd: join(dir, 'tools/ppc'), done: false },
+  ];
+}
+
+/** Why the copy of a commit cannot be made from this pp-suite, or ''. */
+const cannotCopy = (suite, probe, commit) =>
+  probe('git', ['cat-file', '-e', `${commit}^{commit}`], { cwd: suite })?.status === 0 ? '' : `this pp-suite does not have commit ${commit.slice(0, 7)}: run git -C ${suite} fetch`;
+
+/**
+ * The version of ppc the project runs (src/pin.mjs). A project with none gets the commit of this pp-suite, one that has it keeps it until
+ * `--update`. pp-suite with uncommitted code is refused where it would be named: no commit is that code.
+ */
+function pinPlan(root, { suite, probe, home, update }) {
+  if (!home) return { steps: [] };
+  const head = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
+  const current = head?.status === 0 ? head.stdout.trim() : null;
+  const pin = readPin(root);
+  const label = 'the project names the version of ppc it runs (.sddpp/ppc-version)';
+  const moves = pin === null || update;
+  if (moves && !current) return { steps: [], check: { id: 'ppc-version', label, status: 'info', found: 'not pinned: this pp-suite is not a git repository, so the project runs whatever it holds' } };
+  if (pin === undefined && !update) return { steps: [], check: { id: 'ppc-version', label, status: 'differs', found: 'the file does not hold one commit', fix: 'ppc init --apply --update' } };
+  const wanted = moves ? current : pin;
+  const copied = copyReady(home, wanted);
+  const behind = pin && current && pin !== current ? `; this pp-suite is at ${current.slice(0, 7)}, and --update moves the project to it` : '';
+  const check = {
+    id: 'ppc-version', label,
+    status: pin === null ? 'missing' : pin === undefined ? 'differs' : copyReady(home, pin) ? 'ok' : 'missing',
+    ...(pin ? { found: `${pin.slice(0, 7)}${copyReady(home, pin) ? '' : ', with no copy on this machine'}${behind}` } : {}),
+    fix: pin && !copyReady(home, pin) ? 'ppc init --copy' : 'ppc init --apply',
+  };
+  if (moves && codeChanged(suite, probe)) return { steps: [], check, blocked: { id: 'ppc-version', why: `${suite} has uncommitted changes, so no commit names the code this would install: commit or stash them first` } };
+  const why = copied ? '' : cannotCopy(suite, probe, wanted);
+  if (why) return { steps: [], check, blocked: { id: 'ppc-version', why } };
+  return {
+    check,
+    steps: [
+      ...copySteps(suite, home, wanted),
+      { id: 'pin-file', title: `Pin the project to pp-suite ${wanted.slice(0, 7)}: a later change there reaches it only with ppc init --update`, target: join(root, PIN_FILE), content: `${wanted}\n`, mode: 0o644, done: pin === wanted },
+    ],
+  };
+}
+
+/** `ppc init --copy`: makes this machine's copy of the version a project names (a new machine, or a deleted copy). The project is not touched. */
+export function makeCopy(root, { suite, home, probe }, { run }) {
+  const pin = readPin(root);
+  if (pin === null) fail(`the project is not pinned (no ${PIN_FILE}), so it needs no copy; ppc init --apply pins it`);
+  if (pin === undefined) fail(`${PIN_FILE} does not hold one commit of pp-suite; ppc init --apply --update writes it again`);
+  const steps = copySteps(suite, home, pin);
+  if (!steps.length) return `the copy is already there: ${copyDir(home, pin)}`;
+  const why = cannotCopy(suite, probe, pin);
+  if (why) fail(why);
+  for (const step of steps) runStep(step, run);
+  return `made ${copyDir(home, pin)}`;
 }
 
 /**
@@ -316,7 +384,7 @@ export function ciWorkflow({ repository, ref, node }) {
   return `name: pp
 
 # Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
-# ppc init never overwrites it. To move pp-suite forward, change \`ref\` to a newer commit of ${repository}.
+# ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
 on:
   push:
   pull_request:
@@ -331,10 +399,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Read which commit of pp-suite this project uses
+        id: pin
+        run: echo "ref=$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: ${repository}
-          ref: ${ref}
+          ref: \${{ steps.pin.outputs.ref }}
           path: .pp-suite
       - uses: actions/setup-node@v7
         with:
@@ -352,7 +423,7 @@ jobs:
 /** The same two checks as a GitLab CI pipeline, when the CI standard is `gitlab`. Tested as text; not run on GitLab yet. */
 export function gitlabPipeline({ repository, ref, node }) {
   return `# Written by ppc init (pp-suite) because the CI standard is gitlab. It is the project's file now: edit it freely,
-# ppc init never overwrites it. To move pp-suite forward, change the commit below to a newer one of ${repository}.
+# ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
 pp:
   image: node:${node}
   variables:
@@ -360,7 +431,7 @@ pp:
   script:
     - rm -rf .pp-suite
     - git clone --quiet https://github.com/${repository}.git .pp-suite
-    - git -C .pp-suite checkout --quiet ${ref}
+    - git -C .pp-suite checkout --quiet "$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})"
     - npm ci --prefix .pp-suite/tools/ppc
     - node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
     - node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
@@ -405,6 +476,21 @@ function adoptedChoice(root, id) {
   }
 }
 
+function runStep(step, run) {
+  if (step.remove) {
+    rmSync(step.remove, { recursive: true, force: true });
+  } else if (step.prune) {
+    for (const folder of step.prune.flatMap(pythonCaches)) rmSync(folder, { recursive: true, force: true });
+  } else if (step.target) {
+    mkdirSync(join(step.target, '..'), { recursive: true });
+    writeFileSync(step.target, step.merge ? step.merge(existsSync(step.target) ? readFileSync(step.target, 'utf8') : '') : step.content);
+    chmodSync(step.target, step.mode ?? 0o755);
+  } else {
+    const result = run(step.command, step.cwd);
+    if (result.status !== 0) fail(`step ${step.id} failed (${step.command.join(' ')}):\n${String(result.stderr ?? '').trim()}`);
+  }
+}
+
 /**
  * Runs the steps that are not done, in order, and stops at the first failure. Refuses a blocked machine and a project
  * with uncommitted changes, so that everything the install does shows up as a reviewable diff.
@@ -419,18 +505,7 @@ export function apply(root, env, { run, shim = false, allowUntested = false, upd
   }
   const ran = [];
   for (const step of pending) {
-    if (step.remove) {
-      rmSync(step.remove, { recursive: true, force: true });
-    } else if (step.prune) {
-      for (const folder of step.prune.flatMap(pythonCaches)) rmSync(folder, { recursive: true, force: true });
-    } else if (step.target) {
-      mkdirSync(join(step.target, '..'), { recursive: true });
-      writeFileSync(step.target, step.merge ? step.merge(existsSync(step.target) ? readFileSync(step.target, 'utf8') : '') : step.content);
-      chmodSync(step.target, step.mode ?? 0o755);
-    } else {
-      const result = run(step.command, step.cwd);
-      if (result.status !== 0) fail(`step ${step.id} failed (${step.command.join(' ')}):\n${String(result.stderr ?? '').trim()}`);
-    }
+    runStep(step, run);
     ran.push(step.id);
   }
   return { ran, plan: plan(root, env, { shim, allowUntested, update }) };

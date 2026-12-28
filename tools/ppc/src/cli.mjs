@@ -10,7 +10,7 @@ import { DESCRIPTION_PLACES, drawMap, mapCardLine, mapLine, mapStatus, openPage,
 import { designState, inboxOf, nextSteps, nextJson, noDesignNext, overview, renderNext } from './next.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkConstitution, writeConstitution, ConstitutionError } from './constitution.mjs';
-import { apply, ciWarning, plan as installPlan, renderPlan, InstallError } from './install.mjs';
+import { apply, ciWarning, makeCopy, plan as installPlan, renderPlan, InstallError } from './install.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { applyChange, decideChange, openChange } from './changes.mjs';
@@ -45,11 +45,13 @@ const USAGE = `ppc — pp-suite contract tool
                                          --compact: what a compaction's summary should keep (the PreCompact hook)
     ppc constitution [dir] [--check]     write the short block of project rules into CLAUDE.md; --check only verifies it is current
     ppc contract                         print where the contract's schemas, document and worked example are
-    ppc init [dir] [--apply] [--shim] [--update] [--allow-untested] [--specify <path>]
+    ppc init [dir] [--apply] [--copy] [--shim] [--update] [--allow-untested] [--specify <path>]
                                          check the machine and the project against the pinned versions and print the
                                          commands that would set it up; --apply runs them (needs a clean git tree);
                                          --shim also writes ~/.local/bin/ppc; --update removes and reinstalls
-                                         extensions whose files differ from this repository
+                                         extensions whose files differ from this repository, and moves the project to this
+                                         version of ppc (.sddpp/ppc-version); --copy only makes this machine's copy of the
+                                         version the project already names
 
   Design changes (a slice asks, a person decides, Architect.PP revises)
     ppc change-request (--slice <id> | --standard <id> | --design) --title <t> --problem <what it found> --proposal <what should change>
@@ -189,7 +191,7 @@ const OPTIONS = {
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
   finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
-  constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--shim', '--update', '--allow-untested', '--specify'],
+  constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   prompt: ['--task', '--stdout', '--force'], status: [],
   maturity: ['--component', '--list', '--file', '--json', '--worksheet', '--all', '--part', '--record', '--propose-debt'],
 };
@@ -797,13 +799,17 @@ switch (command) {
     };
     const env = { suite, probe, nodeVersion: process.versions.node, pathDirs: (process.env.PATH ?? '').split(':').filter(Boolean), home: homedir(), specify: options.get('specify') ?? 'specify' };
     const opts = { shim: flags.has('--shim'), allowUntested: flags.has('--allow-untested'), update: flags.has('--update') };
+    const run = (command, cwd) => spawnSync(command[0], command.slice(1), { cwd, encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] });
     try {
+      if (flags.has('--copy')) {
+        console.log(makeCopy(root, env, { run }));
+        break;
+      }
       if (!flags.has('--apply')) {
         const p = installPlan(root, env, opts);
         process.stdout.write(renderPlan(p));
         process.exit(p.blocked.length ? 1 : 0);
       }
-      const run = (command, cwd) => spawnSync(command[0], command.slice(1), { cwd, encoding: 'utf8', stdio: ['ignore', 'inherit', 'pipe'] });
       const { ran, plan: after } = apply(root, env, { ...opts, run });
       console.log(ran.length ? `ran: ${ran.join(', ')}` : 'nothing to do');
       process.stdout.write(renderPlan(after, { applied: true }));

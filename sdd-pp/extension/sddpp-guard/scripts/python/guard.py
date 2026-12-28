@@ -77,6 +77,10 @@ CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.archit
 # refused to an agent; `ppc decide-tool` writes it, and that command goes through the person (APPROVAL matches it).
 TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 
+# `.sddpp/ppc-version` names the commit of pp-suite whose `ppc` the project runs. Naming an older one would drop the rules added since, so
+# `ppc init` is the only hand that writes it.
+VERSION_FILE = ".sddpp/ppc-version"
+
 # The state of the work is written by `ppc` and by no other hand (docs/enforcement.md, R2 and R21). Changing it by hand turns a rule off:
 # `"phase": "red"` in active.json opens the locked tests, `mode: light` drops the strict cycle, `status: accepted` on a change request
 # opens the design. A new slice is written `status: planned` and a new change request `status: open`; every later value is ppc's. The
@@ -435,6 +439,19 @@ def _writes_the_tools_file(payload) -> bool:
     return False
 
 
+def _writes_the_version(payload) -> bool:
+    """True when a tool call would write `.sddpp/ppc-version`; naming it in text, or reading it into another file, writes nothing."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        return ("/" + _target(args)).endswith("/" + VERSION_FILE)
+    if tool == "Bash":
+        command = without_other_redirects(without_inert_text(args.get("command", "")), VERSION_FILE)
+        return VERSION_FILE in command and writes(command)
+    return False
+
+
 def _written_record(payload):
     """The file of the recorder's that a tool call would write ("answers.jsonl", the person's panel answers, or "uses.jsonl", which skills and
     MCP servers were used), or None. Only the recorder hook may write them; reading them is free."""
@@ -500,6 +517,12 @@ def decide(payload, root: Path):
         return 2, (
             "SDD.PP guard: .sddpp/tools.yaml records which tool a person chose for each role, and every line of it is a decision. Do not edit "
             "it; put the choice to the person with `ppc decide-tool` (asked in the question panel), which writes it in their name."
+        )
+
+    if _writes_the_version(payload):
+        return 2, (
+            "SDD.PP guard: .sddpp/ppc-version names the version of ppc this project runs, and only `ppc init` writes it. To move to a newer "
+            "one, the person runs `ppc init --apply --update` and reviews the diff."
         )
 
     # Decisions belong to a human too: no file tool or shell write may record one.

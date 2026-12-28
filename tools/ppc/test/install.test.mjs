@@ -42,6 +42,7 @@ function machine({ specify = `specify ${pins.speckit.version}`, claude = `${pins
   const calls = [];
   const probe = (cmd, args, opts) => {
     calls.push([cmd, ...args]);
+    if (cmd === 'git' && args[0] === 'status' && opts?.cwd === SUITE) return { status: 0, stdout: '' }; // not what this checkout happens to hold
     if (cmd === 'git') return spawnSync('git', args, { encoding: 'utf8', cwd: opts?.cwd });
     if (cmd === 'python3') return python ? { status: 0, stdout: 'Python 3.14.8\n' } : null;
     if (cmd === 'claude') return claude ? { status: 0, stdout: `${claude}\n` } : null;
@@ -376,6 +377,8 @@ test('apply: writes the shim only when asked, executable, and never over another
   const dir = project(t, { specify: true });
   apply(dir, env(machine(installed), { home, pathDirs: [bin] }), { run: runner([]) });
   assert.ok(!existsSync(join(bin, 'ppc')));
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'installed'], { cwd: dir });
   const r = apply(dir, env(machine(installed), { home, pathDirs: [bin] }), { run: runner([]), shim: true });
   assert.ok(r.ran.includes('ppc-shim'));
   assert.ok(existsSync(join(bin, 'ppc')));
@@ -737,7 +740,8 @@ test('ciWorkflow: checks out the whole history and pp-suite at one commit, then 
   const doc = parseYaml(text);
   const steps = Object.values(doc.jobs)[0].steps;
   assert.equal(steps[0].with['fetch-depth'], 0, 'check-git reads every commit');
-  assert.deepEqual(steps[1].with, { repository: 'someone/pp-suite', ref: 'a'.repeat(40), path: '.pp-suite' });
+  assert.match(steps[1].run, new RegExp(`\\.sddpp/ppc-version \\|\\| echo ${'a'.repeat(40)}`), 'the commit the project is pinned to, else the one init ran from');
+  assert.deepEqual(steps[2].with, { repository: 'someone/pp-suite', ref: '${{ steps.' + steps[1].id + '.outputs.ref }}', path: '.pp-suite' });
   const runs = steps.map((s) => s.run).filter(Boolean).join('\n');
   assert.match(runs, /ppc\.mjs validate \. --strict/);
   assert.match(runs, /ppc\.mjs check-git \./);
@@ -750,7 +754,7 @@ test('plan: the CI standard github writes .github/workflows/pp.yml, pinned to th
   const step = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow');
   assert.equal(step.target, join(dir, '.github/workflows/pp.yml'));
   assert.equal(step.done, false);
-  assert.ok(step.content.includes(`ref: ${suiteGit('rev-parse', 'HEAD')}`));
+  assert.ok(step.content.includes(`|| echo ${suiteGit('rev-parse', 'HEAD')})`));
   const origin = /github\.com[:/]([^/]+\/[^/.]+?)(\.git)?$/.exec(suiteGit('remote', 'get-url', 'origin'))?.[1];
   if (origin) assert.ok(step.content.includes(`repository: ${origin}`), origin);
 });
@@ -762,7 +766,7 @@ test('gitlabPipeline: the whole history, pp-suite at one commit, then validate -
   assert.equal(String(job.variables.GIT_DEPTH), '0', 'check-git reads every commit');
   const script = job.script.join('\n');
   assert.match(script, /https:\/\/github\.com\/someone\/pp-suite\.git/);
-  assert.match(script, new RegExp(`checkout.* ${'a'.repeat(40)}`));
+  assert.match(script, new RegExp(`checkout.*\\.sddpp/ppc-version \\|\\| echo ${'a'.repeat(40)}`));
   assert.match(script, /ppc\.mjs validate \. --strict/);
   assert.match(script, /ppc\.mjs check-git \./);
   assert.match(text, /never overwrites/);
