@@ -67,8 +67,8 @@ would be needed, and what it would be for").
 These are a first guess from one project and one person (`lean-code` was added on 2026-12-13). A role with no signal that could be checked (documentation lookup was
 considered) is left out until one exists.
 
-**No rule asks whether a chosen tool is installed.** The validator reads the project's files; `ppc validate --strict` runs in CI on
-machines that are not the person's, where a machine-dependent warning would fail every run. Availability is the inventory's job (`ppc
+**No rule asks whether a chosen tool is installed.** The validator reads the project's files; `ppc validate` runs in CI on
+machines that are not the person's, where a machine-dependent warning would show up in every run. Availability is the inventory's job (`ppc
 init`), as information.
 
 ## What is decided and not built (planned)

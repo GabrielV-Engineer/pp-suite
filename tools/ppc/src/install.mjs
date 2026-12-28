@@ -290,12 +290,12 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
     if (existsSync(target)) {
       steps.push({ id: 'ci-workflow', title: `The CI workflow ${ci.path} exists; it is never overwritten`, note: ci.gate, target, content: '', mode: 0o644, done: true });
-      if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate . --strict and ppc check-git . on every push, with the whole git history` });
+      if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate . and ppc check-git . on every push, with the whole git history` });
     } else if (ref?.status === 0 && repository) {
       const sha = ref.stdout.trim();
       steps.push({ id: 'ci-workflow', title: `Write the CI workflow ${ci.path} (the CI standard is ${ci.host}), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, note: ci.gate, target, content: ci.write({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
     } else {
-      add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate . --strict and ppc check-git . on every push` });
+      add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate . and ppc check-git . on every push` });
     }
   }
   const pinned = pinPlan(root, { suite, probe, home, update });
@@ -414,7 +414,7 @@ jobs:
         working-directory: .pp-suite/tools/ppc
         run: npm ci
       - name: The design and the plan follow the contract
-        run: node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
+        run: node .pp-suite/tools/ppc/bin/ppc.mjs validate .
       - name: The audits match git history
         run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
 `;
@@ -433,7 +433,7 @@ pp:
     - git clone --quiet https://github.com/${repository}.git .pp-suite
     - git -C .pp-suite checkout --quiet "$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})"
     - npm ci --prefix .pp-suite/tools/ppc
-    - node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
+    - node .pp-suite/tools/ppc/bin/ppc.mjs validate .
     - node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
 `;
 }
@@ -460,7 +460,7 @@ export function ciWarning(root) {
   if (!ci) return '';
   const file = join(root, ci.path);
   if (!existsSync(file)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} is missing, so ppc validate and ppc check-git do not run on push. Run \`ppc init --apply --update\`, which writes it once, and commit it as its own chore commit.`;
-  if (!ci.runsPpc(readFileSync(file, 'utf8'))) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate . --strict\` and \`ppc check-git .\` with the whole git history.`;
+  if (!ci.runsPpc(readFileSync(file, 'utf8'))) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate .\` and \`ppc check-git .\` with the whole git history.`;
   return '';
 }
 

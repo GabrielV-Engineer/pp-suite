@@ -21,7 +21,7 @@ checkout of ppc. The compaction hook (`PreCompact`) is written by `ppc init` its
 runs, since Spec Kit has no compaction event; a settings file that is not valid JSON is refused, not overwritten. When the project's
 CI standard is `github` (`.sddpp/standards.yaml`), it writes `.github/workflows/pp.yml` once: the workflow checks out the project
 with its whole history and pp-suite at the commit `ppc init` ran from (so that commit must be on GitHub), and runs
-`ppc validate . --strict` and `ppc check-git .`. A workflow that exists is never overwritten; GitLab is not written.
+`ppc validate .` and `ppc check-git .`. A workflow that exists is never overwritten; GitLab is not written.
 
 What it does not do, on purpose:
 
