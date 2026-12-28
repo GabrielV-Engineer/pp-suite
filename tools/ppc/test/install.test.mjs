@@ -735,7 +735,7 @@ const withCi = (dir, choice) => {
   return dir;
 };
 
-test('ciWorkflow: checks out the whole history and pp-suite at one commit, then runs validate --strict and check-git', () => {
+test('ciWorkflow: checks out the whole history and pp-suite at one commit, then runs validate and check-git', () => {
   const text = ciWorkflow({ repository: 'someone/pp-suite', ref: 'a'.repeat(40), node: '24' });
   const doc = parseYaml(text);
   const steps = Object.values(doc.jobs)[0].steps;
@@ -743,7 +743,7 @@ test('ciWorkflow: checks out the whole history and pp-suite at one commit, then 
   assert.match(steps[1].run, new RegExp(`\\.sddpp/ppc-version \\|\\| echo ${'a'.repeat(40)}`), 'the commit the project is pinned to, else the one init ran from');
   assert.deepEqual(steps[2].with, { repository: 'someone/pp-suite', ref: '${{ steps.' + steps[1].id + '.outputs.ref }}', path: '.pp-suite' });
   const runs = steps.map((s) => s.run).filter(Boolean).join('\n');
-  assert.match(runs, /ppc\.mjs validate \. --strict/);
+  assert.match(runs, /ppc\.mjs validate \.$/m, 'errors fail it; warnings, which closed slices keep for good, are only shown');
   assert.match(runs, /ppc\.mjs check-git \./);
   assert.deepEqual(doc.permissions, { contents: 'read' });
   assert.match(text, /never overwrites/);
@@ -759,7 +759,7 @@ test('plan: the CI standard github writes .github/workflows/pp.yml, pinned to th
   if (origin) assert.ok(step.content.includes(`repository: ${origin}`), origin);
 });
 
-test('gitlabPipeline: the whole history, pp-suite at one commit, then validate --strict and check-git, in a job named pp', () => {
+test('gitlabPipeline: the whole history, pp-suite at one commit, then validate and check-git, in a job named pp', () => {
   const text = gitlabPipeline({ repository: 'someone/pp-suite', ref: 'a'.repeat(40), node: '24' });
   const job = parseYaml(text).pp;
   assert.equal(job.image, 'node:24');
@@ -767,7 +767,7 @@ test('gitlabPipeline: the whole history, pp-suite at one commit, then validate -
   const script = job.script.join('\n');
   assert.match(script, /https:\/\/github\.com\/someone\/pp-suite\.git/);
   assert.match(script, new RegExp(`checkout.*\\.sddpp/ppc-version \\|\\| echo ${'a'.repeat(40)}`));
-  assert.match(script, /ppc\.mjs validate \. --strict/);
+  assert.match(script, /ppc\.mjs validate \.$/m, 'errors fail it; warnings, which closed slices keep for good, are only shown');
   assert.match(script, /ppc\.mjs check-git \./);
   assert.match(text, /never overwrites/);
 });

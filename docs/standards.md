@@ -127,7 +127,7 @@ A standard listed twice is `T12`, like any other duplicated id.
 ## Not built yet
 
 - Running the GitLab pipeline on GitLab. `ppc init` writes the workflow once, `.github/workflows/pp.yml` for `github` and
-  `.gitlab-ci.yml` for `gitlab`: `ppc validate . --strict` and `ppc check-git .` on every push, with pp-suite at the commit
+  `.gitlab-ci.yml` for `gitlab`: `ppc validate .` (errors fail it, warnings are only shown) and `ppc check-git .` on every push, with pp-suite at the commit
   named in `.sddpp/ppc-version`. It never overwrites a workflow that exists. When none that runs `ppc` is there, `ppc next` and the session start
   say so. The GitHub one ran on GitHub on 2026-12-28, in a private copy of the example project: it passed on a clean branch and failed on
   a branch that changed the blueprint without a decision (`C14`). It read the commit from the workflow itself then, not from

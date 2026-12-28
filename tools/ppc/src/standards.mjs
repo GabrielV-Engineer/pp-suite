@@ -45,8 +45,8 @@ export const STANDARDS = [
     product: false,
     choices: {
       local: 'No CI: ppc validate --strict and ppc check-git are run by hand before a slice closes',
-      github: 'A GitHub Actions workflow runs ppc validate --strict and ppc check-git on every push',
-      gitlab: 'A GitLab CI pipeline runs ppc validate --strict and ppc check-git on every push',
+      github: 'A GitHub Actions workflow runs ppc validate and ppc check-git on every push',
+      gitlab: 'A GitLab CI pipeline runs ppc validate and ppc check-git on every push',
     },
   },
   {
