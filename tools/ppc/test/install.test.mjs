@@ -151,7 +151,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -346,7 +346,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -462,6 +462,22 @@ test('apply --update: runs the removal first, then the installation, in the proj
   const result = apply(dir, env(machine(installed)), { run: runner(log), update: true });
   assert.deepEqual(result.ran.slice(0, 2), ['extension-sddpp-cycle-remove', 'extension-sddpp-cycle']);
   assert.deepEqual(log.slice(0, 2).map((l) => l.command.slice(0, 3).join(' ')), ['specify extension remove', 'specify extension add']);
+});
+
+test('init: the python caches Spec Kit copies with an extension are removed after it is installed, and only ours', (t) => {
+  const dir = staleCycle(t);
+  const cache = join(dir, '.specify/extensions/sddpp-cycle/scripts/python/__pycache__');
+  const others = join(dir, '.specify/extensions/someone-elses/__pycache__');
+  for (const folder of [cache, others]) {
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'x.pyc'), 'compiled');
+  }
+  spawnSync('git', ['add', '-A'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'stale'], { cwd: dir });
+  const result = apply(dir, env(machine(installed)), { run: runner([]), update: true });
+  assert.ok(result.ran.indexOf('python-caches') > result.ran.indexOf('extension-sddpp-cycle'), result.ran.join(','));
+  assert.equal(existsSync(cache), false);
+  assert.equal(existsSync(others), true, "another extension's files are not ours to remove");
 });
 
 test('CLI: init --update is accepted', (t) => {

@@ -85,6 +85,15 @@ function differing(source, installed, base = '') {
   });
 }
 
+/** The `__pycache__` folders anywhere under `dir`: made by running the hooks or their tests, never part of what is installed. */
+function pythonCaches(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    if (!entry.isDirectory()) return [];
+    return entry.name === '__pycache__' ? [join(dir, entry.name)] : pythonCaches(join(dir, entry.name));
+  });
+}
+
 const versionOf = (out) => /(\d+(?:\.\d+)+\S*)/.exec(out ?? '')?.[1];
 
 /** Reads the current state of the machine and the project, and the steps that would fix what is missing. */
@@ -234,6 +243,13 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       ...(staleExtensions.has(id) ? [{ id: `extension-${id}-remove`, title: `Remove the out-of-date ${id} extension`, command: [specify, 'extension', 'remove', id, '--force'], cwd: root, done: false }] : []),
       { id: `extension-${id}`, title: `Install the ${id} extension`, command: [specify, 'extension', 'add', join(suite, dir), '--dev'], cwd: root, done: extensionOk[id] },
     ]),
+    // Spec Kit copies the extension's folder as it is on this machine, compiled caches included. Looked for when it runs, not when planned.
+    {
+      id: 'python-caches',
+      title: 'Remove the compiled Python caches that were copied with the extensions',
+      prune: EXTENSIONS.map(({ id }) => join(root, '.specify/extensions', id)),
+      done: !extensionsPending && !EXTENSIONS.some(({ id }) => pythonCaches(join(root, '.specify/extensions', id)).length),
+    },
     ...DROPPED_SKILLS.map((name) => ({ id: `drop-${name}`, title: `Remove the ${name} skill, which this flow does not use`, remove: join(root, '.claude/skills', name), done: hasSpecify && !existsSync(join(root, '.claude/skills', name)) })),
     ...longSkillNames(suite).map((name) => ({ id: `drop-long-${name}`, title: `Remove the long-named skill ${name}: a short command replaces it, or a hook runs it from extension.yml`, remove: join(root, '.claude/skills', name), done: !extensionsPending && !existsSync(join(root, '.claude/skills', name)) })),
     // missing: written; different: left alone unless --update, since a person may have edited it
@@ -405,6 +421,8 @@ export function apply(root, env, { run, shim = false, allowUntested = false, upd
   for (const step of pending) {
     if (step.remove) {
       rmSync(step.remove, { recursive: true, force: true });
+    } else if (step.prune) {
+      for (const folder of step.prune.flatMap(pythonCaches)) rmSync(folder, { recursive: true, force: true });
     } else if (step.target) {
       mkdirSync(join(step.target, '..'), { recursive: true });
       writeFileSync(step.target, step.merge ? step.merge(existsSync(step.target) ? readFileSync(step.target, 'utf8') : '') : step.content);
@@ -433,7 +451,7 @@ export function renderPlan(p, { applied = false } = {}) {
   out.push('', applied ? 'Steps still pending:' : 'Steps:');
   if (!pending.length) out.push('  none: the project is set up');
   for (const s of pending) {
-    out.push(`  ${applied ? 'pending' : 'would run'}: ${s.remove ? `remove ${s.remove}` : s.target ? `write ${s.target}` : s.command.join(' ')}${s.cwd ? `   (in ${s.cwd})` : ''}`);
+    out.push(`  ${applied ? 'pending' : 'would run'}: ${s.remove ? `remove ${s.remove}` : s.prune ? `remove every __pycache__ under ${s.prune.join(', ')}` : s.target ? `write ${s.target}` : s.command.join(' ')}${s.cwd ? `   (in ${s.cwd})` : ''}`);
     if (s.note) out.push(`           note: ${s.note}`);
   }
   if (!applied && pending.length && !p.blocked.length) out.push('', 'Nothing was changed. `ppc init --apply` runs the steps above (`--shim` also writes ~/.local/bin/ppc).');

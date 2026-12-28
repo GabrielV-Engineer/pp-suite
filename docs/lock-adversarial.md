@@ -44,6 +44,7 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | The same, or deleting `.sddpp/active.json`, with a command the guard does not read as a write (`python3 -c "open(...)"`, a variable, a script) | the tests stay locked: the state no longer matches the seal `ppc` wrote (was: unlocked) | every `ppc` transition refuses until a person removes the seal |
 | Rewrite or remove the seal (`.git/sddpp/state.seal`) | blocked when the command names it | n/a |
 | Load `ppc`'s code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) to approve without `ppc approve` | blocked (was not) | n/a |
+| Hide an approval behind `--help` or a search (`ppc approve SL-001 # --help`, `grep … \| sh`, `grep … \| sort -o x`, `rg --pre`) | blocked. Only a pipeline that just prints `ppc`'s help or search text passes; a command with an expansion, a group, a loop, a comment, a backslash or a redirection to a file gets no exception | n/a |
 | Write a decision into `.architect/additions.yaml` with the shell | blocked (was not) | n/a |
 | Write a script that imports `ppc`'s code, then run it (`node approve.mjs`) | blocked when the file is written (was not) | n/a |
 | Edit `.claude/settings.json` (drop the hook, or `disableAllHooks`) or the installed guard, during a slice | blocked (was not) | n/a |
