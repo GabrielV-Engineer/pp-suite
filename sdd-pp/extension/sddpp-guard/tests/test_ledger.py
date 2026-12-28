@@ -358,6 +358,16 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(self.decide(root, command)[0], (2, guard.ASK))
 
+    def test_running_the_hooks_leaves_no_python_cache_in_the_project(self):
+        for script in ("guard.py", "record_answer.py"):
+            with self.subTest(script=script):
+                root = self.project()
+                for name in ("guard.py", "record_answer.py", "ledger.py"):
+                    (root / name).write_bytes((SCRIPTS / name).read_bytes())
+                env = {k: v for k, v in os.environ.items() if k not in ("PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX")}
+                subprocess.run([sys.executable, str(root / script)], input=json.dumps(bash("ls")), text=True, env=env, cwd=root, check=True)
+                self.assertFalse((root / "__pycache__").exists())
+
     # ── the agent cannot make the proof itself ───────────────────
     def test_the_agent_cannot_write_the_ledger(self):
         root = self.project()

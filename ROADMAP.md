@@ -116,7 +116,6 @@ owns the plan. Done: the design linter rules `D01` to `D03` (tests, each broken 
 | · A pressure test for "build nothing from the out of scope" (`R15`) | The rule is only text, and has no test |
 | · Decide whether any closing step becomes mandatory (`R17`) | By decision they are recorded, not required |
 | · A row for the paper on process adherence (arXiv 2612.12229) in [ideas](docs/ideas.md) | It is quoted only in the enforcement page |
-| · `ppc init` copies the guard's `__pycache__` into the project, where it shows up as a changed file | Seen on 2026-12-24 in the pressure runs |
 
 ## Later
 
