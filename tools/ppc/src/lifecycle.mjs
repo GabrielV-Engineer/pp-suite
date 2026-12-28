@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { Document, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
-import { checkGit, dirtyPaths, isInstalledPath, measure } from './gitcheck.mjs';
+import { SEAL_BROKEN, sealBroken, writeSeal } from './seal.mjs';
+import { blueprintChanges, checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
 import { generatedGlobs } from './testpaths.mjs';
@@ -51,9 +52,13 @@ function restore(root, snap) {
   }
 }
 export function transact(root, work) {
+  // A state changed by another hand since the last transition is not a state to go on from (seal.mjs, R2).
+  if (sealBroken(root)) fail(SEAL_BROKEN);
   const snap = snapshot(root);
   try {
-    return work();
+    const result = work();
+    writeSeal(root);
+    return result;
   } catch (error) {
     restore(root, snap);
     throw error;
@@ -124,6 +129,9 @@ export function start(root, id) {
     if (busy) fail(`${busy.data.id} is already in progress; finish it first (one slice at a time)`);
     const unfinished = (s.depends_on ?? []).filter((d) => model.slices.find((x) => x.data.id === d)?.data.status !== 'done');
     if (unfinished.length) fail(`${id} depends on unfinished ${unfinished.join(', ')}`);
+    // A slice is checked against the blueprint: one changed since the last slice without a person's decision is not its design (R1).
+    const undecided = blueprintChanges(model, root);
+    if (undecided.length) fail(`the blueprint changed without a decision, so ${id} would be checked against a design nobody chose:\n${describe(undecided)}`);
 
     const mode = modeOf(model.blueprint.data, s);
     const phase = initialPhase(s.type, mode);
@@ -132,10 +140,29 @@ export function start(root, id) {
       doc.set('phase', phase);
       // Record the cycle that was applied, so a later change of the project default cannot rewrite this slice's history.
       if (WORK_TYPES.includes(s.type)) doc.set('mode', mode);
+      // Where the slice began: C08 compares the design there with the design at its end (docs/enforcement.md, R1).
+      const head = headSha(root);
+      if (head) doc.set('started_at', head);
     });
     writeActive(root, id, phase, phase === 'refactor' && testsOpen(model, s) ? { tests_open: true } : {});
     ensureValid(root);
     return { slice: id, phase };
+  });
+}
+
+/**
+ * Name the command that opens the real app: `app.check` in .architect/ui.md, and nothing else in the design. The audit of the first slice
+ * with screens writes it, while the slice is in progress and the design is closed to the agent's own edits (docs/enforcement.md, R1).
+ */
+export function setAppCheck(root, command) {
+  return transact(root, () => {
+    const model = loadValid(root);
+    if (!model.ui) fail('the design has no .architect/ui.md, so there is no app.check to name');
+    const check = typeof command === 'string' ? command.trim() : '';
+    if (check.length < 3) fail('give the command that opens the real app and saves a screenshot of each screen: ppc app-check "npm run ui-check"');
+    editFrontmatter(root, model.ui.file, (doc) => doc.setIn(['app', 'check'], check));
+    ensureValid(root);
+    return { file: model.ui.file, app_check: check, text: `app.check in ${model.ui.file}: ${check}\nCommit it on its own: docs(design): app.check` };
   });
 }
 
@@ -154,6 +181,8 @@ export function stop(root, id) {
       doc.set('status', 'ready');
       doc.delete('phase');
       doc.delete('mode');
+      doc.delete('started_at');
+      doc.delete('red_approved_at');
     });
     writeActive(root, null, null);
     ensureValid(root);
@@ -512,6 +541,9 @@ export function approveRed(root, by) {
 
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('red_approved_by', by.trim());
+      // The tests the person approved: C06 compares the end of the slice with this commit, not with a commit the agent named red.
+      const head = headSha(root);
+      if (head) doc.set('red_approved_at', head);
       doc.set('phase', 'green');
     });
     writeActive(root, s.id, 'green');
@@ -671,6 +703,9 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     if (s.status !== 'in_progress') fail(`${id} is ${s.status}, not in_progress`);
     if (WORK_TYPES.includes(s.type) && s.phase === 'red') fail(`${id} is still in the red phase: its red tests were not approved`);
     requireCommitted(root);
+    // A design change left uncommitted would never reach C08 (docs/enforcement.md, R1).
+    const design = dirtyDesign(root);
+    if (design.length) fail(`the design has uncommitted changes (${design.slice(0, 8).join(', ')}); a build does not edit .architect/. Undo them, or, if the design is wrong, open a change request (ppc change-request) and let a person decide`);
     for (const field of ['diff_lines', 'production_lines', 'test_lines']) {
       if (field in (input ?? {})) fail(`${field} is computed from git; remove it from the audit input`);
     }

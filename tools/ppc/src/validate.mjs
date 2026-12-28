@@ -53,12 +53,15 @@ export const RULES = {
   C03: 'A red commit touches production code.',
   C04: 'The audit production_lines or test_lines do not match what the commits changed.',
   C05: 'The red commit is not an ancestor of the green commit.',
-  C06: 'A test file changed between the approved red commit and the end of the slice, whether or not the audit lists the commit that changed it.',
+  C06: 'A test file changed between the approved red commit (the one ppc approve-red recorded, else the last listed as red) and the end of the slice, whether or not the audit lists the commit that changed it.',
   C07: 'The test script in package.json changed between the approved red commit and the end of the slice.',
-  C08: 'A commit of a slice changes the design (.architect/), which is read-only for a build.',
+  C08: 'A commit of a slice changes the design (.architect/), or the design changed while the slice was in progress and no change request raised its revision; the design is read-only for a build.',
   C09: 'A commit of a slice changes files that belong to a component the slice does not list.',
   C10: 'A commit named for a slice (build, red, green, refactor or structural) changes hand-written code and is not in its audit.',
   C11: 'A commit of a slice changes source code in a folder that no component claims, when the components declare paths.',
+  C12: 'An audited commit is listed under a kind its subject does not name for the slice (red, green, refactor, build or structural).',
+  C14: 'After a slice has started, a commit changes the blueprint without raising its revision, or raises it with no change request or cut a person decided.',
+  C13: 'A light-cycle fix slice changes production code before a commit of its own that adds the test reproducing the bug.',
   A01: 'An ADR lacks a required section.',
   W01: 'A work slice does not state what it leaves out of scope.',
   W02: 'Evidence has expired and must be re-checked.',
@@ -92,6 +95,7 @@ export const RULES = {
   U08: 'A slice still to be built names a screen whose approved mockup must be redrawn first (redraw_before in ui.md).',
   W12: 'A fix slice still to be built has no "## Reproduction" section with Severity, Seen by and How to reproduce.',
   W13: 'A component declares data contracts and, though one of its slices has closed, no file in git matches one of them.',
+  W14: 'A component that a closed slice reaches declares no paths, so ppc check-git cannot tell a slice that changes its files without listing it (C09).',
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
   X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
@@ -235,6 +239,12 @@ export function validateModel(model, { now = new Date() } = {}) {
       const missing = c.contracts.filter((glob) => !model.trackedFiles.some((f) => matchesGlob(glob, f)));
       if (missing.length) warn('W13', model.blueprint.file, `${c.id} declares the contract ${missing.join(', ')} and no file in git matches it, though ${closed.id} has closed: write it in the next slice of ${c.id}, or change the design through a change request`);
     }
+  }
+
+  // ── W14: a component reached by a closed slice says which files it owns; without paths C09 has nothing to read for it ──
+  for (const c of bp.components.filter((x) => !Array.isArray(x.paths) || x.paths.length === 0)) {
+    const closed = model.slices.map((e) => e.data).find((s) => s?.status === 'done' && (s.components ?? []).includes(c.id));
+    if (closed) warn('W14', model.blueprint.file, `${c.id} declares no paths, though ${closed.id} has closed, so ppc check-git cannot tell a slice that changes its files without listing it (C09): say where its files live (paths on the component) through a change request`);
   }
 
   // ── D03: a complexity budget ──────────────────────────────────

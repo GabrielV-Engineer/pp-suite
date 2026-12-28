@@ -16,7 +16,8 @@ $ARGUMENTS
 - Write only what this slice's **acceptance criteria** ask for, and nothing from its **Out of scope**. No
   abstraction for a case that does not exist yet. No behavior that no criterion asks for.
 - **A `fix` slice starts from the bug.** Before any production code, write the test that reproduces it from the slice's
-  `## Reproduction` section and watch it fail for the reason the bug gives; a test that passes proves nothing. Fix it, then
+  `## Reproduction` section and watch it fail for the reason the bug gives; a test that passes proves nothing. Commit that test
+  on its own, with no production code (`build(<id>): reproduce …`): `ppc check-git` reads that order (`C13`). Fix it, then
   watch that same test pass. In the audit's `deviations`, say in one line how you saw it fail (the command, or the old code you
   put back). If the section says `not reproduced yet`, or its steps no longer reproduce it, and you cannot reproduce it
   either, stop and tell the person: do not fix what you cannot see. For a failure that comes and goes, say how many runs and
@@ -90,7 +91,8 @@ a command to type in a terminal. Instead:
 3. For each acceptance criterion, in small steps: write a test that expresses it, watch it fail for the right
    reason, write the least code that passes it, run all the tests.
 4. Commit in small steps with the message `build(<id>): <what now works>`, keeping a test and the code it checks in
-   the same commit. Do not commit a failing suite.
+   the same commit. Do not commit a failing suite, with one exception: a `fix` slice's first commit is the test that
+   reproduces the bug, on its own, and it fails.
 5. When every criterion works, run the project's tests and type check, then go on to the audit
    (`/pp-audit`) in the same session. In the audit, say plainly which tests you changed after first
    writing them.

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { writeSeal } from '../src/seal.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -211,6 +212,7 @@ test('what the Python hook writes is what ppc reads (Node and Python agree)', (t
   const scripts = fileURLToPath(new URL('../../../sdd-pp/extension/sddpp-guard/scripts/python/', import.meta.url));
   const hook = (payload) => spawnSync('python3', ['-I', join(scripts, 'record_answer.py')], { input: JSON.stringify(payload), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: r.dir }, cwd: r.dir });
   writeFileSync(join(r.dir, '.sddpp/active.json'), JSON.stringify({ slice: 'SL-001', phase: 'build' }));
+  writeSeal(r.dir); // the state ppc would have left: the fixture stands in for `ppc start`
   const call = (tool_name, tool_input, extra = {}) => ({ hook_event_name: 'PostToolUse', tool_name, tool_input, tool_response: {}, session_id: 'S1', tool_use_id: `toolu_${tool_name}`, ...extra });
   assert.equal(hook(call('Skill', { skill: 'designer:frontend-design' })).status, 0);
   assert.equal(hook(call('mcp__postgres__query', { sql: 'select 1' }, { mcp_server: { name: 'postgres', source: 'user' } })).status, 0);

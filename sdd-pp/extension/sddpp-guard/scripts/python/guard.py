@@ -11,6 +11,7 @@ Standard library only, on purpose: it must run anywhere the agent runs.
 This is a guard rail, not a security boundary. It stops an agent that cooperates; it does not stop
 one that looks for a way around (see docs/spike-findings.md). CI is the real check.
 """
+import hashlib
 import json
 import re
 import sys
@@ -42,6 +43,29 @@ APPROVAL = re.compile(
     re.IGNORECASE,
 )
 
+# What keeps the hooks running: Claude Code's settings (where the hooks are registered, and where `disableAllHooks` would turn every one
+# off), at the project's level or the user's, and the scripts `ppc init` installs. While a slice is in progress they are the person's alone;
+# between slices the person may change them through the assistant (docs/enforcement.md, R5).
+HOOK_SETTINGS = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$")
+HOOK_SCRIPTS = re.compile(r"(^|/)\.specify/extensions/sddpp-[\w-]+/")
+HOOK_SETTINGS_IN_COMMAND = re.compile(r"\.claude/settings(\.local)?\.json|\.specify/extensions/sddpp-")
+
+# The design (`.architect/`) is read-only for a build (docs/enforcement.md, R1). While a slice is in progress the agent may write it only
+# to carry out a change request a person accepted (`status: accepted` with its `decided_by`; R2 keeps the agent from writing either), or,
+# for the interface alone, to redraw the mockups an applied request asked for (`redraw_before` in ui.md). Before and between slices the
+# design phases write it freely. `ppc app-check` names the command that opens the real app without the agent touching the design.
+DESIGN = ".architect/"
+INTERFACE = re.compile(r"\.architect/ui(\.md|/)")
+DESIGN_IN_COMMAND = re.compile(r"\.architect/[^\s'\";&|<>)]*")
+ACCEPTED = re.compile(r"^status\s*:\s*[\"']?accepted[\"']?\s*$", re.MULTILINE)
+DECIDED = re.compile(r"^decided_by\s*:\s*\S", re.MULTILINE)
+REDRAW = re.compile(r"^\s*redraw_before\s*:\s*\S", re.MULTILINE)
+
+# A command that loads `ppc`'s own code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) runs an approval or a decision without the
+# `ppc approve…` command line that APPROVAL looks for. Reading that code, and running `ppc` itself, stay free.
+PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
+LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
+
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
 DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|allowed_tools)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
@@ -50,6 +74,25 @@ CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.archit
 # widening an MCP server from read-only to read-write, touches no `decided_by` line, which is all DECISION_FIELD looks at. So the whole file is
 # refused to an agent; `ppc decide-tool` writes it, and that command goes through the person (APPROVAL matches it).
 TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
+
+# The state of the work is written by `ppc` and by no other hand (docs/enforcement.md, R2 and R21). Changing it by hand turns a rule off:
+# `"phase": "red"` in active.json opens the locked tests, `mode: light` drops the strict cycle, `status: accepted` on a change request
+# opens the design. A new slice is written `status: planned` and a new change request `status: open`; every later value is ppc's. The
+# maturity reviews are written by `ppc maturity --record` from the reviewer's answers.
+ACTIVE_FILE = ".sddpp/active.json"
+MATURITY_DIR = ".sddpp/maturity/"
+# The seal of the live state, written by `ppc` after each transition (tools/ppc/src/seal.mjs): a digest of active.json and the lifecycle lines
+# of the slice in progress. A state that no longer matches it was changed by another hand, however the command was written, so the lock
+# state is unknown. `_state_text` must build the same text as `stateText` in seal.mjs (tools/ppc/test/seal.test.mjs runs both).
+SEAL_DIR = ".git/sddpp/"
+SEAL_FILE = SEAL_DIR + "state.seal"
+SEAL_LINE = re.compile(r"(status|phase|mode|started_at|red_approved_at):")
+LIFECYCLE = (
+    # (folder, pattern for one line of the file, pattern for a command line that writes it)
+    (".sddpp/slices/", re.compile(r"^\s*(phase|mode|started_at|red_approved_at)\s*:|^\s*status\s*:(?!\s*[\"']?planned[\"']?\s*$)"),
+     re.compile(r"\b(phase|mode|started_at|red_approved_at)\s*:|\bstatus\s*:(?!\s*[\"']?planned\b)")),
+    (".sddpp/change-requests/", re.compile(r"^\s*status\s*:(?!\s*[\"']?open[\"']?\s*$)"), re.compile(r"\bstatus\s*:(?!\s*[\"']?open\b)")),
+)
 
 TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__|spec)/"  # tests/, test/, __tests__/, spec/
@@ -127,8 +170,44 @@ TEST_SCRIPT = re.compile(r"[\"']test[\"']\s*:")
 NPM_TEST_SCRIPT = re.compile(r"\bnpm\s+(pkg\s+(set|delete)\s+scripts\.test|set-script\s+test)", re.IGNORECASE)
 
 
+def _read(path: Path, fallback):
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return fallback
+
+
+def _state_text(root: Path) -> str:
+    """active.json as written, then the lifecycle lines of the slice it names: what `ppc` seals (seal.mjs, stateText)."""
+    active = _read(root / ".sddpp" / "active.json", "")
+    try:
+        data = json.loads(active)
+    except ValueError:
+        data = None
+    slice_id = data.get("slice") if isinstance(data, dict) else None
+    lines = []
+    if isinstance(slice_id, str) and slice_id:
+        folder = root / ".sddpp" / "slices"
+        try:
+            names = sorted(p.name for p in folder.iterdir())
+        except OSError:
+            names = []
+        name = next((n for n in names if n == slice_id + ".md" or n.startswith(slice_id + "-")), None)
+        front = re.match(r"---\n([\s\S]*?)\n---", _read(folder / name, "") if name else "")
+        lines = [line for line in front.group(1).split("\n") if SEAL_LINE.match(line)] if front else []
+    return active + "\0" + "\n".join(lines)
+
+
+def seal_broken(root: Path) -> bool:
+    """True when `ppc` sealed the state and it no longer matches. No seal: nothing is known, and the state is trusted as before."""
+    sealed = _read(root / SEAL_FILE, None)
+    return sealed is not None and sealed.strip() != hashlib.sha256(_state_text(root).encode("utf-8")).hexdigest()
+
+
 def read_phase(root: Path):
     """Return (phase, problem). `problem` is set when the state file exists but cannot be trusted."""
+    if seal_broken(root):
+        return None, "the state of the work (.sddpp/active.json, or the lifecycle lines of the slice in progress) changed outside ppc since its last transition"
     state = root / ".sddpp" / "active.json"
     try:
         raw = state.read_text(encoding="utf-8")
@@ -180,15 +259,15 @@ def _written_text(tool_input):
     return "\n".join(parts)
 
 
-def _decision_lines(text):
-    return {line.strip() for line in text.splitlines() if DECISION_FIELD.search(line)}
+def _marked_lines(text, pattern):
+    return {line.strip() for line in text.splitlines() if pattern.search(line)}
 
 
-def _adds_a_decision(args, root: Path, target: str) -> bool:
-    """True when a file tool would write a decision line that is not already there.
+def _adds_a_line(args, root: Path, target: str, pattern=DECISION_FIELD) -> bool:
+    """True when a file tool would write a line matching `pattern` (a decision, by default) that is not already there.
 
-    An edit often shows a decision line only as context (the `status` of a debt entry sits next to its
-    `approved_by`); leaving an existing decision as it is does not record a new one.
+    An edit often shows such a line only as context (the `status` of a debt entry sits next to its
+    `approved_by`); leaving an existing line as it is does not record a new one.
     """
     pairs = [(str(e.get("old_string", "")), str(e.get("new_string", ""))) for e in args.get("edits") or [] if isinstance(e, dict)]
     if "old_string" in args or "new_string" in args:
@@ -199,7 +278,90 @@ def _adds_a_decision(args, root: Path, target: str) -> bool:
         except OSError:
             existing = ""
         pairs.append((existing, str(args["content"])))
-    return any(_decision_lines(new) - _decision_lines(old) for old, new in pairs)
+    return any(_marked_lines(new, pattern) - _marked_lines(old, pattern) for old, new in pairs)
+
+
+def _target(args) -> str:
+    return str(args.get("file_path") or args.get("notebook_path") or "").replace("\\", "/")
+
+
+def _switches_hooks_off(payload) -> bool:
+    """True when a tool call would write Claude Code's settings or the installed hook scripts (see HOOK_SETTINGS)."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        return bool(HOOK_SETTINGS.search(target) or HOOK_SCRIPTS.search(target))
+    if tool == "Bash":
+        command = str(args.get("command", ""))
+        return bool(HOOK_SETTINGS_IN_COMMAND.search(command) and writes(command))
+    return False
+
+
+def _a_change_was_accepted(root: Path) -> bool:
+    """True when a change request a person accepted is waiting to be carried out into the design."""
+    for request in sorted((root / ".sddpp" / "change-requests").glob("CR-*.md")):
+        try:
+            text = request.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        if ACCEPTED.search(text) and DECIDED.search(text):
+            return True
+    return False
+
+
+def _a_redraw_is_due(root: Path) -> bool:
+    try:
+        return bool(REDRAW.search((root / ".architect" / "ui.md").read_text(encoding="utf-8")))
+    except OSError:
+        return False
+
+
+def _design_paths(payload):
+    """The design paths a tool call would write, or an empty list."""
+    if not isinstance(payload, dict):
+        return []
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        return [target] if DESIGN in "/" + target else []
+    if tool == "Bash":
+        command = without_inert_text(args.get("command", ""))
+        return DESIGN_IN_COMMAND.findall(command) if DESIGN in command and writes(command) else []
+    return []
+
+
+def _writes_the_state(payload, root: Path):
+    """What part of the work's state a tool call would write by hand (see ACTIVE_FILE, MATURITY_DIR, LIFECYCLE), or None."""
+    if not isinstance(payload, dict):
+        return None
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        if target == ACTIVE_FILE or target.endswith("/" + ACTIVE_FILE):
+            return "which slice is in progress and its phase (.sddpp/active.json)"
+        if MATURITY_DIR in "/" + target:
+            return "a maturity review (.sddpp/maturity/)"
+        if SEAL_DIR in "/" + target:
+            return "the seal of the state (.git/sddpp/)"
+        for folder, line, _ in LIFECYCLE:
+            if folder in "/" + target and _adds_a_line(args, root, target, line):
+                return f"the status, phase or mode of a file in {folder}"
+        return None
+    if tool == "Bash":
+        command = str(args.get("command", ""))
+        for name, what in ((ACTIVE_FILE, "which slice is in progress and its phase (.sddpp/active.json)"),
+                           (MATURITY_DIR, "a maturity review (.sddpp/maturity/)"),
+                           (SEAL_DIR, "the seal of the state (.git/sddpp/)")):
+            # As for the recorder's files: naming it in text, or reading it into another plain path, writes nothing.
+            visible = without_other_redirects(without_inert_text(command), name)
+            if name in visible and writes(visible):
+                return what
+        for folder, _, words in LIFECYCLE:
+            if folder in command and writes(command) and words.search(command):
+                return f"the status, phase or mode of a file in {folder}"
+    return None
 
 
 def _writes_a_decision(payload, root: Path) -> bool:
@@ -207,11 +369,12 @@ def _writes_a_decision(payload, root: Path) -> bool:
     args = payload.get("tool_input") or {}
     if tool in FILE_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "").replace("\\", "/")
-        return bool(CONTRACT_DIR.search(target)) and _adds_a_decision(args, root, target)
+        return bool(CONTRACT_DIR.search(target)) and _adds_a_line(args, root, target)
     if tool == "Bash":
         command = str(args.get("command", ""))
         # In a command line the path follows a space, so look for the folder anywhere in it.
-        return bool((".sddpp/" in command or ".architect/ui.md" in command) and DECISION_FIELD.search(command) and writes(command))
+        named = any(place in command for place in (".sddpp/", ".architect/ui.md", ".architect/additions.yaml"))
+        return bool(named and DECISION_FIELD.search(command) and writes(command))
     return False
 
 
@@ -272,6 +435,22 @@ def decide(payload, root: Path):
                     "cannot be used do they run the command themselves."
                 )
 
+    if isinstance(payload, dict) and payload.get("tool_name") in FILE_TOOLS:
+        # The same import written into a script that the shell runs later (`node approve.mjs`), where the command line shows nothing.
+        text = _written_text(payload.get("tool_input") or {})
+        if PPC_CODE.search(text) and LOADS_CODE.search(text):
+            return 2, (
+                "SDD.PP guard: this file would load ppc's own code, which goes around the ppc command line the guard reads. Run the `ppc` "
+                "command instead; a human-only one goes through the question panel."
+            )
+    if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
+        command = without_inert_text((payload.get("tool_input") or {}).get("command", ""))
+        if PPC_CODE.search(command) and LOADS_CODE.search(command):
+            return 2, (
+                "SDD.PP guard: this command loads ppc's own code, which goes around the ppc command line the guard reads. Run the `ppc` "
+                "command instead; a human-only one goes through the question panel."
+            )
+
     # The tools a person chose are theirs, line by line: the file is written by `ppc decide-tool` and by no other hand.
     if _writes_the_tools_file(payload):
         return 2, (
@@ -288,6 +467,31 @@ def decide(payload, root: Path):
         )
 
     phase, problem = read_phase(root)
+    # While a slice is built, the hooks that hold its rules stay as they are; a broken state file counts as a slice in progress.
+    if (phase is not None or problem) and _switches_hooks_off(payload):
+        return 2, (
+            "SDD.PP guard: a slice is in progress, and this would change what keeps its rules running (Claude Code's settings or the "
+            "installed pp-suite hooks). Only the person changes them while a slice is built: stop and tell the person what you need."
+        )
+
+    # While a slice is built, the design changes only through a change request a person accepted.
+    design = _design_paths(payload) if phase is not None or problem else []
+    if design and not _a_change_was_accepted(root) and not (_a_redraw_is_due(root) and all(INTERFACE.search(p) for p in design)):
+        return 2, (
+            "SDD.PP guard: a slice is in progress, and .architect/ is the design, which a build does not edit. If the design is wrong or "
+            "silent about what the slice needs, stop and open a change request (`ppc change-request --slice <id> ...`); once a person accepts "
+            "it, /pp-change revises the design. To name the command that opens the real app, run `ppc app-check \"<command>\"`."
+        )
+
+    # The state of the work moves only through `ppc`, whose commands check each step.
+    state = _writes_the_state(payload, root)
+    if state:
+        return 2, (
+            f"SDD.PP guard: {state} is written by ppc, not by hand: `ppc start`, `ppc finish`, `ppc stop`, `ppc refactor`, `ppc "
+            "change-request` and `ppc maturity --record` move it, each after its own checks. If the state looks wrong, stop and tell the "
+            "person."
+        )
+
     if problem is None and (phase not in LOCKED_PHASES or tests_open(root)):
         return 0, ""
     # Either the slice is in a locked phase, or the state file is broken: fail closed for test files.

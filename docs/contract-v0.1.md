@@ -93,6 +93,10 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 - A slice's audit may carry `measurements`: what the project's measuring command printed for each performance or usability target the slice names (`qa`, `command`, `value`, and `met`, the auditor's reading; `ppc finish` checks the shape, not `met`).
 - A slice may carry `estimate`: the production lines it is expected to change (`production_lines`) and how that was reckoned, per acceptance criterion (`basis`). `/pp-plan` writes it; `B02` warns while a slice still to be built is estimated over the budget, and its card says so before it is approved; a closed slice's card shows it beside what was measured. Optional: slices planned before the field have none.
 - `finish` writes `closed_on`, the day the slice closed (a slice closed before this field existed has none).
+- `approve-red` writes `red_approved_at`, the commit whose tests the person approved; `C06` compares the end of the slice with it, so a
+  later commit made as red does not move that baseline.
+- `start` writes `started_at`, the commit the slice began at; `C08` compares the design there with the design at the slice's end, and
+  `stop` removes it (a slice started before this field existed has none, and is checked on its listed commits only).
 - A closed slice may carry `glanced_by` and `glanced_on`: a person looked at what it built, as a user would meet it (the
   experience standard, `ppc glance`); `glance_skipped: true` says they decided not to. Never required, never a gate.
 - An acceptance criterion may carry `audience: system` when nobody who uses the thing could see it being met (CI, the build); the look-at list of a closed slice and the guide for someone else leave it out and say which were left out. Without the field it is shown.
@@ -100,7 +104,7 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
   "Test policy" below.
 - Only one slice may be in progress at a time, and `.sddpp/active.json` must match it.
 - Transitions are made with `ppc approve-slice`, `start`, `approve-red`, `refactor` and `finish` (see
-  [how-it-works](how-it-works.md)); each one changes the project or, if the result would be invalid, nothing.
+  [commands](commands.md)); each one changes the project or, if the result would be invalid, nothing.
 
 ## Technical debt
 
@@ -209,12 +213,15 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C03` | error | A red commit touches production code. (`ppc check-git`) |
 | `C04` | error | The audit `production_lines` or `test_lines` do not match what the commits changed. (`ppc check-git`) |
 | `C05` | error | The red commit is not an ancestor of the green commit. (`ppc check-git`) |
-| `C06` | error | A test file changed between the approved red commit and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
+| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
 | `C07` | error | The test script in `package.json` changed between the approved red commit and the end of the slice. (`ppc check-git`) |
-| `C08` | error | A commit of a slice changes the design (`.architect/`), which is read-only for a build. Open a change request. |
+| `C08` | error | A commit of a slice changes the design (`.architect/`), or the design changed while the slice was in progress (from `started_at` to its end) and no change request raised the blueprint's revision. The design is read-only for a build: open a change request. Naming `app.check` (`ppc app-check`) and a redraw that was due when the slice began are not changes. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |
 | `C10` | error | A commit whose subject names the slice and a kind that can change code (`build(SL-001): ...`, also `red`, `green`, `refactor`, `structural`) changes hand-written files and is not in the slice's audit. Commits that change only bookkeeping or generated files, and others such as `chore(SL-001)`, do not count. C06 catches the same omission for test files, between the red commit and the end. |
 | `C11` | warning | A commit of a slice changes source code (by extension: `.ts`, `.py`, `.sql`, `.css` and the like) in a folder that no component's `paths` claim. Files at the root, documentation, data, workflows and tests are left out. Opt-in like `C09`: nothing when no component declares `paths`. A heuristic, so `ppc finish` does not refuse a close over it. |
+| `C12` | error | An audited commit is listed under a kind its subject does not name for the slice: a `red` commit is `red(SL-…)`, a `green` one `green(SL-…)`, and so on (`structural` may also be `refactor(SL-…)`; `docs` is not read). The kind comes from the commit, not from the audit. |
+| `C13` | error | A `fix` slice in the light cycle changes production code before a commit that adds the test reproducing the bug and no production code. Read only for slices with `started_at`, and not when its `## Reproduction` says `not reproduced yet`. That the test failed is not something git shows. |
+| `C14` | error | Once a slice has started (the earliest `started_at`), a commit changes `.architect/blueprint.yaml` without raising its `revision`, or raises it with nothing a person decided behind it: a change request opened at the revision before, `accepted` or `applied`, with `decided_by`; or a cut in `additions.yaml` (`decision: cut`, `decided_by`) that the commit carried out. `ppc start` refuses a slice while this fires, and `ppc finish` refuses a close. Read along the first parent; nothing for projects whose slices have no `started_at`. |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -229,6 +236,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `W11` | warning | A slice closed after a tool was adopted for a role it called for, and its audit (`tools`, written by `ppc finish` from the record the hook keeps) says the tool was not used with no `reason`, or has no account of it. It reads the audit and never the local record of uses, because the record is not in git and CI has none; `used: null` (nothing recorded for the slice) is not judged. |
 | `W12` | warning | A `fix` slice still to be built has no `## Reproduction` section, or it lacks `Severity:`, `Seen by:` or `How to reproduce:` (`not reproduced yet` is an honest value). Closed and dropped slices were built before the rule, or not at all, and are not checked. |
 | `W13` | warning | A component declares `contracts` (globs of the files that state its data contracts: an OpenAPI file, a JSON Schema, the migrations), one of its slices has closed, and no file in git matches one of the globs. Git is asked only when some component declares `contracts`; outside a git repository nothing is said. |
+| `W14` | warning | A component declares no `paths`, and one of its slices has closed. Without `paths`, `C09` cannot tell a slice that changes the component's files without listing it. Before a slice of it closes nothing is said: where its files will live may not be known yet. |
 | `X01` | warning / error | An addition is still undecided (a warning while the design is drafted, an error once slices exist). |
 | `X02` | error | A cut addition was applied but something that only it justified is still in the design. |
 | `X03` | error | A cut addition was applied but the non-goal it becomes is not among the non-goals. |
@@ -271,7 +279,17 @@ of the repository the project lives in, for every slice that has an audit:
   or a cache folder; `*` stays inside one folder and `**` crosses folders) are neither measured nor checked, and mutation testing
   leaves them out. **Only `production_lines` counts against the budget** (`max_slice_production_lines` in the
   blueprint): a slice may carry large tests, but then `test_lines` tells the reviewer how much there is to read;
-- the first `red` commit is an ancestor of the first `green` commit (`C05`).
+- the first `red` commit is an ancestor of the first `green` commit (`C05`);
+- no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
+  or not the audit lists the commit (`C06`, `C07`);
+- a listed commit changes nothing under `.architect/`, and the design at the end of the slice is the design at `started_at` unless a
+  change request raised its revision (`C08`); no listed commit changes a file of a component the slice does not list (`C09`, when
+  components declare `paths`);
+- a commit named for the slice (`build(SL-…)`, `red(SL-…)`, ...) that changes hand-written code is in the audit (`C10`);
+- a commit changes no source code in a folder that no component claims (`C11`, a warning);
+- each audited commit's kind is the one its subject names for the slice (`C12`);
+- a light-cycle `fix` commits the test that reproduces its bug before any production code (`C13`);
+- once a slice has started, the blueprint changes only by a revision a person decided (`C14`).
 
 ### Mode: light and strict
 
@@ -318,5 +336,6 @@ the Python guard and `ppc` are both tested against it.
   `finish` measures it, but `check-git` does not re-run mutation testing (it takes minutes), so an audit edited
   by hand could claim a better score. Only the JavaScript and TypeScript tooling (Stryker) is supported.
 - That an approval was given by a real person: `approved_by` is a name, not a signature.
-- That the commits listed in an audit are *all* the commits of the slice: `check-git` verifies the ones
-  that are listed, not that none was left out.
+- That the commits listed in an audit are *all* the commits of the slice. `C06` and `C07` read the tests and the
+  `test` script across the whole range, and `C10` finds a commit named for the slice that the audit left out; a commit with
+  another name is still not seen by the other rules.

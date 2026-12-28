@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { writeSeal } from '../src/seal.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,6 +58,7 @@ test('schedule-debt: it does not move from a slice already started, nor leave a 
   approve(r.dir, 'DEBT-BE-001', { by: 'owner', payIn: 'SL-004' });
   const file = '.sddpp/slices/SL-004-reject-invalid-titles.md';
   r.write({ [file]: readFileSync(join(r.dir, file), 'utf8').replace(/^status: planned$/m, 'status: in_progress\nphase: build\nmode: light\napproved_by: owner'), '.sddpp/active.json': JSON.stringify({ slice: 'SL-004', phase: 'build' }) });
+  writeSeal(r.dir); // the state ppc would have left: the fixture stands in for `ppc start`
   fails(() => scheduleDebt(r.dir, 'DEBT-BE-001', 'SL-006'), /SL-004 is in_progress/);
   const fe = repo(t); // DEBT-FE-001 is the only debt SL-008 (a refactor slice) pays
   fails(() => scheduleDebt(fe.dir, 'DEBT-FE-001', 'SL-004'), /SL-008 is a refactor slice and pays nothing else/);

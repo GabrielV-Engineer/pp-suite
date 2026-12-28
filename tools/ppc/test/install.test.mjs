@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, ciWorkflow } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -739,8 +739,40 @@ test('plan: the CI standard github writes .github/workflows/pp.yml, pinned to th
   if (origin) assert.ok(step.content.includes(`repository: ${origin}`), origin);
 });
 
+test('gitlabPipeline: the whole history, pp-suite at one commit, then validate --strict and check-git, in a job named pp', () => {
+  const text = gitlabPipeline({ repository: 'someone/pp-suite', ref: 'a'.repeat(40), node: '24' });
+  const job = parseYaml(text).pp;
+  assert.equal(job.image, 'node:24');
+  assert.equal(String(job.variables.GIT_DEPTH), '0', 'check-git reads every commit');
+  const script = job.script.join('\n');
+  assert.match(script, /https:\/\/github\.com\/someone\/pp-suite\.git/);
+  assert.match(script, new RegExp(`checkout.* ${'a'.repeat(40)}`));
+  assert.match(script, /ppc\.mjs validate \. --strict/);
+  assert.match(script, /ppc\.mjs check-git \./);
+  assert.match(text, /never overwrites/);
+});
+
+test('plan: the CI standard gitlab writes .gitlab-ci.yml once, and one that exists is never touched', (t) => {
+  const dir = withCi(project(t, { specify: true }), 'gitlab');
+  const step = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow');
+  assert.equal(step.target, join(dir, '.gitlab-ci.yml'));
+  assert.equal(step.done, false);
+  assert.ok(step.content.includes(suiteGit('rev-parse', 'HEAD')));
+  writeFileSync(join(dir, '.gitlab-ci.yml'), 'mine: { script: [make] }\n');
+  const kept = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow');
+  assert.equal(kept.done, true);
+  assert.equal(kept.content, '');
+  assert.match(plan(dir, env(machine(installed))).checks.find((c) => c.id === 'ci-workflow').fix, /check-git/, 'a pipeline that does not run ppc is said');
+});
+
+test('plan: the CI step says how to make a merge wait for the check, which the workflow alone does not do', (t) => {
+  const note = (choice) => plan(withCi(project(t, { specify: true }), choice), env(machine(installed))).steps.find((s) => s.id === 'ci-workflow').note;
+  assert.match(note('github'), /require.*status check.*\bpp\b/i);
+  assert.match(note('gitlab'), /Pipelines must succeed/);
+});
+
 test('plan: no workflow for another CI choice or no standards, and one that exists is never touched', (t) => {
-  for (const dir of [withCi(project(t, { specify: true }), 'local'), withCi(project(t, { specify: true }), 'gitlab'), project(t, { specify: true })]) {
+  for (const dir of [withCi(project(t, { specify: true }), 'local'), project(t, { specify: true })]) {
     assert.ok(!plan(dir, env(machine(installed))).steps.some((s) => s.id === 'ci-workflow'));
   }
   const dir = withCi(project(t, { specify: true }), 'github');

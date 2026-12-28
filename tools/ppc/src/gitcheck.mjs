@@ -1,15 +1,15 @@
-import { execFileSync } from 'node:child_process';
+import { parse } from 'yaml';
 import { generatedGlobs, isGeneratedPath, isTestPath } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
+import { allPaths, changes, git, isBookkeeping, measure, resolve } from './gitmeasure.mjs';
 
-const SHA = /^[0-9a-f]{7,40}$/;
-/** Contract bookkeeping is neither code nor tests: it is never measured and never trips C02/C03. */
-const BOOKKEEPING = /^(\.sddpp|\.architect)\//;
+export { isBookkeeping, measure };
+
+/** The subjects that name each kind of audited commit (C12). `docs` names no slice, so its subject is not read. */
+const KIND_SUBJECTS = { red: ['red'], green: ['green'], refactor: ['refactor'], build: ['build'], structural: ['structural', 'refactor'] };
 /** Commit kinds that must leave the tests untouched: green and every kind of refactoring. */
 const TESTS_LOCKED_KINDS = ['green', 'refactor', 'structural'];
-
-export const isBookkeeping = (path) => BOOKKEEPING.test(path);
 
 // What `ppc init --apply` writes into a project: Spec Kit's folder, the skills and the hooks. They are the tool's, not the slice's.
 const INSTALLED = /^(\.specify\/|\.claude\/skills\/|\.claude\/settings\.json$)/;
@@ -46,48 +46,6 @@ export function touches(model, s, files) {
   return { noPaths, foreign: Object.fromEntries(foreign), missing: [...new Set([...foreign.values()].flat())] };
 }
 
-function git(root, args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
-}
-
-/** Full commit id, or null when the commit does not exist (or this is not a repository). */
-function resolve(root, sha) {
-  if (!SHA.test(sha)) return null; // never hand anything but hex to git
-  try {
-    return git(root, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).trim() || null;
-  } catch {
-    return null;
-  }
-}
-
-/** Hand-written files a commit changed, with changed-line counts. Renames count as delete plus add; binaries as 0. */
-function changes(root, full, generated = []) {
-  const raw = git(root, ['diff-tree', '--no-commit-id', '--numstat', '-r', '--root', '--no-renames', '-z', full]);
-  return raw
-    .split('\0')
-    .filter(Boolean)
-    .map((record) => {
-      const [added, deleted, ...path] = record.split('\t');
-      const count = (n) => (n === '-' ? 0 : Number(n));
-      return { path: path.join('\t'), lines: count(added) + count(deleted) };
-    })
-      .filter((f) => !isBookkeeping(f.path) && !isGeneratedPath(f.path, generated));
-}
-
-/** Every path a commit changed, bookkeeping and generated files included. */
-function allPaths(root, full) {
-  return git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', '--no-renames', '-z', full]).split('\0').filter(Boolean);
-}
-
-/** What one commit changed, or null if it does not exist. */
-export function measure(root, sha, generated = []) {
-  const full = resolve(root, sha);
-  if (!full) return null;
-  const files = changes(root, full, generated);
-  const lines = (list) => list.reduce((sum, f) => sum + f.lines, 0);
-  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path))), test_lines: lines(files.filter((f) => isTestPath(f.path))) };
-}
-
 /**
  * Paths with uncommitted changes (including untracked files), leaving out contract bookkeeping.
  * Throws when `root` is not inside a git repository.
@@ -95,6 +53,121 @@ export function measure(root, sha, generated = []) {
 export function dirtyPaths(root) {
   const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);
   return raw.split('\0').filter(Boolean).map((record) => record.slice(3)).filter((path) => !isBookkeeping(path));
+}
+
+/** The full id of HEAD, or null outside a repository or before the first commit. */
+export function headSha(root) {
+  try {
+    return git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Uncommitted changes under .architect/ (tracked or not). */
+export function dirtyDesign(root) {
+  const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect']);
+  return raw.split('\0').filter(Boolean).map((record) => record.slice(3));
+}
+
+/** A file's text at a revision, or null when it is not there. */
+function textAt(root, rev, path) {
+  try {
+    return git(root, ['show', `${rev}:${path}`]);
+  } catch {
+    return null;
+  }
+}
+
+const FRONT = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
+const frontOf = (text) => {
+  const m = FRONT.exec(text ?? '');
+  try {
+    return m ? { data: parse(m[1]) ?? {}, body: m[2] } : null;
+  } catch {
+    return null;
+  }
+};
+const revisionAt = (root, rev) => {
+  try {
+    return Number(parse(textAt(root, rev, '.architect/blueprint.yaml') ?? '')?.revision);
+  } catch {
+    return NaN;
+  }
+};
+const isInterface = (path) => path === '.architect/ui.md' || path.startsWith('.architect/ui/');
+
+/**
+ * C08 over the whole slice: the design files that differ between where the slice began (`started_at`, written by `ppc start`) and its
+ * end, when nothing allowed it. A change request that was applied raised the blueprint's revision (`ppc apply-change` checks it); naming
+ * `app.check` changes nothing else in ui.md; a redraw that was due when the slice began (`redraw_before`) changes only the interface.
+ */
+function designChangedWithoutRequest(root, start, tip) {
+  const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', start, tip, '--', '.architect']).split('\0').filter(Boolean);
+  if (!changed.length || revisionAt(root, tip) > revisionAt(root, start)) return [];
+  if (changed.every(isInterface)) {
+    const before = frontOf(textAt(root, start, '.architect/ui.md'));
+    if (before?.data.screens?.some((s) => s?.redraw_before)) return [];
+    const after = frontOf(textAt(root, tip, '.architect/ui.md'));
+    const withoutApp = (f) => JSON.stringify({ ...f.data, app: undefined, body: f.body });
+    if (changed.length === 1 && before && after && withoutApp(before) === withoutApp(after)) return [];
+  }
+  return changed;
+}
+
+const BLUEPRINT = '.architect/blueprint.yaml';
+const yamlAt = (root, rev, path) => {
+  try {
+    return parse(textAt(root, rev, path) ?? '') ?? null;
+  } catch {
+    return null;
+  }
+};
+const decided = (v) => typeof v === 'string' && v.trim() !== '';
+
+/** At `sha`, a person decided the revision `from` → higher: a change request opened at `from`, accepted or applied with its decided_by,
+ * or a cut chosen in additions.yaml (decision: cut, decided_by) that this commit carried out (applied went true). */
+function revisionDecided(root, sha, from) {
+  let requests = [];
+  try {
+    requests = git(root, ['ls-tree', '--name-only', '-z', `${sha}:.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
+  } catch {
+    // no change requests at that commit
+  }
+  for (const name of requests) {
+    const cr = frontOf(textAt(root, sha, `.sddpp/change-requests/${name}`))?.data;
+    if (cr && Number(cr.blueprint_revision) === from && ['accepted', 'applied'].includes(cr.status) && decided(cr.decided_by)) return true;
+  }
+  const before = new Map((yamlAt(root, `${sha}^`, '.architect/additions.yaml')?.additions ?? []).map((a) => [a?.id, a]));
+  return (yamlAt(root, sha, '.architect/additions.yaml')?.additions ?? []).some((a) => a?.decision === 'cut' && decided(a.decided_by) && a.applied === true && before.get(a.id)?.applied !== true);
+}
+
+/**
+ * C14: once a slice has started (the earliest `started_at`), each commit that changes the blueprint raises its revision, and a person
+ * decided that revision (docs/enforcement.md, R1). Between slices the guard leaves the design open to the design phases, and this is what
+ * keeps a budget, `generated_paths` or the default cycle from changing there unseen. Slices started before `started_at` existed: nothing.
+ */
+export function blueprintChanges(model, root) {
+  const starts = model.slices.map((e) => e.data?.started_at).filter(Boolean).map((sha) => resolve(root, sha)).filter(Boolean);
+  if (!starts.length) return [];
+  const first = starts.find((a) => starts.every((b) => isAncestor(root, a, b)));
+  if (!first) return [];
+  const out = [];
+  const commits = git(root, ['rev-list', '--reverse', '--first-parent', `${first}..HEAD`, '--', BLUEPRINT]).split('\n').filter(Boolean);
+  for (const sha of commits) {
+    const before = revisionAt(root, `${sha}^`);
+    const after = revisionAt(root, sha);
+    const short = sha.slice(0, 7);
+    if (!(after > before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} changes the blueprint without raising its revision, after a slice has started; the design changes through a change request a person decides (ppc change-request, then /pp-change), which raises the revision` });
+    else if (!revisionDecided(root, sha, before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} raises the blueprint's revision from ${before} to ${after}, and no change request opened at revision ${before} was decided by a person (decided_by), nor a cut in additions.yaml; the design changes through a change request a person decides (ppc change-request, then /pp-change)` });
+  }
+  return out;
+}
+
+/** A fix's `## Reproduction` section, unless it says the bug is not reproduced yet (then /pp-build stops and asks the person). */
+function reproducible(body) {
+  const section = /^##\s+Reproduction\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? '')?.[1];
+  return section !== undefined && !/not reproduced yet/i.test(section);
 }
 
 function isAncestor(root, older, newer) {
@@ -156,7 +229,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
 
   const generated = generatedGlobs(model.blueprint?.data);
   const named = commitsBySlice(root);
-  for (const { file, data: s } of model.slices) {
+  for (const { file, data: s, body } of model.slices) {
     if (!s.audit) continue;
     let production = 0;
     let tested = 0;
@@ -164,6 +237,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const first = {};
     const found = [];
     let lastRed = null;
+    const order = []; // each listed commit with whether it changes tests and production code, for C13
     const reported = new Set(); // paths C02 already flagged, so C06 does not repeat them
 
     for (const { sha, kind } of s.audit.commits) {
@@ -173,6 +247,10 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
         allFound = false;
         continue;
       }
+      // C12: the kind is the one the commit's subject names, for this slice; the audit only copies it.
+      const subject = git(root, ['log', '-1', '--format=%s', m.full]).trim();
+      const names = KIND_SUBJECTS[kind];
+      if (names && !names.some((name) => subject.startsWith(`${name}(${s.id})`))) add('C12', file, `${s.id}: ${sha} is listed as ${kind}, but its subject is "${subject}"; an audited ${kind} commit is named ${names.map((n) => `${n}(${s.id}): …`).join(' or ')}. List it under the kind its subject names, or leave it out`);
       first[kind] ??= m.full;
       found.push(m.full);
       if (kind === 'red') lastRed = m.full;
@@ -180,6 +258,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       tested += m.test_lines;
       const tests = m.files.filter((f) => isTestPath(f.path)).map((f) => f.path);
       const productionFiles = m.files.filter((f) => !isTestPath(f.path)).map((f) => f.path);
+      order.push({ full: m.full, sha, tests: tests.length > 0, production: productionFiles.length > 0 });
 
       if (tests.length && TESTS_LOCKED_KINDS.includes(kind) && !(kind === 'refactor' && testsOpen(model, s))) {
         tests.forEach((p) => reported.add(p));
@@ -213,6 +292,15 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     // From the approved red commit to the end of the slice, no test (and not what `npm test` runs) may change,
     // whether or not the audit lists the commit that changed it.
     const tip = tips.has(s.id) ? resolve(root, tips.get(s.id) === 'HEAD' ? git(root, ['rev-parse', 'HEAD']).trim() : tips.get(s.id)) : latestOf(root, found);
+    // C08 across the slice, for what the audit did not list (a listed commit that touches the design is reported above).
+    const start = s.started_at ? resolve(root, s.started_at) : null;
+    if (start && tip && isAncestor(root, start, tip) && !out.some((f) => f.rule === 'C08' && f.file === file)) {
+      const changed = designChangedWithoutRequest(root, start, tip);
+      if (changed.length) add('C08', file, `${s.id}: the design changed while the slice was in progress (${changed.join(', ')}, between ${start.slice(0, 7)} and ${tip.slice(0, 7)}), and no change request raised its revision; the design is read-only for a build: open a change request (ppc change-request) and let Architect.PP revise it`);
+    }
+    // The baseline is the commit the person approved, when `ppc approve-red` recorded it: a later commit made as red does not move it.
+    const approvedAt = s.red_approved_at ? resolve(root, s.red_approved_at) : null;
+    if (approvedAt) lastRed = approvedAt;
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
       const changed = testPathsChanged(root, lastRed, tip, generated).filter((p) => !reported.has(p));
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);
@@ -220,7 +308,17 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       const after = testScriptAt(root, tip);
       if (before && after !== undefined && before !== after) add('C07', file, `${s.id}: the test script in package.json changed from "${before}" to "${after ?? '(none)'}" after the red commit`);
     }
+    // C13: in the light cycle a fix starts from the test that reproduces its bug, committed before any production code (the strict cycle
+    // orders it with C03 and C05). Only slices started since `started_at` exists, and not a bug its slice says is not reproduced yet.
+    if (s.type === 'fix' && s.started_at && !first.red && reproducible(body)) {
+      const inHistory = [...order].sort((a, b) => (a.full === b.full ? 0 : isAncestor(root, a.full, b.full) ? -1 : 1));
+      const firstCode = inHistory.findIndex((c) => c.production);
+      if (firstCode !== -1 && !inHistory.slice(0, firstCode).some((c) => c.tests && !c.production)) {
+        add('C13', file, `${s.id} is a fix: the commit with the test that reproduces the bug comes first, with no production code; ${inHistory[firstCode].sha} changes production code and no test-only commit of the slice comes before it`);
+      }
+    }
     if (first.red && first.green && !isAncestor(root, first.red, first.green)) add('C05', file, `${s.id}: the red commit ${first.red.slice(0, 7)} is not an ancestor of the green commit ${first.green.slice(0, 7)}`);
   }
+  out.push(...blueprintChanges(model, root));
   return out;
 }

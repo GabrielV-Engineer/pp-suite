@@ -16,7 +16,7 @@ $ARGUMENTS
 - Never provide the sizes or the mutation score. `ppc finish` measures production and test lines from git, and,
   when the blueprint sets `budgets.min_mutation_score`, runs mutation testing itself (it can take minutes).
 - If `ppc finish` refuses because the mutation score is below the gate, do **not** write
-  `mutation_override_reason` yourself and do not edit tests (they are locked). Stop, report the score and
+  `mutation_override_reason` yourself and do not edit tests (in the strict cycle they are also locked). Stop, report the score and
   the surviving mutants, and put the choice to the person: a recorded exception (`ppc ask <id> --mutation-reason "<the
   reason you propose>"`, see **When the person decides**), or reopening the tests.
 - For every surviving mutant you leave, propose a debt entry of kind `test` instead of hiding it.
@@ -58,8 +58,9 @@ a command to type in a terminal. Instead:
    `green(<id>)`, `refactor(<id>)` or, in the light cycle, `build(<id>)`. Use the full sha you see in `git log`.
 3. **The real app.** If the slice lists `screens`, open the real app, not a test double: run `app.check` from
    `.architect/ui.md`. If it has none, write that command inside the project in this slice (a script that starts the app
-   with synthetic data, opens each screen and saves a screenshot), commit it with the slice, and name it in `app.check` in
-   a separate commit `docs(design): app.check`, which you do not list in the audit; the next slices reuse it. Save a screenshot of each
+   with synthetic data, opens each screen and saves a screenshot), commit it with the slice, and name it with
+   `ppc app-check "<command>"` (the design is closed to your own edits while the slice is in progress). Commit that change on its
+   own as `docs(design): app.check`, which you do not list in the audit; the next slices reuse it. Save a screenshot of each
    screen the slice builds to under `.sddpp/ui-checks/<slice id>/`, read the console, and compare each screenshot with the
    approved mockup of that screen and with `.architect/ui.md` (states, tokens, words, contrast). Show the person the
    screenshots and the mockups as links, side by side. A difference becomes a deviation, or a debt entry if it stays; a

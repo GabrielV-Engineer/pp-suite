@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadProject } from '../src/load.mjs';
@@ -59,7 +59,9 @@ test('start only changes the lines it means to: flow lists keep their formatting
   const removed = before.filter((line) => !after.includes(line));
   const added = after.filter((line) => !before.includes(line));
   assert.deepEqual(removed, ['status: ready']);
-  assert.deepEqual(added.sort(), ['mode: strict', 'phase: red', 'status: in_progress']);
+  const started = added.filter((line) => line.startsWith('started_at: '));
+  assert.deepEqual(started, [`started_at: ${execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim()}`]);
+  assert.deepEqual(added.filter((line) => !started.includes(line)).sort(), ['mode: strict', 'phase: red', 'status: in_progress']);
 });
 
 test('start refuses what is not allowed', (t) => {
@@ -205,9 +207,9 @@ test('refactor: only from green, and only with everything committed', (t) => {
   const { dir, commit } = repo(t);
   start(dir, 'SL-001');
   fails(() => toRefactor(dir), /not green/);
-  commit('red', RED);
+  commit('red(SL-001): the tests', RED);
   approveRed(dir, 'reviewer');
-  commit('green', GREEN);
+  commit('green(SL-001): the code', GREEN);
   assert.deepEqual(toRefactor(dir), { slice: 'SL-001', phase: 'refactor' });
   assert.deepEqual(active(dir), { slice: 'SL-001', phase: 'refactor' });
   assertConsistent(dir);
@@ -291,8 +293,14 @@ const killed = { status: 'Killed', mutatorName: 'StringLiteral', replacement: '"
 const mutationReport = (...mutants) => ({ schemaVersion: '1.0', files: { 'src/health.js': { language: 'javascript', source: '', mutants } } });
 const neverRun = () => assert.fail('the mutation tool must not run when the blueprint sets no gate');
 
+/** A mutation gate added while the slice is built: a change to the design, so it is committed with the revision raised, as a change
+ * request applied would leave it (C08 refuses an uncommitted design change, and a committed one that did not raise the revision). */
 function withGate(r, min = 0.8) {
-  r.write({ '.architect/blueprint.yaml': read(r.dir, '.architect/blueprint.yaml').replace(/(max_slice_production_lines: \d+)/, `$1\n  min_mutation_score: ${min}`) });
+  const blueprint = read(r.dir, '.architect/blueprint.yaml')
+    .replace(/(max_slice_production_lines: \d+)/, `$1\n  min_mutation_score: ${min}`)
+    .replace(/^revision: (\d+)/m, (_, n) => `revision: ${Number(n) + 1}`);
+  const request = '---\nid: CR-0002\ntitle: A mutation gate for the slices\nstatus: applied\nraised_by: SL-001\nblueprint_revision: 1\ndecided_by: reviewer\naffects:\n  quality_attributes: [QA-001]\n---\n\n## Problem\n\nThe tests should kill most mutants.\n';
+  r.commit('docs(design): a mutation gate (CR applied)', { '.architect/blueprint.yaml': blueprint, '.sddpp/change-requests/CR-0002-mutation-gate.md': request });
   return r;
 }
 
@@ -373,7 +381,7 @@ test('finish: refuses an unfinished or unapproved slice and uncommitted work', (
   const { dir, commit, write } = repo(t);
   fails(() => finish(dir, 'SL-001', { commits: [] }), /not in progress|in_progress/);
   start(dir, 'SL-001');
-  const red = commit('red', RED);
+  const red = commit('red(SL-001): the tests', RED);
   fails(() => finish(dir, 'SL-001', { commits: [{ sha: red, kind: 'red' }], tests_added: 1 }), /red tests were not approved|phase red/i);
   approveRed(dir, 'reviewer');
   write(GREEN);
@@ -383,7 +391,7 @@ test('finish: refuses an unfinished or unapproved slice and uncommitted work', (
 test('finish: refuses and rolls back when a green commit weakened the tests (the git backstop)', (t) => {
   const r = repo(t);
   start(r.dir, 'SL-001');
-  const red = r.commit('red', RED);
+  const red = r.commit('red(SL-001): the tests', RED);
   approveRed(r.dir, 'reviewer');
   const green = r.commit('green', { ...GREEN, 'tests/health.test.js': lines(3) + 'weakened\n' });
   const before = read(r.dir, '.sddpp/slices/SL-001-deployable-skeleton.md');
@@ -395,9 +403,9 @@ test('finish: refuses and rolls back when a green commit weakened the tests (the
 test('finish: refuses when a test was changed after the red commit by a commit the audit does not list', (t) => {
   const r = repo(t);
   start(r.dir, 'SL-001');
-  const red = r.commit('red', RED);
+  const red = r.commit('red(SL-001): the tests', RED);
   approveRed(r.dir, 'reviewer');
-  const green = r.commit('green', GREEN);
+  const green = r.commit('green(SL-001): the code', GREEN);
   r.commit('tidy up', { 'tests/health.test.js': lines(3) + 'weakened\n' }); // made after green, never listed
   const before = read(r.dir, '.sddpp/slices/SL-001-deployable-skeleton.md');
   fails(() => finish(r.dir, 'SL-001', { commits: [{ sha: red, kind: 'red' }, { sha: green, kind: 'green' }], tests_added: 1 }), /C06/);
@@ -423,9 +431,9 @@ const ppc = (cwd, ...args) => spawnSync('node', [CLI, ...args], { cwd, encoding:
 test('CLI: the whole cycle through the commands', (t) => {
   const { dir, commit } = repo(t, { screens: true }); // the example as it is, so it ends valid in strict mode
   assert.equal(ppc(dir, 'start', 'SL-001', dir).status, 0);
-  const red = commit('red', RED);
+  const red = commit('red(SL-001): the tests', RED);
   assert.equal(ppc(dir, 'approve-red', '--by', 'reviewer', dir).status, 0);
-  const green = commit('green', GREEN);
+  const green = commit('green(SL-001): the code', GREEN);
   const ui_check = { command: 'npm start', console_errors: 0, screenshots: [], no_screenshots_reason: 'a test project with no capture tool' };
   writeFileSync(join(dir, '../audit.json'), JSON.stringify({ commits: [{ sha: red, kind: 'red' }, { sha: green, kind: 'green' }], tests_added: 1, ui_check }));
   const done = ppc(dir, 'finish', 'SL-001', '--audit', join(dir, '../audit.json'), dir);
@@ -439,9 +447,9 @@ test('CLI: a human records a budget exception with --budget-reason, and without 
   const r = repo(t);
   r.commit('chore: a small budget for this test', { '.architect/blueprint.yaml': read(r.dir, '.architect/blueprint.yaml').replace(/max_slice_production_lines: \d+/, 'max_slice_production_lines: 20') });
   assert.equal(ppc(r.dir, 'start', 'SL-001', r.dir).status, 0);
-  const red = r.commit('red', RED);
+  const red = r.commit('red(SL-001): the tests', RED);
   assert.equal(ppc(r.dir, 'approve-red', '--by', 'reviewer', r.dir).status, 0);
-  const green = r.commit('green', { 'src/health.js': lines(25) });
+  const green = r.commit('green(SL-001): the code', { 'src/health.js': lines(25) });
   const input = join(r.dir, '../over-budget.json');
   writeFileSync(input, JSON.stringify({ commits: [{ sha: red, kind: 'red' }, { sha: green, kind: 'green' }], tests_added: 1 }));
   const refused = ppc(r.dir, 'finish', 'SL-001', '--audit', input, r.dir);
@@ -504,7 +512,7 @@ test('CLI: a refused transition prints why and exits 1', (t) => {
 test('finish: when only the files of installing or updating pp-suite are uncommitted, it says so and what to do (found in the first real project, SL-011 and SL-035)', (t) => {
   const { dir, commit, write } = repo(t);
   start(dir, 'SL-001');
-  const red = commit('red', RED);
+  const red = commit('red(SL-001): the tests', RED);
   approveRed(dir, 'reviewer');
   write({ '.claude/skills/pp-experience/SKILL.md': 'a skill\n', '.specify/extensions/sddpp-cycle/extension.yml': 'id: x\n', '.claude/settings.json': '{}\n' });
   const input = { commits: [{ sha: red, kind: 'red' }], tests_added: 1 };

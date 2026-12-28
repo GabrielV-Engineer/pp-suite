@@ -11,7 +11,7 @@ import { DESCRIPTION_PLACES, drawMap, mapCardLine, mapLine, mapStatus, openPage,
 import { designState, inboxOf, nextSteps, nextJson, noDesignNext, overview, renderNext } from '../src/next.mjs';
 import { execFileSync } from 'node:child_process';
 import { checkConstitution, writeConstitution, ConstitutionError } from '../src/constitution.mjs';
-import { apply, plan as installPlan, renderPlan, InstallError } from '../src/install.mjs';
+import { apply, ciWarning, plan as installPlan, renderPlan, InstallError } from '../src/install.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { applyChange, decideChange, openChange } from '../src/changes.mjs';
@@ -31,7 +31,7 @@ import { renderInbox, askInbox } from '../src/inbox.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from '../src/maturity.mjs';
 import { renderFile, renderOverview, renderReport } from '../src/maturity-render.mjs';
 import { askedReport, renderAsked } from '../src/asked.mjs';
-import { start, stop, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from '../src/lifecycle.mjs';
+import { start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from '../src/lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
 
@@ -74,6 +74,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: planned -> ready
     ppc start <slice> [dir]              ready -> in progress, red phase
     ppc stop <slice> [dir]               in progress -> ready again, while the slice has no commits of its own (undo a start)
+    ppc app-check "<command>" [dir]      name the command that opens the real app (app.check in .architect/ui.md), and nothing else
     ppc touches <slice> <file>... [dir]  before writing code: the components those files belong to that the slice does not list
     ppc shortcuts <slice> [--json] [dir] the "shortcut: <limit>, <when to upgrade>" comments the slice's commits added and are still in the code
     ppc shortcuts <slice> --propose-debt [--only <file:line>,...] [dir]
@@ -181,7 +182,7 @@ const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--part', '--chec
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
-  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
+  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
   show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
@@ -327,6 +328,9 @@ switch (command) {
   }
   case 'widen':
     transition(() => widen(dirAt(1), positionals[0], options.get('component')));
+    break;
+  case 'app-check':
+    transition(() => setAppCheck(dirAt(1), positionals[0]));
     break;
   case 'stop':
     transition(() => stop(dirAt(1), positionals[0]));
@@ -629,7 +633,11 @@ switch (command) {
       } catch (e) {
         throw new LifecycleError(`cannot read the audit file: ${e.message}`);
       }
-      // A human records an exception on the command line; an agent is not allowed to (the guard blocks these flags).
+      // A human records an exception on the command line; an agent is not allowed to (the guard blocks these flags). Written into the
+      // audit file the same reasons would skip that question, so they come from the flags only (docs/enforcement.md, R3).
+      for (const [field, flag] of [['budget_override_reason', '--budget-reason'], ['mutation_override_reason', '--mutation-reason']]) {
+        if (field in input) throw new LifecycleError(`the audit file has ${field}: an exception is the person's, and reaches ppc finish only as ${flag}, which they pick in the question panel (ppc ask <slice> ${flag} "<why>"). Remove it from the file. Nothing was done.`);
+      }
       if (options.get('budget-reason')) input.budget_override_reason = options.get('budget-reason');
       if (options.get('mutation-reason')) input.mutation_override_reason = options.get('mutation-reason');
       return finish(dirAt(1), positionals[0], input);
@@ -667,8 +675,8 @@ switch (command) {
     // not a git repository: the phase alone decides, as if no commit had been made yet
     const subjects = gitSubjects(root);
     const next = nextSteps(model, subjects, findings.filter((f) => f.severity === 'error'), nextFacts(root, model));
-    const warning = skillsWarning(root, skillCommands(next));
-    process.stdout.write(flags.has('--json') ? `${JSON.stringify({ ...nextJson(next), map: mapStatus(root, model), ...(warning ? { warnings: [warning] } : {}) }, null, 2)}\n` : (warning ? `${warning}\n\n` : '') + renderNext(next) + (mapLine(root, model) ? `\n${mapLine(root, model)}` : ''));
+    const warnings = [skillsWarning(root, skillCommands(next)), ciWarning(root)].filter(Boolean);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify({ ...nextJson(next), map: mapStatus(root, model), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n` : warnings.map((w) => `${w}\n\n`).join('') + renderNext(next) + (mapLine(root, model) ? `\n${mapLine(root, model)}` : ''));
     break;
   }
   case 'map': {

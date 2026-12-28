@@ -264,19 +264,21 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     mode: 0o644,
     done: answersIgnored && !answersTracked,
   });
-  // ── the CI workflow, when the CI standard is github (docs/standards.md): written once, never overwritten ──
-  if (adoptedChoice(root, 'ci') === 'github') {
-    const target = join(root, '.github/workflows/pp.yml');
+  // ── the CI workflow, when the CI standard is github or gitlab (docs/standards.md): written once, never overwritten ──
+  const ci = CI_FILES[adoptedChoice(root, 'ci')];
+  if (ci) {
+    const target = join(root, ci.path);
     const ref = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
     const origin = probe('git', ['remote', 'get-url', 'origin'], { cwd: suite });
     const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
     if (existsSync(target)) {
-      steps.push({ id: 'ci-workflow', title: 'The CI workflow .github/workflows/pp.yml exists; it is never overwritten', target, content: '', mode: 0o644, done: true });
+      steps.push({ id: 'ci-workflow', title: `The CI workflow ${ci.path} exists; it is never overwritten`, note: ci.gate, target, content: '', mode: 0o644, done: true });
+      if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate . --strict and ppc check-git . on every push, with the whole git history` });
     } else if (ref?.status === 0 && repository) {
       const sha = ref.stdout.trim();
-      steps.push({ id: 'ci-workflow', title: `Write the CI workflow .github/workflows/pp.yml (the CI standard is github), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, target, content: ciWorkflow({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+      steps.push({ id: 'ci-workflow', title: `Write the CI workflow ${ci.path} (the CI standard is ${ci.host}), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, note: ci.gate, target, content: ci.write({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
     } else {
-      add({ id: 'ci-workflow', label: 'the CI workflow (the CI standard is github)', status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: 'write .github/workflows/pp.yml by hand: it runs ppc validate . --strict and ppc check-git . on every push' });
+      add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate . --strict and ppc check-git . on every push` });
     }
   }
   if (shim) {
@@ -329,6 +331,50 @@ jobs:
       - name: The audits match git history
         run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
 `;
+}
+
+/** The same two checks as a GitLab CI pipeline, when the CI standard is `gitlab`. Tested as text; not run on GitLab yet. */
+export function gitlabPipeline({ repository, ref, node }) {
+  return `# Written by ppc init (pp-suite) because the CI standard is gitlab. It is the project's file now: edit it freely,
+# ppc init never overwrites it. To move pp-suite forward, change the commit below to a newer one of ${repository}.
+pp:
+  image: node:${node}
+  variables:
+    GIT_DEPTH: "0" # check-git reads every commit
+  script:
+    - rm -rf .pp-suite
+    - git clone --quiet https://github.com/${repository}.git .pp-suite
+    - git -C .pp-suite checkout --quiet ${ref}
+    - npm ci --prefix .pp-suite/tools/ppc
+    - node .pp-suite/tools/ppc/bin/ppc.mjs validate . --strict
+    - node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
+`;
+}
+
+/** Per CI host: the file `ppc init` writes, whether a file there runs ppc, and how a merge is made to wait for it (a person's setting). */
+const CI_FILES = {
+  github: {
+    host: 'github', path: '.github/workflows/pp.yml', write: ciWorkflow, runsPpc: () => true, // the name is ours
+    gate: 'the workflow reports, it does not block a merge: in the GitHub settings of the repository, add a branch ruleset for the default branch that requires the status check pp',
+  },
+  gitlab: {
+    host: 'gitlab', path: '.gitlab-ci.yml', write: gitlabPipeline, runsPpc: (text) => /check-git/.test(text),
+    gate: 'the pipeline reports, it does not block a merge: in the GitLab settings of the project, under Merge requests, turn on "Pipelines must succeed"',
+  },
+};
+
+/**
+ * The CI standard names a host `ppc init` writes a workflow for, and the project has none that runs ppc, so `ppc validate` and
+ * `ppc check-git` do not run on push (docs/enforcement.md, R8). `ppc init --apply` writes it once; a standard decided after the install
+ * leaves it unwritten. Empty otherwise.
+ */
+export function ciWarning(root) {
+  const ci = CI_FILES[adoptedChoice(root, 'ci')];
+  if (!ci) return '';
+  const file = join(root, ci.path);
+  if (!existsSync(file)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} is missing, so ppc validate and ppc check-git do not run on push. Run \`ppc init --apply --update\`, which writes it once, and commit it as its own chore commit.`;
+  if (!ci.runsPpc(readFileSync(file, 'utf8'))) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate . --strict\` and \`ppc check-git .\` with the whole git history.`;
+  return '';
 }
 
 /** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */

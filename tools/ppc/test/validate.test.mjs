@@ -506,6 +506,29 @@ test('W13: not before the component has a closed slice, not when every glob matc
   assert.ok(!has(run(m), 'W13'), 'without git, nothing is known about the files');
 });
 
+// ── W14: a component reached by a closed slice says which files it owns, or C09 cannot read it (docs/enforcement.md, R13) ─────
+
+test('W14: a component with a closed slice declares no paths, so check-git cannot tell a slice that strays into it', () => {
+  const m = base();
+  delete backendOf(m).paths;
+  finish(m, 'SL-001');
+  const found = run(m).filter((f) => f.rule === 'W14');
+  assert.equal(found.length, 1);
+  assert.equal(found[0].severity, 'warning');
+  assert.match(found[0].message, /backend/);
+  assert.match(found[0].message, /C09/);
+  assert.match(found[0].message, /change request/);
+});
+
+test('W14: not before a slice of the component has closed, nor when it declares paths', () => {
+  const m = base();
+  delete backendOf(m).paths;
+  assert.ok(!has(run(m), 'W14'), 'no slice of it has closed: where its files live may not be known yet');
+  const declared = base();
+  finish(declared, 'SL-001');
+  assert.ok(!has(run(declared), 'W14'));
+});
+
 test('contracts on a component is an optional list of globs, and load reads the tracked files only when one is declared', () => {
   const m = base();
   assert.equal(m.trackedFiles, undefined, 'nothing declares contracts in the example, so git is not asked');

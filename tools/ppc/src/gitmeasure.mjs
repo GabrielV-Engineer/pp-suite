@@ -1,0 +1,52 @@
+// Reading git and measuring one commit. No package is imported here: the experiment's measuring library (tools/eval) loads this module,
+// through mutation.mjs, in a checkout where nothing was installed.
+
+import { execFileSync } from 'node:child_process';
+import { isGeneratedPath, isTestPath } from './testpaths.mjs';
+
+const SHA = /^[0-9a-f]{7,40}$/;
+/** Contract bookkeeping is neither code nor tests: it is never measured and never trips C02/C03. */
+const BOOKKEEPING = /^(\.sddpp|\.architect)\//;
+export const isBookkeeping = (path) => BOOKKEEPING.test(path);
+
+export function git(root, args) {
+  return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
+}
+
+/** Full commit id, or null when the commit does not exist (or this is not a repository). */
+export function resolve(root, sha) {
+  if (!SHA.test(sha)) return null; // never hand anything but hex to git
+  try {
+    return git(root, ['rev-parse', '--verify', '--quiet', `${sha}^{commit}`]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Hand-written files a commit changed, with changed-line counts. Renames count as delete plus add; binaries as 0. */
+export function changes(root, full, generated = []) {
+  const raw = git(root, ['diff-tree', '--no-commit-id', '--numstat', '-r', '--root', '--no-renames', '-z', full]);
+  return raw
+    .split('\0')
+    .filter(Boolean)
+    .map((record) => {
+      const [added, deleted, ...path] = record.split('\t');
+      const count = (n) => (n === '-' ? 0 : Number(n));
+      return { path: path.join('\t'), lines: count(added) + count(deleted) };
+    })
+    .filter((f) => !isBookkeeping(f.path) && !isGeneratedPath(f.path, generated));
+}
+
+/** Every path a commit changed, bookkeeping and generated files included. */
+export function allPaths(root, full) {
+  return git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', '--no-renames', '-z', full]).split('\0').filter(Boolean);
+}
+
+/** What one commit changed, or null if it does not exist. */
+export function measure(root, sha, generated = []) {
+  const full = resolve(root, sha);
+  if (!full) return null;
+  const files = changes(root, full, generated);
+  const lines = (list) => list.reduce((sum, f) => sum + f.lines, 0);
+  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path))), test_lines: lines(files.filter((f) => isTestPath(f.path))) };
+}
