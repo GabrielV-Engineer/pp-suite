@@ -27,6 +27,17 @@ test('the CI standard is github and the workflow is missing: ppc next and the se
   assert.match(sessionContext(r.dir), /pp\.yml/);
 });
 
+test('the same for gitlab and .gitlab-ci.yml', (t) => {
+  const r = repo(t);
+  const standards = join(r.dir, '.sddpp/standards.yaml');
+  r.commit('chore: CI moves to GitLab', { '.sddpp/standards.yaml': readFileSync(standards, 'utf8').replace('choice: local', 'choice: gitlab') });
+  assert.match(ciWarning(r.dir), /gitlab.*\.gitlab-ci\.yml.*ppc init --apply/s);
+  r.commit('ci: our own pipeline', { '.gitlab-ci.yml': 'build: { script: [make] }\n' });
+  assert.match(ciWarning(r.dir), /does not run ppc check-git/, 'a pipeline of the project, which ppc init never overwrites');
+  r.commit('ci: ppc in it', { '.gitlab-ci.yml': 'pp: { script: [ppc check-git .] }\n' });
+  assert.equal(ciWarning(r.dir), '');
+});
+
 test('with the workflow in place, or another CI choice, nothing is said', (t) => {
   const r = onGithub(t);
   r.commit('ci: the workflow', { '.github/workflows/pp.yml': 'name: pp\n' });
