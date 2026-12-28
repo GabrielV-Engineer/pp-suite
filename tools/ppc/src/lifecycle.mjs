@@ -352,9 +352,11 @@ export function decideAddition(root, id, { decision, by, reason, acceptRecommend
 /**
  * HUMAN ONLY: say that the person read what changed in the design since the slices were planned. A change request raises the design
  * revision; nothing may update `blueprint_revision` of a slice but the reader saying they read it. `ids` names slices, `all` takes
- * every unfinished slice that is behind. Changes that field and nothing else.
+ * every unfinished slice that is behind. Signs what it changes (who, when, which revision), and check-git's C15 asks for that signature.
  */
-export function reread(root, { ids = [], all = false } = {}) {
+export function reread(root, { ids = [], all = false, by } = {}) {
+  if (!by || !by.trim()) fail('no name to record: set one with `git config user.name "<your name>"` or pass --by <name>');
+  const today = new Date().toISOString().slice(0, 10);
   return transact(root, () => {
     const model = loadValid(root);
     const revision = model.blueprint.data.revision;
@@ -372,7 +374,14 @@ export function reread(root, { ids = [], all = false } = {}) {
         return entry;
       });
     }
-    for (const entry of chosen) editFrontmatter(root, entry.file, (doc) => doc.set('blueprint_revision', revision));
+    for (const entry of chosen) {
+      editFrontmatter(root, entry.file, (doc) => {
+        doc.set('blueprint_revision', revision);
+        doc.set('reread_by', by.trim());
+        doc.set('reread_on', today);
+        doc.set('reread_revision', revision);
+      });
+    }
     ensureValid(root);
     return { revision, reread: chosen.map((s) => s.data.id) };
   });

@@ -39,7 +39,8 @@ blueprint `revision` is bumped when Architect.PP applies it. The life of a reque
 Slices planned against the older revision are flagged (one `W03` warning that names them, and listed by `ppc next`); nothing updates their
 `blueprint_revision` automatically, since that is the reader saying "I read what changed". The person says it with
 `ppc reread --all` (or `ppc reread SL-003 ...`), after `ppc show reread` has told them which change requests were applied since;
-the command changes that one field of unfinished slices and nothing else, and the guard keeps it from an agent like the approvals.
+the command changes that field of unfinished slices and signs it with `reread_by`, `reread_on` and `reread_revision`, and nothing else. The
+guard keeps the command and the field from an agent, like the approvals; planning a new slice writes the current revision (`C15`).
 
 **The project rules.** `ppc constitution` writes one short block (under 2,000 characters, which tests hold) into `CLAUDE.md`, which Claude Code reads at
 the start of every session, between `<!-- pp-suite:begin -->` and `<!-- pp-suite:end -->` markers. It says how to work here
@@ -222,6 +223,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C12` | error | An audited commit is listed under a kind its subject does not name for the slice: a `red` commit is `red(SL-…)`, a `green` one `green(SL-…)`, and so on (`structural` may also be `refactor(SL-…)`; `docs` is not read). The kind comes from the commit, not from the audit. Only slices with `started_at`: the ones closed before it existed were not asked to name their commits so. |
 | `C13` | error | A `fix` slice in the light cycle changes production code before a commit that adds the test reproducing the bug and no production code. Read only for slices with `started_at`, and not when its `## Reproduction` says `not reproduced yet`. That the test failed is not something git shows. |
 | `C14` | error | Once a slice has started (the earliest `started_at`), a commit changes `.architect/blueprint.yaml` without raising its `revision`, or raises it with nothing a person decided behind it: a change request opened at the revision before, `accepted` or `applied`, with `decided_by`; or a cut in `additions.yaml` (`decision: cut`, `decided_by`) that the commit carried out. `ppc start` refuses a slice while this fires, and `ppc finish` refuses a close. Read along the first parent; nothing for projects whose slices have no `started_at`. |
+| `C15` | error | A commit moves an existing slice to a newer `blueprint_revision` without the signature `ppc reread` writes for that revision (`reread_by`, `reread_revision`). A slice is known by its id, whatever its file is called. Putting the old revision back, or signing, settles it. Read along the first parent, from the commit that added `.sddpp/ppc-version`; nothing for projects without that file. |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |

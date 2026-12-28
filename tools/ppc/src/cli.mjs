@@ -103,7 +103,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc guide <RV-id> [dir]              the guide for someone other than the builder to try what a review covered (no number of people is assumed)
     ppc outside <RV-id> [--skip] [--note <text>] [--by <name>] [dir]
                                          HUMAN ONLY: say someone other than the builder tried it (--skip: it will not happen); never holds anything up
-    ppc reread (--all | SL-001 ...) [dir]
+    ppc reread (--all | SL-001 ...) [--by <name>] [dir]
                                          HUMAN ONLY: say you read what changed in the design since the slices were planned (clears W03)
     ppc ask experience --no-measure   the question that decides no command measures the quality targets
     ppc ask <id> [--budget-reason <why>] [--mutation-reason <why>] [--pay-in <slice>] [--details <text>] [dir]
@@ -184,7 +184,7 @@ const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--part', '--chec
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -466,7 +466,7 @@ switch (command) {
   case 'reread': {
     const ids = positionals.filter((p) => /^SL-\d+$/.test(p));
     const root = resolve(positionals.find((p) => !/^SL-\d+$/.test(p)) ?? '.');
-    transition(() => reread(root, { ids, all: flags.has('--all') }));
+    transition(() => reread(root, { ids, all: flags.has('--all'), by: options.get('by') ?? gitUserName(root) }));
     break;
   }
   case 'approve-debt':

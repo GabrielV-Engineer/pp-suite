@@ -145,6 +145,38 @@ class GuardTest(unittest.TestCase):
                     self.assertEqual(code, 2)
                     self.assertIn("human", message)
 
+    # ── which design a slice was planned against: raising it says a person read what changed (`ppc reread`) ──
+    def behind(self):
+        root = self.project()
+        (root / ".sddpp" / "slices").mkdir()
+        (root / ".sddpp" / "slices" / "SL-002-a.md").write_text("---\nid: SL-002\nstatus: planned\nblueprint_revision: 4\n---\n\nText 4.\n")
+        return root
+
+    def test_the_agent_cannot_move_an_existing_slice_to_another_design_revision(self):
+        root, file = self.behind(), ".sddpp/slices/SL-002-a.md"
+        for data in (payload("Edit", file_path=file, old_string="blueprint_revision: 4", new_string="blueprint_revision: 5"),
+                     payload("Edit", file_path=str(root / file), old_string="revision: 4", new_string="revision: 5"),
+                     payload("Edit", file_path=file, old_string="4", new_string="5", replace_all=True),
+                     payload("MultiEdit", file_path=file, edits=[{"old_string": "Text", "new_string": "T"}, {"old_string": "sion: 4", "new_string": "sion: 5"}]),
+                     payload("Write", file_path=file, content="---\nid: SL-002\nblueprint_revision: 5\n---\n"),
+                     payload("Bash", command="sed -i 's/^blueprint_revision: .*/blueprint_revision: 5/' .sddpp/slices/SL-002-a.md"),
+                     payload("Bash", command="sed -i 's/blueprint_revision: 4/blueprint_revision: 5/' .sddpp/slices/*.md"),
+                     payload("Bash", command="cat > .sddpp/slices/SL-002-a.md <<'EOF'\n---\nblueprint_revision: 5\n---\nEOF"),
+                     payload("Edit", file_path=file, old_string="status: planned", new_string="status: planned\nreread_by: someone")):
+            with self.subTest(data=data):
+                self.assertEqual(self.code(root, data), 2)
+        self.assertIn("ppc reread", guard.decide(payload("Write", file_path=file, content="blueprint_revision: 5\n"), root)[1])
+
+    def test_planning_a_new_slice_and_editing_the_rest_of_one_are_free(self):
+        root, file = self.behind(), ".sddpp/slices/SL-002-a.md"
+        for data in (payload("Write", file_path=".sddpp/slices/SL-003-b.md", content="---\nid: SL-003\nstatus: planned\nblueprint_revision: 5\n---\n"),
+                     payload("Bash", command="cat > .sddpp/slices/SL-003-b.md <<'EOF'\n---\nstatus: planned\nblueprint_revision: 5\n---\nEOF"),
+                     payload("Edit", file_path=file, old_string="blueprint_revision: 4\n---\n\nText", new_string="blueprint_revision: 4\n---\n\nMore text"),
+                     payload("Write", file_path=file, content="---\nid: SL-002\nstatus: planned\nblueprint_revision: 4\n---\n\nOther.\n"),
+                     payload("Bash", command="grep -n blueprint_revision .sddpp/slices/*.md > /tmp/revisions.txt")):
+            with self.subTest(data=data):
+                self.assertEqual(self.code(root, data), 0)
+
     # ── the version of ppc the project runs (.sddpp/ppc-version): going back to an older one would drop a rule ──
     def test_the_agent_cannot_change_which_ppc_the_project_runs(self):
         root = self.project()

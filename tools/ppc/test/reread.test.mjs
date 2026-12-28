@@ -28,7 +28,7 @@ test('reread: --all brings every unfinished slice to the current revision, and t
   const before = warnings(r.dir);
   assert.equal(before.length, 1, 'one warning for the design change');
   assert.ok(before[0].message.includes('SL-002') && before[0].message.includes('SL-006'), 'it names the slices');
-  const result = reread(r.dir, { all: true });
+  const result = reread(r.dir, { all: true, by: 'reviewer' });
   assert.equal(result.revision, 3);
   assert.ok(result.reread.includes('SL-002') && result.reread.length >= 5);
   assert.deepEqual(warnings(r.dir), []);
@@ -39,7 +39,7 @@ test('reread: --all brings every unfinished slice to the current revision, and t
 test('reread: named slices only, and nothing else in their files changes', (t) => {
   const r = moved(t);
   const before = readFileSync(join(r.dir, '.sddpp/slices/SL-003-complete-a-task.md'), 'utf8');
-  assert.deepEqual(reread(r.dir, { ids: ['SL-002'] }).reread, ['SL-002']);
+  assert.deepEqual(reread(r.dir, { ids: ['SL-002'], by: 'reviewer' }).reread, ['SL-002']);
   assert.equal(slice(r.dir, 'SL-002').blueprint_revision, 3);
   assert.equal(slice(r.dir, 'SL-003').blueprint_revision, 1);
   assert.equal(readFileSync(join(r.dir, '.sddpp/slices/SL-003-complete-a-task.md'), 'utf8'), before);
@@ -51,13 +51,24 @@ test('reread: a finished slice is left alone, and it refuses what it cannot do w
   const r = moved(t);
   const file = '.sddpp/slices/SL-001-deployable-skeleton.md';
   r.write({ [file]: readFileSync(join(r.dir, file), 'utf8').replace(/^status: ready$/m, 'status: dropped') });
-  assert.ok(!reread(r.dir, { all: true }).reread.includes('SL-001'));
+  assert.ok(!reread(r.dir, { all: true, by: 'reviewer' }).reread.includes('SL-001'));
   const again = moved(t);
-  fails(() => reread(again.dir, {}), /--all|name/);
-  fails(() => reread(again.dir, { ids: ['SL-099'] }), /unknown slice/);
-  reread(again.dir, { ids: ['SL-002'] });
-  fails(() => reread(again.dir, { ids: ['SL-002'] }), /already/);
-  fails(() => reread(repo(t).dir, { all: true }), /nothing|already|current/i);
+  fails(() => reread(again.dir, { by: 'reviewer' }), /--all|name/);
+  fails(() => reread(again.dir, { ids: ['SL-099'], by: 'reviewer' }), /unknown slice/);
+  reread(again.dir, { ids: ['SL-002'], by: 'reviewer' });
+  fails(() => reread(again.dir, { ids: ['SL-002'], by: 'reviewer' }), /already/);
+  fails(() => reread(repo(t).dir, { all: true, by: 'reviewer' }), /nothing|already|current/i);
+});
+
+test('reread: records who read it, when, and which revision; without a name it changes nothing', (t) => {
+  const r = moved(t);
+  fails(() => reread(r.dir, { ids: ['SL-002'] }), /no name to record/);
+  assert.equal(slice(r.dir, 'SL-002').blueprint_revision, 1);
+  reread(r.dir, { ids: ['SL-002'], by: ' reviewer ' });
+  const data = slice(r.dir, 'SL-002');
+  assert.equal(data.reread_by, 'reviewer');
+  assert.equal(data.reread_revision, 3);
+  assert.match(String(data.reread_on), /^\d{4}-\d{2}-\d{2}/);
 });
 
 test('next: slices behind the design are a decision for a person, with the command that settles them', (t) => {
@@ -94,10 +105,10 @@ test('CLI: ppc reread --all and ppc reread SL-002, with show and ask for the wor
   const r = moved(t);
   assert.match(spawnSync('node', [CLI, 'show', 'reread', r.dir], { encoding: 'utf8' }).stdout, /SL-002/);
   assert.match(JSON.parse(spawnSync('node', [CLI, 'ask', 'reread', r.dir], { encoding: 'utf8' }).stdout).questions[0].question, /reread|read|design/i);
-  const one = spawnSync('node', [CLI, 'reread', 'SL-002', r.dir], { encoding: 'utf8', env: NO_GIT });
+  const one = spawnSync('node', [CLI, 'reread', 'SL-002', r.dir, '--by', 'reviewer'], { encoding: 'utf8', env: NO_GIT });
   assert.equal(one.status, 0, one.stderr);
   assert.equal(slice(r.dir, 'SL-002').blueprint_revision, 3);
-  const all = spawnSync('node', [CLI, 'reread', '--all', r.dir], { encoding: 'utf8', env: NO_GIT });
+  const all = spawnSync('node', [CLI, 'reread', '--all', r.dir, '--by', 'reviewer'], { encoding: 'utf8', env: NO_GIT });
   assert.equal(all.status, 0, all.stderr);
   assert.deepEqual(warnings(r.dir), []);
   assert.equal(spawnSync('node', [CLI, 'reread', r.dir], { encoding: 'utf8' }).status, 1);
