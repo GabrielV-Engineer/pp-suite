@@ -69,7 +69,7 @@ PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|allowed_tools)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|allowed_tools|reread_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
@@ -99,6 +99,12 @@ LIFECYCLE = (
      re.compile(r"\b(phase|mode|started_at|red_approved_at)\s*:|\bstatus\s*:(?!\s*[\"']?planned\b)")),
     (".sddpp/change-requests/", re.compile(r"^\s*status\s*:(?!\s*[\"']?open[\"']?\s*$)"), re.compile(r"\bstatus\s*:(?!\s*[\"']?open\b)")),
 )
+
+# The design revision a slice was planned against. Raising it says a person read what changed, which is what `ppc reread` records with their
+# name (docs/enforcement.md, R23); planning a new slice writes the current one. `check-git` asks for the signature (C15).
+SLICES = ".sddpp/slices/"
+PLANNED_AGAINST = re.compile(r"^blueprint_revision\s*:\s*(.*?)\s*$", re.MULTILINE)
+SLICE_IN_COMMAND = re.compile(r"\.sddpp/slices/[^\s'\";&|<>)]*")
 
 TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__|spec)/"  # tests/, test/, __tests__/, spec/
@@ -412,6 +418,39 @@ def _writes_the_state(payload, root: Path):
     return None
 
 
+def _after_edits(args, before: str) -> str:
+    """The text of a file once a file tool has run: replacing part of a line shows neither the field's name nor its old value."""
+    if "content" in args:
+        return str(args["content"])
+    text = before
+    for edit in [e for e in args.get("edits") or [] if isinstance(e, dict)] or [args]:
+        old, new = str(edit.get("old_string", "")), str(edit.get("new_string", ""))
+        if old:
+            text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def _moves_a_slice_revision(payload, root: Path) -> bool:
+    """True when a tool call would change which design revision an existing slice was planned against (see PLANNED_AGAINST)."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        target = _target(args)
+        if SLICES not in "/" + target:
+            return False
+        before = _read(root / target, None)
+        return before is not None and PLANNED_AGAINST.findall(before) != PLANNED_AGAINST.findall(_after_edits(args, before))
+    if tool == "Bash":
+        command = without_other_redirects(args.get("command", ""), SLICES)
+        if SLICES not in command or "blueprint_revision" not in command or not writes(command):
+            return False
+        # A file that is not there yet is a new slice; a folder, a glob or a variable may be any of them.
+        named = SLICE_IN_COMMAND.findall(command)
+        return not named or any(not re.fullmatch(r"[\w./-]+\.md", name) or (root / name).exists() for name in named)
+    return False
+
+
 def _writes_a_decision(payload, root: Path) -> bool:
     tool = payload.get("tool_name", "")
     args = payload.get("tool_input") or {}
@@ -531,6 +570,12 @@ def decide(payload, root: Path):
             "SDD.PP guard: approvals and exceptions are human decisions. Do not write approved_by, "
             "red_approved_by, decided_by, accepted_reason, dropped_reason, budget_override_reason or mutation_override_reason; ask the human to "
             "record them (ppc approve-slice, ppc approve-red, or an edit by hand)."
+        )
+
+    if _moves_a_slice_revision(payload, root):
+        return 2, (
+            "SDD.PP guard: blueprint_revision says which design a slice was planned against, and raising it says a person read what changed. "
+            "Show it to them with `ppc ask reread`; `ppc reread` writes it, with their name."
         )
 
     phase, problem = read_phase(root)

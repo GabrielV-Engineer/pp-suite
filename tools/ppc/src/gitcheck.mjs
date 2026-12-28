@@ -164,6 +164,44 @@ export function blueprintChanges(model, root) {
   return out;
 }
 
+const SLICES = '.sddpp/slices';
+const sliceId = (path) => /(?:^|\/)(SL-\d+)[^/]*\.md$/.exec(path)?.[1];
+
+/**
+ * C15: a commit that moves a slice to a newer design revision carries the signature `ppc reread` writes for that revision (docs/enforcement.md,
+ * R23). Read from the commit that pinned the project to a version of ppc (`.sddpp/ppc-version`), so what was raised by hand before the
+ * signature existed is left alone. A slice is known by its id: renaming its file, or deleting it and writing it again, does not make it new.
+ */
+export function unsignedRereads(model, root) {
+  let pinned;
+  try {
+    pinned = git(root, ['log', '--first-parent', '--reverse', '--diff-filter=A', '--format=%H', '--', '.sddpp/ppc-version']).split('\n')[0];
+  } catch {
+    return []; // no commit yet
+  }
+  if (!pinned) return [];
+  const read = (rev, path) => frontOf(textAt(root, rev, path))?.data;
+  const atPin = new Map(git(root, ['ls-tree', '--name-only', '-z', pinned, `${SLICES}/`]).split('\0').filter(sliceId).map((path) => [sliceId(path), path]));
+  const planned = new Map(); // the last revision each slice was planned or reread against
+  const open = new Map();
+  for (const sha of git(root, ['rev-list', '--reverse', '--first-parent', `${pinned}..HEAD`, '--', SLICES]).split('\n').filter(Boolean)) {
+    const paths = git(root, ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=AM', `${sha}^`, sha, '--', SLICES]).split('\0').filter(sliceId);
+    for (const path of paths) {
+      const id = sliceId(path);
+      const slice = read(sha, path);
+      const now = Number(slice?.blueprint_revision);
+      if (!Number.isInteger(now)) continue;
+      if (!planned.has(id)) planned.set(id, atPin.has(id) ? Number(read(pinned, atPin.get(id))?.blueprint_revision) : now);
+      const before = planned.get(id);
+      open.delete(id); // what the latest commit says counts: putting the old revision back, or signing, settles it
+      if (!(now > before)) continue;
+      if (decided(slice.reread_by) && slice.reread_revision === now) planned.set(id, now);
+      else open.set(id, { rule: 'C15', severity: 'error', file: path, message: `${sha.slice(0, 7)} moves ${id} from design revision ${before} to ${now} with no signature for ${now}: that says a person read what changed, so only \`ppc reread ${id}\` does it. Put blueprint_revision: ${before} back, then the person runs it` });
+    }
+  }
+  return model.slices.map((e) => open.get(e.data?.id)).filter(Boolean);
+}
+
 /** A fix's `## Reproduction` section, unless it says the bug is not reproduced yet (then /pp-build stops and asks the person). */
 function reproducible(body) {
   const section = /^##\s+Reproduction\s*$([\s\S]*?)(?=^##\s|(?![\s\S]))/im.exec(body ?? '')?.[1];
@@ -321,5 +359,6 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     if (first.red && first.green && !isAncestor(root, first.red, first.green)) add('C05', file, `${s.id}: the red commit ${first.red.slice(0, 7)} is not an ancestor of the green commit ${first.green.slice(0, 7)}`);
   }
   out.push(...blueprintChanges(model, root));
+  out.push(...unsignedRereads(model, root));
   return out;
 }
