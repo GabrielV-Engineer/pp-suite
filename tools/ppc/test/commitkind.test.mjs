@@ -11,11 +11,12 @@ import { lines, repo } from './helpers.mjs';
 const c12 = (found) => found.filter((f) => f.rule === 'C12');
 
 /** SL-004 with one listed commit, `subject`, listed as `kind`. */
-function listed(t, subject, kind) {
+function listed(t, subject, kind, { started = true } = {}) {
   const r = repo(t);
+  const base = r.git('rev-parse', 'HEAD');
   const sha = r.commit(subject, { 'src/tasks.ts': lines(3) });
   const model = loadProject(r.dir);
-  Object.assign(model.slices.find((x) => x.data.id === 'SL-004').data, { status: 'done', mode: 'light', approved_by: 'reviewer', audit: { commits: [{ sha, kind }], production_lines: 3, test_lines: 0, tests_added: 0, mutation_score: null, decisions: [], debt_created: [], deviations: [] } });
+  Object.assign(model.slices.find((x) => x.data.id === 'SL-004').data, { status: 'done', mode: 'light', approved_by: 'reviewer', ...(started ? { started_at: base } : {}), audit: { commits: [{ sha, kind }], production_lines: 3, test_lines: 0, tests_added: 0, mutation_score: null, decisions: [], debt_created: [], deviations: [] } });
   return checkGit(model, r.dir);
 }
 
@@ -40,4 +41,10 @@ test('C12: a commit listed under another kind than its subject names is reported
 test('C12: a commit named for another slice, or for none, is reported', (t) => {
   assert.equal(c12(listed(t, 'build(SL-005): other work', 'build')).length, 1);
   assert.equal(c12(listed(t, 'wip', 'build')).length, 1);
+});
+
+test('C12: a slice started before `started_at` existed is not read: its commits were named before the rule', (t) => {
+  // the first real project closed 15 slices with `feat(ui): … (SL-074)` subjects, and `ppc finish` refuses on any check-git error
+  assert.deepEqual(c12(listed(t, 'feat(ui): the work (SL-004)', 'build', { started: false })), []);
+  assert.equal(c12(listed(t, 'feat(ui): the work (SL-004)', 'build')).length, 1);
 });
