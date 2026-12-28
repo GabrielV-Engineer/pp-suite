@@ -247,10 +247,11 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
         allFound = false;
         continue;
       }
-      // C12: the kind is the one the commit's subject names, for this slice; the audit only copies it.
+      // C12: the kind is the one the commit's subject names, for this slice; the audit only copies it. Only slices started since
+      // `started_at` exists: older ones were closed under any subject, and `ppc finish` refuses on any error of the project.
       const subject = git(root, ['log', '-1', '--format=%s', m.full]).trim();
       const names = KIND_SUBJECTS[kind];
-      if (names && !names.some((name) => subject.startsWith(`${name}(${s.id})`))) add('C12', file, `${s.id}: ${sha} is listed as ${kind}, but its subject is "${subject}"; an audited ${kind} commit is named ${names.map((n) => `${n}(${s.id}): …`).join(' or ')}. List it under the kind its subject names, or leave it out`);
+      if (s.started_at && names && !names.some((name) => subject.startsWith(`${name}(${s.id})`))) add('C12', file, `${s.id}: ${sha} is listed as ${kind}, but its subject is "${subject}"; an audited ${kind} commit is named ${names.map((n) => `${n}(${s.id}): …`).join(' or ')}. List it under the kind its subject names, or leave it out`);
       first[kind] ??= m.full;
       found.push(m.full);
       if (kind === 'red') lastRed = m.full;
