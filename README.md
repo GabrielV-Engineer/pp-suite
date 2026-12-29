@@ -173,6 +173,7 @@ You rarely need more than `/pp`. The others run one phase on purpose.
 | `/pp-design` | Turns The Architect's design into the checked design; `ui` designs the interface with you; `cuts` removes what you cut |
 | `/pp-standards` | Decides with you how the project handles security, observability, git, CI, experience and code review at the close: recommended from the design, and "later" is always an answer |
 | `/pp-tools` | Proposes, from the skills, plugins and MCP servers you already have, a tool for each role the slices call for (a modern-frontend skill, a database server), and you decide them all in one question |
+| `/pp-practices` | Changes how a kind of work is done (tests, code, security, screens...), for this project or for you everywhere ([practices](docs/practices.md)) |
 | `/pp-experience` | Carries out a review of what people meet, as a whole, in the way you chose (guide, explain or delegate), and proposes each finding as debt for you to decide |
 | `/pp-plan` | Thin vertical slices from the design |
 | `/pp-build` | Builds the slice in progress, tests with the code |

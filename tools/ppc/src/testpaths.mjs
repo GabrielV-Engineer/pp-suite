@@ -3,7 +3,13 @@
 const TEST_PATH = /(^|\/)(tests?|__tests__|spec)\/|[._-](test|spec)\.[a-z0-9]+$|(^|\/)test_[^/]+$/i;
 
 import { matchesGlob } from './globs.mjs';
-export const isTestPath = (path) => TEST_PATH.test(String(path).replaceAll('\\', '/'));
+/** `globs` are the project's own (`test_paths` in the blueprint): they add to the known names. */
+export const isTestPath = (path, globs = []) => {
+  const normal = String(path).replaceAll('\\', '/');
+  return TEST_PATH.test(normal) || globs.some((pattern) => matchesGlob(pattern, normal));
+};
+/** The test-file globs a blueprint declares. */
+export const testGlobs = (blueprint) => blueprint?.test_paths ?? [];
 
 // Files a tool writes, not a person: counting them would punish adding a dependency. Lockfiles by name, and whatever else the
 // project declares in `budgets.generated_paths` of the blueprint (a lock it writes itself, a cache folder).

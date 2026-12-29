@@ -5,6 +5,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeConstitution } from '../src/constitution.mjs';
 
+// the personal practices of whoever runs the tests (docs/practices.md) must not reach them, here or in the ppc they start
+process.env.XDG_CONFIG_HOME = join(tmpdir(), 'ppc-tests-no-config');
+
 export const EXAMPLE = fileURLToPath(new URL('../../../examples/todo-app/', import.meta.url));
 export const CLI = fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url));
 

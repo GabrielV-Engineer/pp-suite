@@ -721,6 +721,22 @@ class GuardTest(unittest.TestCase):
             with self.subTest(path=case["path"]):
                 self.assertEqual(bool(guard.TEST_PATH.search(case["path"].replace("\\", "/"))), case["test"])
 
+    def test_declared_test_paths_match_the_shared_cases(self):
+        shared = Path(__file__).resolve().parents[4] / "contract" / "v0.1" / "test-path-cases.json"
+        declared = json.loads(shared.read_text(encoding="utf-8"))["declared"]
+        root = self.project(state={"slice": "SL-002", "phase": "green", "test_paths": declared["test_paths"]})
+        for case in declared["cases"]:
+            with self.subTest(path=case["path"]):
+                self.assertEqual(self.code(root, payload("Edit", file_path=case["path"])), 2 if case["test"] else 0)
+                self.assertEqual(self.code(root, payload("Bash", command=f"rm '{case['path']}'")), 2 if case["test"] else 0)
+
+    def test_test_paths_that_are_not_a_list_of_text_lock_nothing_more(self):
+        for bad in ("e2e/**", {"a": 1}, [1, None]):
+            with self.subTest(bad=bad):
+                root = self.project(state={"slice": "SL-002", "phase": "green", "test_paths": bad})
+                self.assertEqual(self.code(root, payload("Edit", file_path="tests/a.test.js")), 2)
+                self.assertEqual(self.code(root, payload("Edit", file_path="src/a.js")), 0)
+
     # ── fail closed on a broken state file ───────────────────────
     def test_invalid_json_state_locks_tests(self):
         root = self.project(raw="{not json")

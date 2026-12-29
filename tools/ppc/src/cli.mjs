@@ -22,6 +22,7 @@ import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
+import { AREAS, PHASES, defaultPractice, personalDir, practiceOf, practicesFor, renderAreas, renderPhase, renderPractice } from './practices.mjs';
 import { proposeShortcutDebt, renderShortcuts, shortcutsOf } from './shortcuts.mjs';
 import { buildPrompts, resolveTarget, writePrompts } from './prompts.mjs';
 import { openReview, recordOutside } from './reviewfile.mjs';
@@ -80,6 +81,11 @@ const USAGE = `ppc — pp-suite contract tool
     ppc shortcuts <slice> [--json] [dir] the "shortcut: <limit>, <when to upgrade>" comments the slice's commits added and are still in the code
     ppc shortcuts <slice> --propose-debt [--only <file:line>,...] [dir]
                                          after the person chose them in the panel: one proposed debt entry per component, listing them
+    ppc practices [<area>] [--default] [--json] [dir]
+                                         how each kind of work is done here (tests, code, security...): the project's file, else yours, else the default
+    ppc practices --for <phase> [--json] [dir]
+                                         what a phase follows (plan, design, build, red, green, refactor, check, audit)
+    ppc practices --where                the folder of your personal practices
     ppc widen <slice> --component <id> [dir]
                                          HUMAN ONLY: add a component to a slice still to be built (no design change)
     ppc approve-red --by <name> [dir]    HUMAN ONLY: approve the committed red tests, enter green
@@ -179,7 +185,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
+const VALUE_OPTIONS = new Set(['--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
@@ -192,6 +198,7 @@ const OPTIONS = {
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
   finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
+  practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
   maturity: ['--component', '--list', '--file', '--json', '--worksheet', '--all', '--part', '--record', '--propose-debt'],
 };
@@ -302,6 +309,34 @@ switch (command) {
     const items = shortcutsOf(root, loadProject(root), id);
     process.stdout.write(flags.has('--json') ? `${JSON.stringify(items, null, 2)}
 ` : renderShortcuts(id, items));
+    break;
+  }
+  case 'practices': {
+    if (flags.has('--where')) {
+      const mine = personalDir();
+      if (!mine) {
+        console.error('this machine names no home folder (HOME), so there is no place for a personal practice');
+        process.exit(1);
+      }
+      console.log(mine);
+      break;
+    }
+    const known = AREAS.some((a) => a.id === positionals[0]);
+    const dir = positionals[known ? 1 : 0];
+    const phase = options.get('for');
+    if ((phase !== undefined && !PHASES.includes(phase)) || (dir && !existsSync(dir))) {
+      console.error(phase !== undefined && !PHASES.includes(phase) ? `unknown phase ${phase}: use ${PHASES.join(', ')}` : `unknown area ${dir}: use ${AREAS.map((a) => a.id).join(', ')}`);
+      process.exit(2);
+    }
+    const root = resolve(dir ?? '.');
+    const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+    if (known) {
+      const p = flags.has('--default') ? defaultPractice(positionals[0]) : practiceOf(root, positionals[0]);
+      process.stdout.write(flags.has('--json') ? json(p) : renderPractice(p));
+    } else if (phase) {
+      const list = practicesFor(loadProject(root), phase);
+      process.stdout.write(flags.has('--json') ? json(list) : renderPhase(phase, list));
+    } else process.stdout.write(flags.has('--json') ? json(AREAS.map((a) => practiceOf(root, a.id))) : renderAreas(root));
     break;
   }
   case 'touches': {

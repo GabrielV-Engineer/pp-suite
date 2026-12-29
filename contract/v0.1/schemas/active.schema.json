@@ -9,6 +9,7 @@
   "properties": {
     "slice": { "type": ["string", "null"], "pattern": "^SL-\\d{3,}$" },
     "phase": { "enum": ["red", "green", "refactor", "build", null] },
-    "tests_open": { "const": true, "description": "Written by ppc start for a refactor slice whose debt is all test debt: the guard lets it write tests." }
+    "tests_open": { "const": true, "description": "Written by ppc start for a refactor slice whose debt is all test debt: the guard lets it write tests." },
+    "test_paths": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The blueprint's test_paths, copied by ppc while a slice is in progress: the guard reads no YAML." }
   }
 }

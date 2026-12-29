@@ -18,6 +18,11 @@ does not have.
 
 ## Rules
 
+- **Practices.** Before you start, run `ppc practices --for check` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - **Who owns what.** A slice (`.sddpp/slices/`) is SDD.PP's: you may edit it, but **only while it is `planned`**. A slice
   that is `ready` or later was approved by a person as written; changing it would void that approval, so do not touch it;
   say so and let the person decide. The design (`.architect/`) is Architect.PP's: **never edit it**. A gap in the design

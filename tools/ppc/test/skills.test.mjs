@@ -14,7 +14,7 @@ const body = (file) => readFileSync(join(SUITE, file), 'utf8').replace(/^---\n[\
 // The owner's decision (2026-11-12), option A: short names in the style of Spec Kit (/speckit-specify, -plan, -implement), one per
 // phase, instead of /speckit-sddpp-cycle-build and the like.
 test('the short commands are the nine of option A', () => {
-  assert.deepEqual(shortSkills(SUITE).map((s) => s.name), ['pp-design', 'pp-standards', 'pp-tools', 'pp-experience', 'pp-plan', 'pp-build', 'pp-check', 'pp-audit', 'pp-maturity', 'pp-change', 'pp-red', 'pp-green', 'pp-refactor']);
+  assert.deepEqual(shortSkills(SUITE).map((s) => s.name), ['pp-design', 'pp-standards', 'pp-tools', 'pp-practices', 'pp-experience', 'pp-plan', 'pp-build', 'pp-check', 'pp-audit', 'pp-maturity', 'pp-change', 'pp-red', 'pp-green', 'pp-refactor']);
 });
 
 test('each short command is a skill whose body is the extension command it stands for, so there is one source', () => {
@@ -88,26 +88,26 @@ const installed = (t, { except = [], edit = [] } = {}) => {
 test('skill drift: nothing to say where pp-suite is not installed at all, or where every command is what this pp-suite writes', (t) => {
   const bare = mkdtempSync(join(tmpdir(), 'ppc-bare-'));
   t.after(() => rmSync(bare, { recursive: true, force: true }));
-  assert.deepEqual(skillDrift(bare, SUITE), { installed: false, missing: [], differs: [] });
-  assert.equal(skillsWarning(bare, ['/pp-experience RV-001'], { all: true, suite: SUITE }), '');
+  assert.deepEqual(skillDrift(bare, SUITE, {}), { installed: false, missing: [], differs: [], shadowed: [] });
+  assert.equal(skillsWarning(bare, ['/pp-experience RV-001'], { all: true, suite: SUITE, env: {} }), '');
   const dir = installed(t);
-  assert.deepEqual(skillDrift(dir, SUITE), { installed: true, missing: [], differs: [] });
-  assert.equal(skillsWarning(dir, ['/pp-experience RV-001'], { all: true, suite: SUITE }), '');
+  assert.deepEqual(skillDrift(dir, SUITE, {}), { installed: true, missing: [], differs: [], shadowed: [] });
+  assert.equal(skillsWarning(dir, ['/pp-experience RV-001'], { all: true, suite: SUITE, env: {} }), '');
 });
 
 test('skill warning: a command the next step names that is not installed is said, with how to install it', (t) => {
   const dir = installed(t, { except: ['pp-experience'] });
-  const text = skillsWarning(dir, ['ppc start SL-001', '/pp-experience RV-001'], { suite: SUITE });
+  const text = skillsWarning(dir, ['ppc start SL-001', '/pp-experience RV-001'], { suite: SUITE, env: {} });
   assert.match(text, /^pp-suite WARNING: \/pp-experience is named by the next step but is not installed/);
   assert.match(text, /ppc init --apply --update/);
   assert.match(text, /chore commit/);
-  assert.equal(skillsWarning(dir, ['/pp-plan'], { suite: SUITE }), '', 'a missing skill nobody names is not said at every `ppc next`');
+  assert.equal(skillsWarning(dir, ['/pp-plan'], { suite: SUITE, env: {} }), '', 'a missing skill nobody names is not said at every `ppc next`');
 });
 
 test('skill warning: at the start of a session, any missing or different command is said by name', (t) => {
   const dir = installed(t, { except: ['pp-experience', 'pp-tools'], edit: ['pp-build'] });
-  assert.deepEqual(skillDrift(dir, SUITE), { installed: true, missing: ['pp-tools', 'pp-experience'], differs: ['pp-build'] });
-  const text = skillsWarning(dir, [], { all: true, suite: SUITE });
+  assert.deepEqual(skillDrift(dir, SUITE, {}), { installed: true, missing: ['pp-tools', 'pp-experience'], differs: ['pp-build'], shadowed: [] });
+  const text = skillsWarning(dir, [], { all: true, suite: SUITE, env: {} });
   assert.match(text, /missing: \/pp-tools, \/pp-experience; different: \/pp-build/);
   assert.match(text, /ppc init --apply --update/);
 });

@@ -24,23 +24,24 @@ first; do not run those, and do not write `spec.md`, `plan.md` or `tasks.md`.
 
 ## Rules
 
+- **Practices.** Before you start, run `ppc practices --for plan` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - `.architect/` is read-only. Write only `.sddpp/slices/SL-NNN-<slug>.md`. If the design is wrong or silent about
   something you need, stop and open a change request (`ppc change-request`); do not decide it yourself.
 - **Never by layer.** No "data layer, then server, then page", and no setup or foundational phase: the skeleton is the
   only slice that exists for infrastructure, and anything else a slice needs is built inside that slice. Do not follow
   the phases of Spec Kit's tasks template.
 - **The first slice is the skeleton** (`type: skeleton`): the thinnest system that runs end to end through every
-  component and shows it answers. Then one or more `feature` slices per capability, ordered by its priority (must, then
-  should, then could), each with `capability`.
+  component and shows it answers. Then the `feature` slices, each with `capability`, in the order the practice gives.
 - **Observable means where the capability's user meets it.** The design says where that is: the components that list the
   capability in `justified_by`. A capability justified in the interface is observed on its screen; one that lives in the
   command line, through its command; an integration, through its API. Neither a test nor a command stands in for a
   screen the design calls for, and a screen is not added where the design has none.
 - **Each capability opens end to end.** Its first slice runs through every component that lists it, at its thinnest
   (one case, the plainest input); later slices of it thicken it. `ppc validate` warns when it does not (`W07`).
-- **A risk may go first, openly.** To prove something before going end to end (an engine nobody has measured, a library
-  nobody has tried), plan a `spike` (`timebox_hours`, `disposable: true`) and say which question it answers. A spike
-  learns; it does not deliver the capability, so the capability still needs its own feature slice.
 - **A slice on the interface names its screens.** When `.architect/ui.md` exists, every work slice that touches a
   `frontend` component lists in `screens` the screens it builds to (`SCR-NN`); it is built to their approved mockups.
   Its criteria cover the states those screens list (loading, empty, error, not only ready) and, when a criterion is about
@@ -66,8 +67,7 @@ first; do not run those, and do not write `spec.md`, `plan.md` or `tasks.md`.
 - Mark a criterion `audience: system` when nobody who uses the thing could see it being met (CI, the build, an internal check).
   Without the field it is shown to the person who looks at the slice and to whoever tries it, so do not mark one just because
   it is technical: mark it when a person could never see it.
-- Acceptance criteria come from the capability's description and the quality attributes. Write them as "Given ..., when
-  ..., then ...". Do not invent features. If a capability is too vague to write a testable criterion, stop and ask the
+- Do not invent features. If a capability is too vague to write a testable criterion, stop and ask the
   person one question; do not guess.
 - Every `skeleton`, `feature` and `fix` slice has a `## Out of scope` section: the nearby things this slice does **not**
   do, drawn from the blueprint's non-goals that sit close to it and from the neighbouring slices.

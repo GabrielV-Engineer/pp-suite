@@ -7,7 +7,7 @@ for a first session, [how to use it](how-to-use.md). Which commands are tested, 
 
 ## In Claude Code
 
-The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
+The commands a person can type are short, in the style of Spec Kit's: `/pp-design`, `/pp-standards`, `/pp-tools`, `/pp-practices`, `/pp-experience`, `/pp-plan`, `/pp-build`, `/pp-check`,
 `/pp-audit`, `/pp-maturity`, `/pp-change`, and `/pp-red`, `/pp-green`, `/pp-refactor` for the strict cycle. `ppc init` writes them from the extension
 command files and removes the long names Spec Kit gives them (`/speckit-sddpp-cycle-build` and the like). The names follow Spec
 Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
@@ -18,6 +18,7 @@ Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 | `/pp-design` | `/speckit-specify` | `/openspec-explore` |
 | `/pp-standards` | — | — |
 | `/pp-tools` | — | — |
+| `/pp-practices` | — | — |
 | `/pp-experience` | — | — |
 | `/pp-plan` | `/speckit-plan`, `/speckit-tasks` | `/openspec-propose` |
 | `/pp-build` | `/speckit-implement` | `/openspec-apply-change` |
@@ -49,6 +50,7 @@ The engine behind `/pp`; a person rarely types these. Each command either change
 | `ppc stop <slice>` | anyone | Undoes a start: a slice in progress with no commits of its own goes back to `ready` |
 | `ppc app-check "<command>"` | anyone | Names the command that opens the real app (`app.check` in `.architect/ui.md`) and changes nothing else in the design; the audit of the first slice with screens runs it |
 | `ppc shortcuts <slice> [--json]` | anyone | The `shortcut: <limit>, <when to upgrade>` comments the slice's commits added and are still in the code, with the limit and the trigger of each; `--propose-debt [--only <file:line>,...]`, after the person picked them at the audit, writes one proposed debt entry per component (origin `shortcut`) ([tools](tools.md#ponytail-the-known-tool-for-lean-code-2026-12-13)) |
+| `ppc practices [<area>] [--default] [--json]` | anyone | How each kind of work is done here, and where it comes from: the project's file, else the person's, else the default. `--for <phase>` prints what a phase follows, and `--where` the folder of the personal ones. See [practices](practices.md) |
 | `ppc touches <slice> <file>...` | anyone | Before code is written: the components those files belong to (by the components' `paths`) that the slice does not list; it says so when no component declares paths |
 | `ppc widen <slice> --component <id>` | **a human** | Adds a component the design has to a slice still to be built, without a design change (`ppc ask <slice> --add-component <id>` puts it in the panel) |
 | `ppc approve-red --by <name>` | **a human** | Strict only. Approves the committed red tests and enters green. Refuses if code is uncommitted |

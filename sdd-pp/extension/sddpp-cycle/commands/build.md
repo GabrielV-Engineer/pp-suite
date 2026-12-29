@@ -10,11 +10,16 @@ $ARGUMENTS
 
 ## Rules for this phase
 
+- **Practices.** Before you start, run `ppc practices --for build` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - This is the **light** cycle: no human approves the tests first and nothing locks them. That makes your honesty
   the only protection, so: never weaken, delete or skip a test to get a green result. Change the code. If a test
   you wrote earlier is wrong, fix it and say so in the audit deviations.
 - Write only what this slice's **acceptance criteria** ask for, and nothing from its **Out of scope**. No
-  abstraction for a case that does not exist yet. No behavior that no criterion asks for.
+  behavior that no criterion asks for.
 - **A `fix` slice starts from the bug.** Before any production code, write the test that reproduces it from the slice's
   `## Reproduction` section and watch it fail for the reason the bug gives; a test that passes proves nothing. Commit that test
   on its own, with no production code (`build(<id>): reproduce …`): `ppc check-git` reads that order (`C13`). Fix it, then
@@ -28,9 +33,6 @@ $ARGUMENTS
 - **Tests follow the test policy** (`test_policy` in `.architect/blueprint.yaml`, or in the slice):
   `required` means the slice cannot close without test files; `optional` means they are expected, and if there are none
   `ppc finish` proposes a debt entry for a person to decide; `none` means they are not asked for.
-- **Reuse before you write.** Before you write a function, read "Existing files" on the card (`ppc show <id>`; `ppc show <id> --files`
-  lists them all) and search the code for one that already does the job. Use it the way the code around it does; a second
-  copy of a helper is debt the day it is written.
 - **Check the components before writing code.** List the files you are about to change and run `ppc touches <id> <files>`.
   If it names a component the slice does not list, stop before writing code and put it to the person: `ppc ask <id>
   --add-component <component>` (see **When the person decides**). Adding a component is not a design change; a component
@@ -46,7 +48,7 @@ $ARGUMENTS
 - Stay inside the production-code budget (`budgets.max_slice_production_lines`). If the slice is growing past it,
   stop and say so: a person decides whether to split it.
 - If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
-- Respect the component boundaries in `.architect/architecture.md`. Nothing hardcoded that varies per environment.
+- Respect the component boundaries in `.architect/architecture.md`.
 - **Code you add meets the maturity checklist.** If `ppc show <id>` lists the slice's components under "Maturity", the code you add
   must pass the checklist of the level shown there (`ppc maturity --component <id> --file <path>` shows a file's fails). Existing fails are not this slice's work unless it pays their debt. A component's level is what `ppc maturity` prints: never call code production-ready otherwise.
 - Never approve anything and never write a decision field: those belong to people.
@@ -88,8 +90,7 @@ a command to type in a terminal. Instead:
    **Steps.** `ppc show <id>` lists, under "Steps", Claude Code commands this slice runs, each with its phase. Run the ones marked
    `(build)` with the Skill tool while you build (`/claude-api build-eval` is the skill `claude-api` with the argument `build-eval`):
    the eval it writes is part of the slice. The `(audit)` steps are for `/pp-audit`, not now.
-3. For each acceptance criterion, in small steps: write a test that expresses it, watch it fail for the right
-   reason, write the least code that passes it, run all the tests.
+3. Write the tests and the code the way the practices say, until every acceptance criterion works and has its test.
 4. Commit in small steps with the message `build(<id>): <what now works>`, keeping a test and the code it checks in
    the same commit. Do not commit a failing suite, with one exception: a `fix` slice's first commit is the test that
    reproduces the bug, on its own, and it fails.

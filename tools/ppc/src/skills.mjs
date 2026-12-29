@@ -25,6 +25,7 @@ export const SHORT_SKILLS = [
   },
   { name: 'pp-standards', parts: [part(CYCLE, 'standards', 'sddpp-cycle', 'standards')] },
   { name: 'pp-tools', parts: [part(CYCLE, 'tools', 'sddpp-cycle', 'tools')] },
+  { name: 'pp-practices', parts: [part(CYCLE, 'practices', 'sddpp-cycle', 'practices')] },
   { name: 'pp-experience', parts: [part(CYCLE, 'experience', 'sddpp-cycle', 'experience')] },
   { name: 'pp-plan', effort: 'high', parts: [part(CYCLE, 'slices', 'sddpp-cycle', 'slices')] },
   {
@@ -104,14 +105,24 @@ export function shortSkills(suite) {
 const SUITE = fileURLToPath(new URL('../../..', import.meta.url));
 export const PP_SKILL_SOURCE = 'sdd-pp/skills/pp/SKILL.md';
 
+/**
+ * The commands of pp-suite that a skill of the same name in the person's own folder takes the place of: Claude Code runs the personal one, in
+ * every project, without saying so.
+ */
+export function shadowedSkills(env = process.env) {
+  const own = env.CLAUDE_CONFIG_DIR || (env.HOME && join(env.HOME, '.claude'));
+  if (!own) return [];
+  return ['pp', ...SHORT_SKILLS.map((k) => k.name)].filter((name) => existsSync(join(own, 'skills', name, 'SKILL.md')));
+}
+
 /** Which of `/pp` and the short commands are missing from the project or differ from what this pp-suite writes; `installed` is false when `/pp` is not there. */
-export function skillDrift(root, suite = SUITE) {
+export function skillDrift(root, suite = SUITE, env = process.env) {
   const target = (name) => join(root, '.claude/skills', name, 'SKILL.md');
-  if (!existsSync(target('pp'))) return { installed: false, missing: [], differs: [] };
+  if (!existsSync(target('pp'))) return { installed: false, missing: [], differs: [], shadowed: [] };
   const wanted = [{ name: 'pp', content: readFileSync(join(suite, PP_SKILL_SOURCE), 'utf8') }, ...shortSkills(suite)];
   const missing = wanted.filter((k) => !existsSync(target(k.name))).map((k) => k.name);
   const differs = wanted.filter((k) => existsSync(target(k.name)) && readFileSync(target(k.name), 'utf8') !== k.content).map((k) => k.name);
-  return { installed: true, missing, differs };
+  return { installed: true, missing, differs, shadowed: shadowedSkills(env) };
 }
 
 /** The commands a next step names: what the agent runs, what waits for a person, and the design changes. */
@@ -121,8 +132,8 @@ export const skillCommands = (next) => [...(next.actions ?? []), ...(next.waitin
  * One line when the project cannot run what `ppc` names: a `/pp-…` command in `commands` that is not installed, and, with `all` (the start
  * of a session), any command that is missing or differs. Empty where pp-suite is not installed (`ppc init` says that) or all is current.
  */
-export function skillsWarning(root, commands = [], { all = false, suite = SUITE } = {}) {
-  const drift = skillDrift(root, suite);
+export function skillsWarning(root, commands = [], { all = false, suite = SUITE, env = process.env } = {}) {
+  const drift = skillDrift(root, suite, env);
   if (!drift.installed) return '';
   const named = new Set(commands.map((c) => /^\/(pp(?:-[a-z]+)?)(\s|$)/.exec(c)?.[1]).filter(Boolean));
   const used = drift.missing.filter((name) => named.has(name));
@@ -132,6 +143,9 @@ export function skillsWarning(root, commands = [], { all = false, suite = SUITE 
   if (all && (drift.missing.length || drift.differs.length)) {
     const what = [drift.missing.length && `missing: ${list(drift.missing)}`, drift.differs.length && `different: ${list(drift.differs)}`].filter(Boolean).join('; ');
     parts.push(`the installed commands do not match this pp-suite (${what}): an update was not applied here, or they were edited by hand. \`ppc init\` shows it and \`ppc init --apply --update\` refreshes them.`);
+  }
+  if (all && drift.shadowed.length) {
+    parts.push(`your own ${list(drift.shadowed)} (${drift.shadowed.length === 1 ? 'a skill' : 'skills'} in your personal Claude Code folder) ${drift.shadowed.length === 1 ? 'runs' : 'run'} instead of pp-suite's, so what this pp-suite says there is not followed. To change how the work is done, use \`/pp-practices\` and remove or rename the personal skill.`);
   }
   return parts.length ? `pp-suite WARNING: ${parts.join(' Also: ')}` : '';
 }

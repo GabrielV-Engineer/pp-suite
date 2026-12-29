@@ -285,6 +285,12 @@ each step ran (`steps`, `used` true or false), from the same record the tools ar
 when nothing was recorded for the slice. No rule makes a step mandatory: a step skipped on purpose is a deviation in words. The
 `max` and `ultra` levels of `/code-review` never run from the flow. Whether these steps find what the tests miss is not measured.
 
+## Practices
+
+How a phase does its work is not fixed in the skills: each one runs `ppc practices --for <phase>` and follows what it prints, which is the
+project's own way, else the person's, else pp-suite's default. A person changes one by saying so in the chat. What protects the work (the
+approvals, the locked tests, the test policy) stays in the skills and in `ppc`. See [practices](practices.md).
+
 ## Where things live
 
 Everything is files in the repository, so a session can end and the next one picks up from `ppc next`
