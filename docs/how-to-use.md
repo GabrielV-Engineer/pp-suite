@@ -115,8 +115,8 @@ In the first real project, one developer, 34 slices:
 - On slice-sized tasks, the strict cycle matched a plain prompt in quality and cost 2.5 times more. That is why the light cycle
   is the one the first project chose.
 
-The numbers and what they do not show are in [the report](first-real-project-report.md) and in the
-[README](../README.md#how-it-was-tested-honestly).
+The numbers and what they do not show are in [the report](first-real-project-report.md) and in
+[experiment 1](experiment-report.md).
 
 ## Limits to know about
 
