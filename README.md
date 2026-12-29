@@ -30,24 +30,25 @@ decision is yours.
 
 ## See it work
 
-**A buyer presses Pay twice and is charged twice.** The design never said what should happen. The agent does not pick an answer
-for you; it asks:
+**The shop's log was about to give away its customers' orders.** It printed the full address of each order, and anyone with that
+address could open it and see the buyer's email. The owner noticed while reading the tests, before any code was written, and said so.
+The agent did not just patch it; it asked:
 
 <p align="center">
-  <img src="docs/images/ask-panel.png" width="620" alt="Claude Code in VS Code asks whether to change the design so an order is charged only once. The options are: yes, accept it; no, reject it; not yet.">
+  <img src="docs/images/ask-panel.png" width="720" alt="Claude Code explains that the request changes the design and asks whether to print only the first 6 characters of an order's code. The options are: yes, accept it; no, reject it; not yet.">
 </p>
 
 You accept, and the rule becomes part of the design:
 
 ```diff
--revision: 1
-+revision: 2
-+  - id: CON-002
-+    statement: "An order is charged at most once: a second payment for the same order returns the first result."
+-revision: 5
++revision: 6
++- In both of those lines, the code in a `/pay/` or `/orders/` address is cut to its first 6 characters
++  (`GET /orders/3fa9c1 200`): the whole code is what protects the order.
 ```
 
-**It also found one we had not planned.** While closing the first slice (a small piece that works from end to end), the review noticed that a concert could be
-oversold: nothing said when tickets are held. The agent wrote it down, asked, and the next slice fixed it.
+**Then the review caught what everyone had missed.** While closing that slice (a small piece that works from end to end), it found
+that a mistyped address still printed the whole code. The agent wrote it down, asked, and the next slice fixed it.
 
 **Back after two weeks?** `ppc next` says what comes next and whose turn it is, from your files and git, not from the chat:
 
@@ -55,7 +56,7 @@ oversold: nothing said when tickets are held. The agent wrote it down, asked, an
   <img src="docs/images/ppc-next.png" width="720" alt="The output of ppc next in a terminal: the next step, whose turn it is and the exact command.">
 </p>
 
-*Real screenshots of a fictional project.*
+*Real screenshots of a fictional project; the owner's part was played for the demo.*
 
 ## The problems it tackles
 

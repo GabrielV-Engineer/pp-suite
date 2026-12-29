@@ -30,24 +30,26 @@ pregunta cuando una decisión es tuya.
 
 ## Míralo funcionar
 
-**Un comprador pulsa Pagar dos veces y se le cobra dos veces.** El diseño nunca dijo qué debía pasar. El agente no elige por ti;
-pregunta:
+**El registro de la tienda iba a dejar al descubierto los pedidos de sus clientes.** Guardaba la dirección completa de cada pedido, y
+quien la tuviera podía abrirlo y ver el email del comprador. El dueño lo vio al leer los tests, antes de que hubiera código, y lo dijo.
+El agente no puso un parche sin más; preguntó:
 
 <p align="center">
-  <img src="docs/images/ask-panel.es.png" width="620" alt="Claude Code en VS Code pregunta si se cambia el diseño para cobrar un pedido una sola vez. Las opciones son: sí, aceptarlo; no, rechazarlo; todavía no.">
+  <img src="docs/images/ask-panel.es.png" width="720" alt="Claude Code pregunta si se cambia el diseño para mostrar solo los 6 primeros caracteres del código de un pedido. Las opciones son: sí, aceptarlo; no, rechazarlo; todavía no.">
 </p>
 
 Aceptas, y la regla pasa a formar parte del diseño:
 
 ```diff
--revision: 1
-+revision: 2
-+  - id: CON-002
-+    statement: "An order is charged at most once: a second payment for the same order returns the first result."
+-revision: 5
++revision: 6
++- In both of those lines, the code in a `/pay/` or `/orders/` address is cut to its first 6 characters
++  (`GET /orders/3fa9c1 200`): the whole code is what protects the order.
 ```
 
-**También encontró uno que no habíamos previsto.** Al cerrar la primera rebanada (una pieza pequeña que funciona de principio a fin), la revisión vio que se podían vender
-más entradas de las que había: nada decía cuándo se reservan. El agente lo anotó, preguntó, y la siguiente rebanada lo arregló.
+**Después, la revisión encontró lo que a todos se les había pasado.** Al cerrar esa rebanada (una pieza pequeña que funciona de
+principio a fin), vio que una dirección mal escrita seguía mostrando el código completo. El agente lo anotó, preguntó, y la siguiente
+rebanada lo arregló.
 
 **¿Vuelves después de dos semanas?** `ppc next` dice qué sigue y a quién le toca, a partir de tus archivos y de git, no del chat:
 
@@ -55,7 +57,7 @@ más entradas de las que había: nada decía cuándo se reservan. El agente lo a
   <img src="docs/images/ppc-next.png" width="720" alt="La salida de ppc next en una terminal: el siguiente paso, a quién le toca y el comando exacto.">
 </p>
 
-*Capturas reales de un proyecto ficticio.*
+*Capturas reales de un proyecto ficticio; el papel del dueño se interpretó para la demo.*
 
 ## Los problemas que ataca
 
