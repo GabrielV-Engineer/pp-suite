@@ -43,6 +43,9 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | decided | |
 | PAR-10 | improvement | The person picks the parallel slice and makes the worktree by hand (C in the spike) | The spike's sessions | Leave it by hand; `claude --worktree` makes the folder | M | PAR-02 | dropped | |
 | PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | dropped | |
+| PAR-12 | necessary | `ppc reread --all`, which `ppc next` proposes after a design change, rewrites the file of a slice in progress in another worktree: bringing the main branch in then conflicts in that file | Seen in a trial with real chats; reproduced on the example | `reread --all` and `next` leave out a slice in progress in another worktree; it is reread in its own folder | S | PAR-02 (the helper) | decided | |
+| PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | in progress | |
+| PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | decided | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -223,6 +226,14 @@ if the owner approves the text. **None of the three was touched here.**
 **PAR-10 and PAR-11.** About 350 lines by the spike's guess, for steps that take two git commands. Dropped on 2026-12-29. Reopen them if, after some weeks of real use, the person
 reports that choosing the slice or joining it is what stops them.
 
+## What the trial with real chats showed
+
+On 2026-12-29, three chats (Claude Sonnet 5.6, `claude -p`) built three light slices of a real project at once, each in its own worktree, while the owner tried two
+chats by hand in another one. PAR-12 came from the second trial and the rest from the first.
+
+- **PAR-13.** The hooks need the standard library only, so the machine's `python3` runs them from any folder. `"onFailure": "block"` in a hook would stop every call when the guard
+  cannot start; it was left out, because it would also stop the commands that repair it.
+
 ## Not now
 
 | Id | Idea | What would have to happen |
@@ -280,3 +291,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-03 built: a change of the text of `/pp-audit`, with a test that closes two slices in that order. Not merged, and no agent has followed it yet |
 | 2026-12-29 | PAR-04 built, tests first and attacked: the owner asked for it before the trial. Not merged, and not seen in a real session |
 | 2026-12-29 | PAR-01 to PAR-06 merged, in the order #43 to #49. Next: the trial with real chats, which nothing here replaces |
+| 2026-12-29 | Trial with real chats, in two projects. PAR-12, PAR-13 and PAR-14 came out of it, and the owner asked for all three |
