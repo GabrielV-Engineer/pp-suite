@@ -1,7 +1,7 @@
 # Plan: several slices at once, each in its own worktree
 
 Started 2026-12-29, from the [spike of 2026-12-28](parallel-spike.md), which stays as the record of what was tried then. **This page is the only
-place that holds the status of this work.** It covers one person with several chats; teams come later.
+place that holds the status of this work.** It covers one person with several chats, two or more; teams come later.
 
 ## Summary
 
@@ -28,19 +28,19 @@ Levels: **urgent** can lose work, skip a protection or leave wrong data without 
 Sizes are guesses: S under about 60 production lines, M under about 200, L more. States: pending, decided, in progress, done, dropped.
 "Lab" means reproduced on 2026-12-29 as [described below](#how-it-was-reproduced).
 
-| Id | Level | Problem | Evidence | Chosen solution (proposed until decided) | Size | Depends on | State | PR |
+| Id | Level | Problem | Evidence | Chosen solution | Size | Depends on | State | PR |
 |---|---|---|---|---|---|---|---|---|
-| PAR-01 | urgent | From a worktree with locked tests, a file tool can rewrite the main folder's hook settings and guard script, which are the ones that run for a session that moved in | [guard.py:694-695](../sdd-pp/extension/sddpp-guard/scripts/python/guard.py#L694-L695); lab: exit 0, where the same write by `Bash` gives 2 | Judge a write to the hooks by the session's checkout too | S | — | pending | |
-| PAR-02 | urgent | Two chats build the same slice: `ppc next` offers, and `ppc start` accepts, one that is open or closed in another worktree | [lifecycle.mjs:138](../tools/ppc/src/lifecycle.mjs#L138), [next.mjs:299-304](../tools/ppc/src/next.mjs#L299-L304); lab | `start` refuses it and `next` skips it, reading the clone's other worktrees | S–M | — | pending | |
-| PAR-03 | necessary | The main branch comes in after the close: `debt.yaml` conflicts, and a test the two slices break together is found too late to belong to either. With the `trunk` standard the step is never asked for | [audit.md, step 11](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L182); [standards.mjs, `mergeAtFinish`](../tools/ppc/src/standards.mjs); lab | Bring the main branch in before the audit | S | PAR-04 for strict slices | pending | |
-| PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | pending | |
-| PAR-05 | necessary | Two worktrees make the same `CR-` or `DEBT-` id. The two `CR-` files merge without a conflict; `T12` then stops everything until someone renumbers by hand | [changes.mjs:42](../tools/ppc/src/changes.mjs#L42), [debtfile.mjs:9](../tools/ppc/src/debtfile.mjs#L9), [audit.md:80](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L80); lab | The next free id counts every worktree of the clone | S | PAR-02 (the helper) | pending | |
-| PAR-06 | necessary | Two design changes decided from the same revision end in a `C14` error in the history, and `ppc start` refuses every slice. **Also with one chat** | [gitcheck.mjs:161](../tools/ppc/src/gitcheck.mjs#L161); lab, one chat and two | `C14` accepts a request opened at an earlier revision; `apply-change` refuses a revision another worktree already took | S | second half: PAR-02 | pending | |
-| PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | pending | |
-| PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | pending | |
-| PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | pending | |
-| PAR-10 | improvement | The person picks the parallel slice and makes the worktree by hand (C in the spike) | The spike's sessions | Leave it by hand; `claude --worktree` makes the folder | M | PAR-02 | pending (propose dropping) | |
-| PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | pending (propose dropping) | |
+| PAR-01 | urgent | From a worktree with locked tests, a file tool can rewrite the main folder's hook settings and guard script, which are the ones that run for a session that moved in | [guard.py:694-695](../sdd-pp/extension/sddpp-guard/scripts/python/guard.py#L694-L695); lab: exit 0, where the same write by `Bash` gives 2 | Judge a write to the hooks by the session's checkout too | S | — | decided | |
+| PAR-02 | urgent | Two chats build the same slice: `ppc next` offers, and `ppc start` accepts, one that is open or closed in another worktree | [lifecycle.mjs:138](../tools/ppc/src/lifecycle.mjs#L138), [next.mjs:299-304](../tools/ppc/src/next.mjs#L299-L304); lab | `start` refuses it and `next` skips it, reading the clone's other worktrees | S–M | — | decided | |
+| PAR-03 | necessary | The main branch comes in after the close: `debt.yaml` conflicts, and a test the two slices break together is found too late to belong to either. With the `trunk` standard the step is never asked for | [audit.md, step 11](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L182); [standards.mjs, `mergeAtFinish`](../tools/ppc/src/standards.mjs); lab | Bring the main branch in before the audit | S | PAR-04 for strict slices | decided | |
+| PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | decided, when strict slices go in parallel | |
+| PAR-05 | necessary | Two worktrees make the same `CR-` or `DEBT-` id. The two `CR-` files merge without a conflict; `T12` then stops everything until someone renumbers by hand | [changes.mjs:42](../tools/ppc/src/changes.mjs#L42), [debtfile.mjs:9](../tools/ppc/src/debtfile.mjs#L9), [audit.md:80](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L80); lab | The next free id counts every worktree of the clone | S | PAR-02 (the helper) | decided | |
+| PAR-06 | necessary | Two design changes decided from the same revision end in a `C14` error in the history, and `ppc start` refuses every slice. **Also with one chat** | [gitcheck.mjs:161](../tools/ppc/src/gitcheck.mjs#L161); lab, one chat and two | `C14` accepts a request opened at an earlier revision; `apply-change` refuses a revision another worktree already took | S | second half: PAR-02 | decided | |
+| PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | decided | |
+| PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | decided | |
+| PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | decided | |
+| PAR-10 | improvement | The person picks the parallel slice and makes the worktree by hand (C in the spike) | The spike's sessions | Leave it by hand; `claude --worktree` makes the folder | M | PAR-02 | dropped | |
+| PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | dropped | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -61,7 +61,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 
 | | |
 |---|---|
-| Works (lab, 0 errors) | Two light slices that touch different files, closed and merged · merging one into the main folder while another light slice is open there · a strict slice that brings the main branch in **after** its close |
+| Works (lab, 0 errors) | Two light slices that touch different files, closed and merged · four light slices open at once in four worktrees, each bringing the main branch in before its audit, with debt ids given by hand · merging one into the main folder while another light slice is open there · a strict slice that brings the main branch in **after** its close |
 | Fails without saying so | PAR-01, PAR-02 |
 | Fails and says so | PAR-03 to PAR-06. Git or `ppc` stops, nothing is lost, and getting out takes hand editing |
 | Uncomfortable | PAR-07 to PAR-11. An approval given in one folder is asked again in the other. A new worktree has no dependencies and no `.env` |
@@ -204,7 +204,7 @@ if the owner approves the text. **None of the three was touched here.**
 **PAR-08.** Alternatives: `ppc` copies the captures to the main folder at the close, or they go back into git. The first writes outside its own checkout; the second undoes
 #38. The captures can be taken again, showing the app as it is then, so documenting it is enough.
 
-**PAR-10 and PAR-11.** About 350 lines by the spike's guess, for steps that take two git commands. Reopen them if, after some weeks of real use, the person
+**PAR-10 and PAR-11.** About 350 lines by the spike's guess, for steps that take two git commands. Dropped on 2026-12-29. Reopen them if, after some weeks of real use, the person
 reports that choosing the slice or joining it is what stops them.
 
 ## Not now
@@ -215,9 +215,12 @@ reports that choosing the slice or joining it is what stops them.
 | PAR-21 | One file per debt entry | With PAR-03 done, `debt.yaml` still conflicts often, or people merge on GitHub, where `ppc` does not run |
 | PAR-22 | Two apps on one port or one local database; `git stash`, which all the worktrees of a clone share; `/pp-plan` in two chats inventing the same `SL-` id; two chats in the same folder | One of them happens in real use. All are **assumptions**. `T12` reports a repeated slice id |
 
-## Decisions for the owner
+## Decisions of the owner
 
-| # | Decision | Recommended |
+On 2026-12-29 the owner accepted every recommendation below. The order is PAR-01 and PAR-02, then a trial with real chats, then PAR-03 and PAR-05;
+the one-chat half of PAR-06 goes on its own.
+
+| # | Decision | Recommended, and accepted |
 |---|---|---|
 | 1 | Build the small set (PAR-01, PAR-02, PAR-03, PAR-05), although the roadmap waits for you to try two chats | Do PAR-01 and PAR-02 now, since they fail without saying so. Then try two chats, and do PAR-03 and PAR-05 |
 | 2 | PAR-04: may `C06` accept tests that come from another closed slice? | Yes, by proposal a, if you build strict slices in parallel. If your parallel slices are light, only document it |
@@ -253,4 +256,5 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 |---|---|
 | 2026-12-28 | Spike done (#33). The owner put the rest on hold until trying two chats |
 | 2026-12-28 | Seal per worktree (#32), the guard follows the checkout (#35), moved sessions hear of their slice (#36), a branch per slice and one commit for its records (#37), all merged |
-| 2026-12-29 | This plan: failures reproduced, levels and solutions proposed. **Nothing decided and nothing built yet** |
+| 2026-12-29 | This plan: failures reproduced, levels and solutions proposed. Nothing built |
+| 2026-12-29 | The owner accepted every recommendation: PAR-01 to PAR-09 decided, PAR-10 and PAR-11 dropped. Four slices at once tried in the lab: 0 errors. Nothing built yet |
