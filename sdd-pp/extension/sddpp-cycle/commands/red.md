@@ -44,11 +44,13 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
 1. Run `ppc status`. A slice must be **in progress in the red phase**. If not, stop and tell the human
-   which `ppc start <slice>` to run.
+   which `ppc start <slice>` to run. When it printed a `branch`, be on that branch before the first commit.
 2. Read the slice file `.sddpp/slices/<id>-*.md` (acceptance criteria, components, **Out of scope**),
    `.architect/blueprint.yaml` (components, quality attributes, non-goals) and
    `.architect/architecture.md` (boundary rules). Read existing code only to learn where tests belong and

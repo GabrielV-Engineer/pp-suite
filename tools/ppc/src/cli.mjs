@@ -31,7 +31,7 @@ import { renderInbox, askInbox } from './inbox.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
-import { start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, mutate, status, LifecycleError } from './lifecycle.mjs';
+import { start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
 
@@ -155,6 +155,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: record the skill, plugin or MCP server this project uses for a role (ui-design, ui-capture,
                                          security-review, db-inspect, lean-code); an MCP server says its access; deciding again keeps the earlier answer in history
     ppc refactor [dir]                   green -> refactor
+    ppc keep <slice> [dir]               keep the commits a closed slice's audit names under refs/pp/<slice>, for a branch that is squashed or rebased
     ppc finish <slice> --audit <file.json> [--budget-reason <text>] [--mutation-reason <text>] [dir]
                                          close the slice; the diff size is measured from git.
                                          The reason flags record an exception: HUMAN ONLY
@@ -196,7 +197,7 @@ const OPTIONS = {
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
-  finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -658,6 +659,9 @@ switch (command) {
     break;
   case 'refactor':
     transition(() => toRefactor(dirAt(0)));
+    break;
+  case 'keep':
+    transition(() => keepCommits(dirAt(1), positionals[0]));
     break;
   case 'finish':
     transition(() => {

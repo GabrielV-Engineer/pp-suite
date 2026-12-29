@@ -4,7 +4,8 @@ import { Document, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
 import { sealBroken, sealBrokenMessage, writeSeal } from './seal.mjs';
-import { blueprintChanges, checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
+import { blueprintChanges, checkGit, currentBranch, dirtyDesign, dirtyPaths, headSha, isInstalledPath, latestOf, measure } from './gitcheck.mjs';
+import { git, resolve } from './gitmeasure.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
 import { generatedGlobs, testGlobs } from './testpaths.mjs';
@@ -15,7 +16,7 @@ import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './too
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, nextDebtId } from './debtfile.mjs';
-import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer } from './standards.mjs';
+import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
 export { PAYERS } from './policy.mjs';
@@ -155,7 +156,8 @@ export function start(root, id) {
     });
     writeActive(root, id, phase, phase === 'refactor' && testsOpen(model, s) ? { tests_open: true } : {});
     ensureValid(root);
-    return { slice: id, phase };
+    const branch = branchAtStart(model.standards?.data?.standards, id, currentBranch(root));
+    return { slice: id, phase, ...(branch ? { branch } : {}) };
   });
 }
 
@@ -822,8 +824,24 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
 
     const problems = checkGit(loadProject(root), root, { tips: new Map([[id, 'HEAD']]) }).filter((f) => f.severity === 'error');
     if (problems.length) fail(`the audit does not match git history:\n${describe(problems)}`);
-    return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}) };
+    // last, so that nothing outside the transaction's files is written for a close that is refused
+    if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
+    const merge = mergeAtFinish(model.standards?.data?.standards, s);
+    return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
   });
+}
+
+/**
+ * Keep the commits a closed slice's audit names under refs/pp/<id>, so that a squash or a rebase of its branch does not lose them.
+ * `ppc finish` does it when the git standard is a squash; this is for a slice that was squashed under another one.
+ */
+export function keepCommits(root, id) {
+  const s = loadProject(root).slices.find((x) => x.data.id === id)?.data ?? fail(`unknown slice ${id}`);
+  if (!s.audit?.commits?.length) fail(`${id} has no audit, so there are no commits to keep`);
+  const found = s.audit.commits.map(({ sha }) => resolve(root, String(sha)) ?? fail(`commit ${sha} of ${id} is not in this clone; run it where the slice was built`));
+  const tip = latestOf(root, found) ?? fail(`the commits of ${id} are not on one line of history, so no single ref keeps them all`);
+  git(root, ['update-ref', keepRef(id), tip]);
+  return { slice: id, ref: keepRef(id), commit: tip, push: `git push origin ${keepRef(id)}` };
 }
 
 /**

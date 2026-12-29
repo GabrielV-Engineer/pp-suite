@@ -85,6 +85,8 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Turning the map on
 
@@ -98,4 +100,6 @@ AskUserQuestion tool, the recommended option first, one line each on what happen
 - You never decide for the person: not an approval, not a debt, not a change request, not an addition they did not tell you to
   cut or keep. When the choice is theirs, ask.
 - Never write an approval or decision field (`approved_by`, `decided_by`, `red_approved_by`, ...) by hand.
+- What `ppc` writes in `.sddpp/` (an approval, a start, a debt decision) gets no commit of its own: `/pp-audit` commits a slice's
+  records together when it closes. When `ppc start` prints a `branch`, run that command before any other step.
 - Report what `ppc` printed; do not describe what you think it did.

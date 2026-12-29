@@ -72,6 +72,8 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
@@ -80,8 +82,8 @@ a command to type in a terminal. Instead:
 2. Read the slice, `.architect/blueprint.yaml` and `.architect/architecture.md`. Optionally run
    `ppc prompt --stdout` for the prompts of this task.
    **Standards.** `ppc show <id>` lists, under "Standards", the ones the person adopted that apply to this slice
-   (`ppc standards` says what each means). Follow them. If `git` is `branch-per-slice` or `branch-per-slice-pr`, work on a
-   branch named `slice/<id>`, created from the main branch before the first commit.
+   (`ppc standards` says what each means). Follow them. If `git` asks for a branch per slice, work on
+   `slice/<id>`: `ppc start` prints the command as `branch`, to run before the first commit.
    **Tools.** `ppc show <id>` lists, under "Tools", the roles this slice calls for and the tool the person chose for each (a
    skill, a plugin or an MCP server). Use the chosen tool where its role applies: invoke a skill, or a plugin's skill, with the
    Skill tool, and use an MCP server only with the access recorded for it (read-only means it never changes anything). If a role
@@ -93,7 +95,7 @@ a command to type in a terminal. Instead:
 3. Write the tests and the code the way the practices say, until every acceptance criterion works and has its test.
 4. Commit in small steps with the message `build(<id>): <what now works>`, keeping a test and the code it checks in
    the same commit. Do not commit a failing suite, with one exception: a `fix` slice's first commit is the test that
-   reproduces the bug, on its own, and it fails.
+   reproduces the bug, on its own, and it fails. Leave `.sddpp/` out of these commits: its records are committed once, at the close.
 5. When every criterion works, run the project's tests and type check, then go on to the audit
    (`/pp-audit`) in the same session. In the audit, say plainly which tests you changed after first
    writing them.

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { longSkillNames, shadowedSkills, shortSkills, isOwnSkill, PP_SKILL_SOURCE } from './skills.mjs';
 import { readInventory, bareName } from './inventory.mjs';
+import { KEEP_REFS } from './standards.mjs';
 
 // Sets a project up for pp-suite. It reports first and changes nothing; `apply` runs only the project-level steps
 // that are missing. Installing Spec Kit itself (a global tool, third-party code) is left to the person: the exact
@@ -40,6 +41,12 @@ const EXTENSIONS = [
 // from the project, not from Spec Kit; the change shows in git.
 export const DROPPED_SKILLS = ['speckit-specify', 'speckit-plan', 'speckit-tasks', 'speckit-implement', 'speckit-clarify', 'speckit-analyze', 'speckit-checklist', 'speckit-constitution', 'speckit-converge', 'speckit-taskstoissues'];
 const OLD_PRESET = 'sddpp-slices';
+const COLLAPSE_MARK = '# pp-suite: files a tool wrote, collapsed in pull requests';
+export const COLLAPSE_BLOCK = `${COLLAPSE_MARK} (edit freely: ppc init writes this block once)
+${['.specify/**', '.claude/skills/pp/**', '.claude/skills/pp-*/**', '.sddpp/map/**', '.sddpp/prompts/**'].map((p) => `${p} linguist-generated gitlab-generated`).join('\n')}
+.specify/extensions/sddpp-guard/** -linguist-generated -gitlab-generated
+`;
+
 export const GUARD_SCRIPT = '.specify/extensions/sddpp-guard/scripts/python/guard.py';
 export const HOOK_NAME = 'speckit.sddpp-guard.pre-tool';
 const SESSION_SCRIPT = '.specify/extensions/sddpp-cycle/scripts/python/session.py';
@@ -284,6 +291,19 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     mode: 0o644,
     done: answersIgnored && !answersTracked,
   });
+  // What pp-suite copies or generates is collapsed in a pull request, on GitHub and GitLab, so the review shows the code and the decisions.
+  // The guard stays open: a change to it is one to read. Written once: a person may edit the block, and it does not come back.
+  const attributes = join(root, '.gitattributes');
+  const attributesText = existsSync(attributes) ? readFileSync(attributes, 'utf8') : '';
+  const collapsed = attributesText.includes(COLLAPSE_MARK);
+  steps.push({
+    id: 'collapse-generated',
+    title: 'Collapse in pull requests the files pp-suite copies or generates (.gitattributes); slices, debt, the design and the guard stay open',
+    target: attributes,
+    content: collapsed ? attributesText : `${attributesText}${attributesText && !attributesText.endsWith('\n') ? '\n' : ''}${COLLAPSE_BLOCK}`,
+    mode: 0o644,
+    done: collapsed,
+  });
   // ── the CI workflow, when the CI standard is github or gitlab (docs/standards.md): written once, never overwritten ──
   const ci = CI_FILES[adoptedChoice(root, 'ci')];
   if (ci) {
@@ -418,6 +438,8 @@ jobs:
         run: npm ci
       - name: The design and the plan follow the contract
         run: node .pp-suite/tools/ppc/bin/ppc.mjs validate .
+      - name: Fetch the commits kept for slices that were squashed (none, unless the project squashes)
+        run: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'
       - name: The audits match git history
         run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
 `;
@@ -437,6 +459,7 @@ pp:
     - git -C .pp-suite checkout --quiet "$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})"
     - npm ci --prefix .pp-suite/tools/ppc
     - node .pp-suite/tools/ppc/bin/ppc.mjs validate .
+    - git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*' # the commits of slices that were squashed
     - node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
 `;
 }
@@ -463,7 +486,9 @@ export function ciWarning(root) {
   if (!ci) return '';
   const file = join(root, ci.path);
   if (!existsSync(file)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} is missing, so ppc validate and ppc check-git do not run on push. Run \`ppc init --apply --update\`, which writes it once, and commit it as its own chore commit.`;
-  if (!ci.runsPpc(readFileSync(file, 'utf8'))) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate .\` and \`ppc check-git .\` with the whole git history.`;
+  const text = readFileSync(file, 'utf8');
+  if (!ci.runsPpc(text)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate .\` and \`ppc check-git .\` with the whole git history.`;
+  if (adoptedChoice(root, 'git') === 'branch-per-slice-squash' && !text.includes(`${KEEP_REFS}/`)) return `pp-suite WARNING: slices are squashed, and ${ci.path} does not fetch the commits their audits name, so ppc check-git fails there (C01), and ppc init never overwrites it. Add this line before check-git: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'`;
   return '';
 }
 

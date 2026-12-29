@@ -52,11 +52,14 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
 1. Run `ppc status`. A slice must be **in progress in the refactor phase**. A work slice gets there with
-   `ppc refactor` after its green commit; a refactor slice starts there. If not, stop.
+   `ppc refactor` after its green commit; a refactor slice starts there. If not, stop. When `ppc start` printed a `branch`, be on
+   that branch before the first commit.
 2. Read the slice, the debt entries it pays (`.sddpp/debt.yaml`), the code involved and the
    tests that cover it. Say which tests protect the code you are about to change. If none does, stop and
    report it: refactoring unprotected code is guessing.

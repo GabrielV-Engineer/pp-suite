@@ -2,6 +2,7 @@ import { parse } from 'yaml';
 import { generatedGlobs, isGeneratedPath, isTestPath, testGlobs } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
+import { KEEP_REFS } from './standards.mjs';
 import { allPaths, changes, git, isBookkeeping, measure, resolve } from './gitmeasure.mjs';
 
 export { isBookkeeping, measure };
@@ -60,6 +61,15 @@ export function dirtyPaths(root) {
 export function headSha(root) {
   try {
     return git(root, ['rev-parse', '--verify', '--quiet', 'HEAD']).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** The branch checked out, or null (outside a repository, or a detached HEAD). */
+export function currentBranch(root) {
+  try {
+    return git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).trim() || null;
   } catch {
     return null;
   }
@@ -234,7 +244,7 @@ function testScriptAt(root, rev) {
 }
 
 /** The listed commit that all the others lead up to, or null when they do not form a line. */
-function latestOf(root, fulls) {
+export function latestOf(root, fulls) {
   return fulls.find((candidate) => fulls.every((other) => other === candidate || isAncestor(root, other, candidate))) ?? null;
 }
 
@@ -283,7 +293,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     for (const { sha, kind } of s.audit.commits) {
       const m = measure(root, sha, generated, testPaths);
       if (!m) {
-        add('C01', file, `${s.id}: commit ${sha} was not found in git history`);
+        add('C01', file, `${s.id}: commit ${sha} was not found in git history. If the slice was squashed or rebased: git fetch origin '${KEEP_REFS}/*:${KEEP_REFS}/*', or, in a clone that still has its commits, ppc keep ${s.id} and push the ref`);
         allFound = false;
         continue;
       }

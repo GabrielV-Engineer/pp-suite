@@ -70,7 +70,7 @@
         { "if": { "properties": { "id": { "const": "security" } } }, "then": { "properties": { "choice": { "enum": ["basic", "strict", "custom"] } } } },
         { "if": { "properties": { "id": { "const": "observability" } } }, "then": { "properties": { "choice": { "enum": ["errors", "logs-metrics", "custom"] } } } },
         { "if": { "properties": { "id": { "const": "experience" } } }, "then": { "properties": { "choice": { "enum": ["glance", "review", "external", "custom"] } } }, "else": { "not": { "anyOf": [{ "required": ["measure_command"] }, { "required": ["measure_declined"] }, { "required": ["measure_on"] }, { "required": ["allowed_tools"] }] } } },
-        { "if": { "properties": { "id": { "const": "git" } } }, "then": { "properties": { "choice": { "enum": ["trunk", "branch-per-slice", "branch-per-slice-pr", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
+        { "if": { "properties": { "id": { "const": "git" } } }, "then": { "properties": { "choice": { "enum": ["trunk", "branch-per-slice", "branch-per-slice-pr", "branch-per-slice-squash", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
         { "if": { "properties": { "id": { "const": "ci" } } }, "then": { "properties": { "choice": { "enum": ["local", "github", "gitlab", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
         { "if": { "properties": { "id": { "const": "code-review" } } }, "then": { "properties": { "choice": { "enum": ["none", "light", "full", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } }
       ]

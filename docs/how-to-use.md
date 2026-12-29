@@ -109,7 +109,8 @@ In the first real project, one developer, 34 slices:
 
 - About 3.80 USD per slice at API prices (about 129 USD in total), and about 15 hours of agent sessions over 8 working days.
 - About 70% of the commits were records (plans, audits, debt, change requests), not code. That is the price of the method,
-  and it is real. The agent wrote all of it.
+  and it is real. The agent wrote all of it. Since 2026-12-28 the records of a slice go in one commit, and with a branch per slice the
+  main branch reads one line per slice ([git](standards.md#git-branches-merges-and-squashes)). That project has not been repeated, so there is no new figure.
 - You make roughly 50 decisions over the project, each one a click in the panel.
 - On slice-sized tasks, the strict cycle matched a plain prompt in quality and cost 2.5 times more. That is why the light cycle
   is the one the first project chose.
