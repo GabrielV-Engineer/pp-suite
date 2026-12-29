@@ -680,6 +680,10 @@ class GuardTest(unittest.TestCase):
             ("Write", {"file_path": ".git/sddpp/state.seal", "content": "0" * 64}),
             ("Bash", {"command": "rm .git/sddpp/state.seal"}),
             ("Bash", {"command": "echo 00 > .git/sddpp/state.seal"}),
+            # a git worktree keeps its own seal, in the folder its `.git` file names
+            ("Write", {"file_path": "/repo/.git/worktrees/sl-2/sddpp/state.seal", "content": "0" * 64}),
+            ("Bash", {"command": "rm -r /repo/.git/worktrees/sl-2/sddpp/"}),
+            ("Bash", {"command": "cat .git/sddpp/state.seal > .git/worktrees/sl-2/sddpp/state.seal"}),
         ):
             with self.subTest(tool=tool, args=args):
                 self.assertEqual(self.code(root, payload(tool, **args)), 2)

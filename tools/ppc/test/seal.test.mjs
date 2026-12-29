@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { approveRed, start, LifecycleError } from '../src/lifecycle.mjs';
-import { SEAL } from '../src/seal.mjs';
+import { SEAL, sealPath } from '../src/seal.mjs';
 import { repo } from './helpers.mjs';
 
 // docs/enforcement.md, R2: the guard refuses a write to the state of the work when it recognises one in the command, so a disguised write
@@ -64,3 +65,27 @@ test('the body of the slice in progress is not sealed: notes and the audit are w
   writeFileSync(join(r.dir, SLICE), `${read(r.dir, SLICE)}\nA note.\n`);
   assert.match(guard(r.dir, 'tests/health.test.js').stderr, /GREEN phase/);
 });
+
+/** A git worktree of `r`, on a branch of its own: there `.git` is a file that names the real git folder. */
+function worktreeOf(t, r, name, { relative = false } = {}) {
+  const parent = mkdtempSync(join(tmpdir(), 'ppc-wt-'));
+  t.after(() => rmSync(parent, { recursive: true, force: true }));
+  const dir = join(parent, name);
+  execFileSync('git', [...(relative ? ['-c', 'worktree.useRelativePaths=true'] : []), 'worktree', 'add', '-q', '-b', `slice/${name}`, dir], { cwd: r.dir, stdio: ['ignore', 'ignore', 'ignore'] });
+  return dir;
+}
+
+for (const relative of [false, true]) {
+  test(`a worktree has a seal of its own (${relative ? 'relative' : 'absolute'} gitdir), and a state changed by another hand is seen there`, (t) => {
+    const r = repo(t);
+    const dir = worktreeOf(t, r, 'w', { relative });
+    if (relative && !/^gitdir: \.\./.test(read(dir, '.git'))) return t.skip('this git does not write relative worktree paths');
+    start(dir, 'SL-001');
+    assert.ok(existsSync(sealPath(dir)), 'ppc wrote the seal of the worktree');
+    assert.ok(!existsSync(join(r.dir, SEAL)), 'the main checkout has no slice in progress, and its seal is not touched');
+    writeFileSync(join(dir, '.sddpp/active.json'), `${JSON.stringify({ slice: 'SL-001', phase: 'green' })}\n`);
+    assert.match(guard(dir, 'tests/health.test.js').stderr, /changed outside ppc/);
+    assert.throws(() => approveRed(dir, 'reviewer'), (e) => /changed outside ppc/.test(e.message) && e.message.includes(sealPath(dir)), 'the message names the seal to remove');
+    assert.equal(guard(r.dir, 'tests/health.test.js').status, 0, 'the main checkout is not affected');
+  });
+}

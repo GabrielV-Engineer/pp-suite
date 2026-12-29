@@ -90,8 +90,9 @@ MATURITY_DIR = ".sddpp/maturity/"
 # The seal of the live state, written by `ppc` after each transition (tools/ppc/src/seal.mjs): a digest of active.json and the lifecycle lines
 # of the slice in progress. A state that no longer matches it was changed by another hand, however the command was written, so the lock
 # state is unknown. `_state_text` must build the same text as `stateText` in seal.mjs (tools/ppc/test/seal.test.mjs runs both).
-SEAL_DIR = ".git/sddpp/"
-SEAL_FILE = SEAL_DIR + "state.seal"
+# A git worktree has its own, in the folder its `.git` file names (`.git/worktrees/<name>/sddpp/`).
+SEAL_FILE = "sddpp/state.seal"
+SEAL_PLACE = re.compile(r"\.git/(?:[^\s'\"]*/)?sddpp/")
 SEAL_LINE = re.compile(r"(status|phase|mode|started_at|red_approved_at):")
 LIFECYCLE = (
     # (folder, pattern for one line of the file, pattern for a command line that writes it)
@@ -252,9 +253,16 @@ def _state_text(root: Path) -> str:
     return active + "\0" + "\n".join(lines)
 
 
+def _git_dir(root: Path) -> Path:
+    """Where git keeps what belongs to this checkout: `.git`, or the folder a worktree's `.git` file names (seal.mjs, gitDir)."""
+    dot = root / ".git"
+    named = re.search(r"^gitdir: (.+)$", _read(dot, "") if dot.is_file() else "", re.MULTILINE)
+    return root / named.group(1).strip() if named else dot
+
+
 def seal_broken(root: Path) -> bool:
     """True when `ppc` sealed the state and it no longer matches. No seal: nothing is known, and the state is trusted as before."""
-    sealed = _read(root / SEAL_FILE, None)
+    sealed = _read(_git_dir(root) / SEAL_FILE, None)
     return sealed is not None and sealed.strip() != hashlib.sha256(_state_text(root).encode("utf-8")).hexdigest()
 
 
@@ -397,7 +405,7 @@ def _writes_the_state(payload, root: Path):
             return "which slice is in progress and its phase (.sddpp/active.json)"
         if MATURITY_DIR in "/" + target:
             return "a maturity review (.sddpp/maturity/)"
-        if SEAL_DIR in "/" + target:
+        if SEAL_PLACE.search(target):
             return "the seal of the state (.git/sddpp/)"
         for folder, line, _ in LIFECYCLE:
             if folder in "/" + target and _adds_a_line(args, root, target, line):
@@ -407,7 +415,7 @@ def _writes_the_state(payload, root: Path):
         command = str(args.get("command", ""))
         for name, what in ((ACTIVE_FILE, "which slice is in progress and its phase (.sddpp/active.json)"),
                            (MATURITY_DIR, "a maturity review (.sddpp/maturity/)"),
-                           (SEAL_DIR, "the seal of the state (.git/sddpp/)")):
+                           *((place, "the seal of the state (.git/sddpp/)") for place in sorted(set(SEAL_PLACE.findall(command))))):
             # As for the recorder's files: naming it in text, or reading it into another plain path, writes nothing.
             visible = without_other_redirects(without_inert_text(command), name)
             if name in visible and writes(visible):
