@@ -203,7 +203,7 @@ const OPTIONS = {
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
-  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -796,7 +796,8 @@ switch (command) {
       process.stdout.write(renderMermaid(map));
       break;
     }
-    for (const file of writeMap(root, map)) console.log(`Map written: ${file}\n  ${join(root, file)}`);
+    // --page-only is what the session start runs: map.md is in git, and rewriting it there leaves every worktree with a change (PAR-14)
+    if (!flags.has('--page-only')) for (const file of writeMap(root, map)) console.log(`Map written: ${file}\n  ${join(root, file)}`);
     if (flags.has('--describe')) {
       try {
         const result = describeFloorplan(root, model, { shared: readMapSettings(root).descriptions === 'shared' });

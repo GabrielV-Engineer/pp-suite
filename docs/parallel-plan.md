@@ -45,7 +45,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | dropped | |
 | PAR-12 | necessary | `ppc reread --all`, which `ppc next` proposes after a design change, rewrites the file of a slice in progress in another worktree: bringing the main branch in then conflicts in that file | Seen in a trial with real chats; reproduced on the example | `reread --all` and `next` leave out a slice in progress in another worktree; it is reread in its own folder | S | PAR-02 (the helper) | in progress | |
 | PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | in progress | |
-| PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | decided | |
+| PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | in progress | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -236,6 +236,8 @@ chats by hand in another one. PAR-12 came from the second trial and the rest fro
   example, the same change without that slice in the reread came in with no conflict. So the design can change with several slices open; each one is reread in its own folder.
 - **PAR-13.** The hooks need the standard library only, so the machine's `python3` runs them from any folder. `"onFailure": "block"` in a hook would stop every call when the guard
   cannot start; it was left out, because it would also stop the commands that repair it.
+- **PAR-14.** `map.md` changed in every worktree without anyone asking, because the redraw at the session start wrote it too; that redraw now draws the page only. Two slices
+  that close still change its line of counts, so `/pp-audit` settles a conflict in that file alone with `ppc map`, and stops for any other. No agent has followed the new text yet.
 
 ## Not now
 

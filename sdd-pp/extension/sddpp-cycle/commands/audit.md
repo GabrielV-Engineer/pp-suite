@@ -64,12 +64,15 @@ a command to type in a terminal. Instead:
    the tests committed. What `ppc` wrote in `.sddpp/` waits for the close (step 10).
 
    **The main branch first.** If the main branch has commits this branch lacks (`git log --oneline HEAD..<main branch>`
-   prints any), another slice was closed meanwhile: bring it in now with `git merge --autostash --no-edit <main branch>` and run the
+   prints any), another slice was closed meanwhile, and it comes in now. If `git status` shows `.sddpp/map/map.md` as modified,
+   `git restore` it first: `ppc` draws that file again at the close. Then run `git merge --autostash --no-edit <main branch>` and the
    whole test suite. Two slices can merge without a conflict and still break each other: repair that here, in a `build(<id>)` commit
    that the audit lists. In the strict cycle the tests stay locked: repair the code, in a `green(<id>)` commit (`refactor(<id>)` in that
-   phase), and if a test would have to change, stop and tell the person. Do not rebase. If git reports a conflict, stop and tell the
-   person. Leave all this for step 11 when git refuses to start because of `.sddpp/active.json` (the first slices of a project, side by
-   side), and in a strict slice of a project that squashes its branches (`C06` cannot tell whose the squashed tests are).
+   phase), and if a test would have to change, stop and tell the person. Do not rebase. A conflict in `.sddpp/map/map.md` alone
+   is yours to settle, because `ppc` writes that whole file: run `ppc map`, then `git add .sddpp/map/map.md` and `git commit --no-edit`.
+   With a conflict in any other file, stop and tell the person. Leave all this for step 11 when git refuses to start because of
+   `.sddpp/active.json` (the first slices of a project, side by side), and in a strict slice of a project that squashes its branches
+   (`C06` cannot tell whose the squashed tests are).
 2. Identify the slice's commits with `git log --oneline` and their message prefixes: `red(<id>)`,
    `green(<id>)`, `refactor(<id>)` or, in the light cycle, `build(<id>)`. Use the full sha you see in `git log`.
 3. **The real app.** If the slice lists `screens`, open the real app, not a test double: run `app.check` from
@@ -190,5 +193,5 @@ a command to type in a terminal. Instead:
    that decision goes with the next slice's records.
 11. **Back to the main branch**, after the commit of step 10. If the main branch has commits this branch lacks (it was
    left in step 1, or it moved again since), merge it into this branch first and run the tests again: two slices can merge without a conflict and
-   still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, stop and tell the
-   person. Then, when `ppc finish` printed `merge`, do what it says. Pushing, and opening or merging a pull request, are the person's to ask for.
+   still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, do as in step 1.
+   Then, when `ppc finish` printed `merge`, do what it says. Pushing, and opening or merging a pull request, are the person's to ask for.

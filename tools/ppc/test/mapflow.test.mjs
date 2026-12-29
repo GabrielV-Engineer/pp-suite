@@ -95,7 +95,7 @@ test('startRedraw: runs ppc map --html in the background once, and not again whi
   assert.equal(startRedraw(r.dir, { spawnFn }), true);
   assert.equal(spawned.length, 1);
   assert.equal(spawned[0][0], process.execPath);
-  assert.deepEqual(spawned[0][1].slice(1), ['map', '--html', r.dir]);
+  assert.deepEqual(spawned[0][1].slice(1), ['map', '--html', '--page-only', r.dir]);
   assert.equal(startRedraw(r.dir, { spawnFn }), false, 'one is already running');
   assert.equal(spawned.length, 1);
   // a drawing removes the mark, so the next session may start one again
