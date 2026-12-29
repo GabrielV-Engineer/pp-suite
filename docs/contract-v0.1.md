@@ -209,7 +209,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `B01` | error | A slice exceeded the production-code budget without a recorded reason. |
 | `B02` | warning | A slice still to be built is estimated over the production-code budget. |
 | `M01` | error | A slice mutation score is below the blueprint gate without a recorded reason. |
-| `C01` | error | An audit commit does not exist in the git history. (`ppc check-git`) |
+| `C01` | error | An audit commit does not exist in this clone. A squash or a rebase leaves it out of the main branch; `refs/pp/<slice>` keeps it ([standards](standards.md#git-branches-merges-and-squashes)). (`ppc check-git`) |
 | `C02` | error | A green, refactor or structural commit touches a test file. (`ppc check-git`) |
 | `C03` | error | A red commit touches production code. (`ppc check-git`) |
 | `C04` | error | The audit `production_lines` or `test_lines` do not match what the commits changed. (`ppc check-git`) |

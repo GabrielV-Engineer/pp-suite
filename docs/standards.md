@@ -23,7 +23,7 @@ Five standards, a fixed list:
 |---|---|---|
 | `security` | product | `basic`, `strict`, `custom` |
 | `observability` | product | `errors`, `logs-metrics`, `custom` |
-| `git` | way of working | `trunk`, `branch-per-slice`, `branch-per-slice-pr`, `custom` |
+| `git` | way of working | `trunk`, `branch-per-slice`, `branch-per-slice-pr`, `branch-per-slice-squash`, `custom` (see [Git](#git-branches-merges-and-squashes)) |
 | `ci` | way of working | `local`, `github`, `gitlab`, `custom` |
 | `experience` | product | `glance`, `review`, `external`, `custom` (see [Experience](#experience-the-fifth-standard)) |
 
@@ -45,7 +45,7 @@ Each standard comes with a recommended answer and the reason for it, computed fr
 |---|---|---|
 | security | `basic` if the design has a backend or a database component; otherwise not needed | data crosses a boundary or is stored |
 | observability | `errors` if it has a backend or an infra component; otherwise not needed | something runs that can fail where nobody sees it |
-| git | `trunk` | the simplest, and the way `ppc check-git` was tried on a real project |
+| git | `branch-per-slice` with a remote; `trunk` without one | once others read the history, the main branch should read one line per slice; alone, `trunk` is the simplest |
 | ci | `github` or `gitlab` from the remote's host; `local` for a remote elsewhere; `later` (trigger `git_remote`) with no remote | CI needs a remote, and runs on the platform that hosts it |
 | experience | `review` with a frontend component; `glance` with a backend or a library; not needed when no component is one a person uses | people meet a frontend on screens, where the whole matters; a backend or a library is met through its API, output and errors. Never `external`: that is the person's decision |
 
@@ -68,7 +68,8 @@ A decision nobody reads is decoration. These are the readers:
 |---|---|
 | The constitution (`CLAUDE.md`) | One line lists the adopted standards, so every session and every build knows them |
 | The slice card (`ppc show SL-…`) | A row with the standards that apply to that slice's components: security on backend and database, observability on backend and infra, and git when it is not `trunk` |
-| `/pp-build` | Follows them. With `branch-per-slice`, works on a branch named `slice/<id>` |
+| `/pp-build` | Follows them |
+| `ppc start`, `ppc finish` | With a branch per slice, print the command that creates `slice/<id>` and how it comes back to the main branch |
 | `/pp-audit` | Says whether the slice met each standard that applies to it. What it skipped becomes debt (`kind: security`, for example) |
 | `/pp-plan` | A standard that needs setup work (a CI workflow, logging) gets its own slice |
 | Rule `S03` | An adopted product standard needs a quality attribute in the design (`security`, or `operability` for observability). If there is none, the warning says to open a change request, so the design, and not only this file, carries it |
@@ -120,9 +121,34 @@ A standard listed twice is `T12`, like any other duplicated id.
 ## What it cannot do
 
 - It cannot tell whether a slice really met a standard. The audit says so, and a person reads it.
-- It does not create branches or open pull requests. Those are planned work (`/pp-plan`), or a later step once this has been
-  used. For the CI standard it writes only the GitHub workflow (below).
-- `check-git` does not yet read the git standard. A squash merge still loses the slice's commits, whatever was decided.
+- `ppc` does not create branches, merge, push or open pull requests: it prints the command. `/pp-audit` merges the closed slice
+  locally with `branch-per-slice`; pushing and pull requests wait for the person to ask. Setting up a pipeline is planned work (`/pp-plan`); for
+  the CI standard `ppc` writes only the workflow (below).
+- `check-git` does not read the git standard: it does not warn before a squash, only after it (`C01`).
+
+## Git: branches, merges and squashes
+
+Added 2026-12-28. In the first real project 344 of 520 commits held no code (66 %), and 256 of those came right after another that held none
+either. The records are worth keeping; what gets in the way is reading past them. Four answers:
+
+| Answer | What it does |
+|---|---|
+| **A branch per slice, merged with a merge commit** | `git log --first-parent` on the main branch reads one line per slice, and every commit stays. A fast-forward would put them all on the main branch |
+| **One commit for the records of a slice** | Approvals, the start, the audit and the debt decided stay in the working tree until `chore(SL-…): close slice`. A design change keeps a commit of its own, which `C14` reads |
+| **Collapsed files in a pull request** | `ppc init` writes a block in `.gitattributes` for what pp-suite copies or generates (`.specify/`, its skills, the map, the prompts). Slices, debt, change requests, the design and the guard stay open: those are to be read |
+| **`branch-per-slice-squash`** | For a team that squashes. The audit names commits a squash leaves out, so `ppc finish` keeps them under `refs/pp/<slice>`; pushed, they are found by any clone that fetches them |
+
+A plain clone does not bring `refs/pp`: `git fetch origin 'refs/pp/*:refs/pp/*'` does, and the CI workflows `ppc init` writes run it. A workflow
+written before that is never overwritten; `ppc next` says what to add. For a slice squashed or rebased under another choice, `ppc keep <slice>`
+writes the ref in a clone that still has the commits.
+
+**The price of one commit for the records:** until the slice closes, an approval exists only in that working tree. If it is lost, the person
+approves again.
+
+**What was checked.** On copies of the first real project, one closed slice: merged with a merge commit, `check-git` gives 0 errors in a fresh
+clone; squashed, 10 (`C01`), and 0 once `refs/pp` is pushed and fetched. **Not seen:** `refs/pp` on GitHub or GitLab themselves (a local bare
+repository stood in for them), the collapsed files in a real pull request, and whether an agent keeps to one commit for the records in a real
+session.
 
 ## Not built yet
 
@@ -133,7 +159,7 @@ A standard listed twice is `T12`, like any other duplicated id.
   a branch that changed the blueprint without a decision (`C14`). It read the commit from the workflow itself then, not from
   `.sddpp/ppc-version`. The GitLab one has not run on GitLab; its commands were run by hand.
 - Making a merge wait for the check: a person turns that on in the host's settings (`ppc init` says where), and `ppc` cannot see it.
-- `check-git` reading the git standard (warning before a squash, branch names).
+- `check-git` reading the git standard (branch names, a warning before a squash).
 - A team profile file reused across projects.
 
 ## Experience: the fifth standard

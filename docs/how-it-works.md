@@ -139,8 +139,8 @@ building, the debt of an audit, the approval of the slices just planned) asks it
 Some of Claude Code's own commands help the flow and cannot be run by the
 agent: `/clear`, `/compact`, `/rewind` and the like are typed by the person. `ppc next` suggests one when the project's state says it
 helps, under "In Claude Code (you type it):" and in `suggest` of `--json`, never in the steps `/pp` runs; `/pp` says each in a line
-at the end. Today there is one: right after a slice is closed (the newest commit is `chore(SL-…): close slice` and no slice is in
-progress), `/clear`, because the slice's record is in `.sddpp/` and git and the session start shows the state again. The session start
+at the end. Today there is one: right after a slice is closed (the newest commit is `chore(SL-…): close slice`, or the
+merge of its branch, and no slice is in progress), `/clear`, because the slice's record is in `.sddpp/` and git and the session start shows the state again. The session start
 itself leaves the suggestions out, so a session that just began is not told to clear itself. After `/rewind`, which restores the
 files Claude edited but not git, `.sddpp/active.json` or what `ppc` wrote, `/pp` reads `ppc next` again before anything else.
 Status: tested through `ppc next` and the session start on a real repository; whether the person follows the suggestion is not
