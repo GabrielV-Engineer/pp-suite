@@ -53,3 +53,43 @@ export function slicesElsewhere(root) {
   }
   return found;
 }
+
+const BLUEPRINT = '.architect/blueprint.yaml';
+const REQUESTS = '.sddpp/change-requests';
+const committed = (folder, path) => {
+  try {
+    return git(folder, ['show', `HEAD:./${path}`]);
+  } catch {
+    return '';
+  }
+};
+
+/** Whether a request was marked applied in that folder and waits for its commit. */
+function appliedUncommitted(folder) {
+  try {
+    return readdirSync(join(folder, REQUESTS)).some((n) => n.endsWith('.md') && field(readFileSync(join(folder, REQUESTS, n), 'utf8'), 'status') === 'applied'
+      && field(committed(folder, `${REQUESTS}/${n}`), 'status') !== 'applied');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The newest design another worktree holds at this project's revision or a later one, when it is not this very design: { folder, revision }.
+ * Two designs with the same number merge without a conflict and without raising it (docs/parallel-plan.md, PAR-06). A design still being
+ * written there does not count until its request is applied or it is committed: otherwise two chats would each wait for the other.
+ */
+export function designElsewhere(root) {
+  let found;
+  for (const { folder } of otherWorktrees(root)) {
+    try {
+      const mine = readFileSync(join(root, BLUEPRINT), 'utf8');
+      const theirs = appliedUncommitted(folder) ? readFileSync(join(folder, BLUEPRINT), 'utf8') : committed(folder, BLUEPRINT);
+      const revision = Number(field(theirs, 'revision'));
+      if (theirs !== mine && revision >= Number(field(mine, 'revision')) && !(found?.revision >= revision)) found = { folder, revision };
+    } catch {
+      // the folder was deleted without telling git, or has no design
+    }
+  }
+  return found;
+}
