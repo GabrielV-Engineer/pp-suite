@@ -1,7 +1,7 @@
 # Spike: several slices at once, each in its own git worktree
 
 Date: 2026-12-28. Claude Code sessions run with `claude -p`, on copies of `examples/todo-app` with pp-suite installed, outside this repository.
-**Nothing of this is built.** This page says what was tried, what it showed, and the smallest design it supports.
+**Only slice A below is built** (the guard, the same day). This page says what was tried, what it showed, and the smallest design it supports.
 
 ## Answer
 
@@ -15,7 +15,7 @@ Whether it is worth building is a close call: in the first real project, **betwe
 may pick. The rule written before measuring was "less than 1 in 5: do not build it yet". It passes when the next five slices are planned
 (22 %), and fails when only the next one to three are (10 to 18 %).
 
-**Recommendation:** fix the guard now, because it is wrong today for anyone whose session moves into a worktree. Build the rest for one person, in the four slices below, only if you usually have five or more slices planned.
+**Recommendation:** fix the guard now, because it is wrong for anyone whose session moves into a worktree. Build the other three slices below, for one person, only if you usually have five or more slices planned.
 
 ## What was tried
 
@@ -117,7 +117,7 @@ Nothing to configure and no mode to turn on. If you never open a second chat, no
 
 | Slice | What | Size (guess, production lines) |
 |---|---|---|
-| **A. The guard judges by the file's checkout** | The state it reads is that of the checkout each written file is in. For Bash, the checkout of the folder the command runs in. Wrong today, worth doing alone | ~60 |
+| **A. The guard judges by the file's checkout** | The state it reads is that of the checkout each written file is in. For Bash, the checkout of the folder the command runs in and each one the command names, so that the lock of one cannot be passed from another. **Built**: the two sessions of question 3 that went wrong were run again and are right | ~60 |
 | **B. Two branches can be joined** | New ids look at every worktree of the clone, so two chats do not pick the same. `debt.yaml` is joined by entry and not by line | ~150 |
 | **C. `/pp` starts and shows parallel slices** | Which planned slice can go beside the open ones; the worktree, from the local `main` or from the commit where the first slice started; the state of all | ~200 |
 | **D. Closing brings it to main** | Bring `main` in, join the debt, run the tests, merge or open a pull request, remove the folder | ~150 |
@@ -173,7 +173,7 @@ each other, and no slice started:
 
 1. In a terminal, in the copy: `git worktree add .claude/worktrees/slice-SL-006 -b slice/SL-006`
 2. Open the copy in one VS Code window and `.claude/worktrees/slice-SL-006` in **another window**. Two chats in one window share a
-   folder, and a chat that moves into a worktree meets the guard's fault described above.
+   folder, so the second one would find the first one's slice.
 3. Type `/pp` in each and start a different slice. Answer the panels as they come.
 4. When both close, in the first window: "bring slice/SL-006 into main and run the tests".
 
