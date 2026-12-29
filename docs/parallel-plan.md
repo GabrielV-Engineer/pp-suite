@@ -32,8 +32,8 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 |---|---|---|---|---|---|---|---|---|
 | PAR-01 | urgent | From a worktree with locked tests, a file tool can rewrite the main folder's hook settings and guard script, which are the ones that run for a session that moved in | [guard.py:694-695](../sdd-pp/extension/sddpp-guard/scripts/python/guard.py#L694-L695); lab: exit 0, where the same write by `Bash` gives 2 | Judge a write to the hooks by the session's checkout too | S | — | in progress | [#44](https://github.com/GabrielV-Engineer/pp-suite/pull/44) |
 | PAR-02 | urgent | Two chats build the same slice: `ppc next` offers, and `ppc start` accepts, one that is open or closed in another worktree | [lifecycle.mjs:138](../tools/ppc/src/lifecycle.mjs#L138), [next.mjs:299-304](../tools/ppc/src/next.mjs#L299-L304); lab | `start` refuses it and `next` skips it, reading the clone's other worktrees | S–M | — | in progress | [#45](https://github.com/GabrielV-Engineer/pp-suite/pull/45) |
-| PAR-03 | necessary | The main branch comes in after the close: `debt.yaml` conflicts, and a test the two slices break together is found too late to belong to either. With the `trunk` standard the step is never asked for | [audit.md, step 11](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L182); [standards.mjs, `mergeAtFinish`](../tools/ppc/src/standards.mjs); lab | Bring the main branch in before the audit | S | PAR-04 for strict slices | in progress | |
-| PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | decided, when strict slices go in parallel | |
+| PAR-03 | necessary | The main branch comes in after the close: `debt.yaml` conflicts, and a test the two slices break together is found too late to belong to either. With the `trunk` standard the step is never asked for | [audit.md, step 11](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L182); [standards.mjs, `mergeAtFinish`](../tools/ppc/src/standards.mjs); lab | Bring the main branch in before the audit | S | PAR-04 for strict slices | in progress | [#48](https://github.com/GabrielV-Engineer/pp-suite/pull/48) |
+| PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | in progress | |
 | PAR-05 | necessary | Two worktrees make the same `CR-` or `DEBT-` id. The two `CR-` files merge without a conflict; `T12` then stops everything until someone renumbers by hand | [changes.mjs:42](../tools/ppc/src/changes.mjs#L42), [debtfile.mjs:9](../tools/ppc/src/debtfile.mjs#L9), [audit.md:80](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L80); lab | The next free id counts every worktree of the clone | S | PAR-02 (the helper) | in progress | [#47](https://github.com/GabrielV-Engineer/pp-suite/pull/47) |
 | PAR-06 | necessary | Two design changes decided from the same revision end in a `C14` error in the history, and `ppc start` refuses every slice. **Also with one chat** | [gitcheck.mjs:161](../tools/ppc/src/gitcheck.mjs#L161); lab, one chat and two | `C14` accepts a request opened at an earlier revision; `apply-change` refuses a revision another worktree already took | S | second half: PAR-02 | in progress | [#46](https://github.com/GabrielV-Engineer/pp-suite/pull/46) |
 | PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | decided | |
@@ -136,7 +136,7 @@ document `git -c merge.conflictStyle=diff3 merge …`: keeping both sides then g
 the test of the skills' text finds the step before the audit input, for `trunk` too. That an agent follows it is seen only in a real session: **not tried**.
 
 **Found while building it.** `.sddpp/active.json` enters git with a project's first close. If the first slices of a project go side by side, git refuses to bring the main branch
-in before the audit (nothing is lost), so the skill leaves it for after the close, as with a strict slice.
+in before the audit (nothing is lost), so the skill leaves it for after the close.
 
 ### PAR-04: a strict slice cannot close once another slice's tests come in
 
@@ -154,6 +154,10 @@ same way and was not tried.
 
 **Done when** tests show that both lab cases close, and that `C06` still fires for a test changed in an own commit, inside a merge, and in a side
 branch that belongs to no closed slice.
+
+**Built as a, and stricter.** Every commit that touched the test, on any branch, has to be in another closed slice's audit, and no merge may have edited it. The tests the slice
+itself had approved stay locked, whoever changed them. So a strict slice brings the main branch in before its audit, like a light one. Not covered: a squashed branch, whose
+commit no audit lists (`C06` still fires, and the skill leaves the step for after the close), and `C07`, which still blames the slice for a test script another one changed.
 
 ### PAR-05: two worktrees make the same id
 
@@ -209,7 +213,7 @@ if the owner approves the text. **None of the three was touched here.**
 - One VS Code window per worktree (from the spike).
 - Before removing a worktree, look at the captures of its slice, or copy `.sddpp/ui-checks/` (PAR-08). Git refuses to remove one with uncommitted work,
   but ignored files go without a warning, and Claude Code's own clean-up does not count them either.
-- Light slices bring the main branch in before the audit; strict ones after the close, until PAR-04.
+- A slice brings the main branch in before its audit; `/pp-audit` says when it waits for the close.
 
 **PAR-08.** Alternatives: `ppc` copies the captures to the main folder at the close, or they go back into git. The first writes outside its own checkout; the second undoes
 #38. The captures can be taken again, showing the app as it is then, so documenting it is enough.
@@ -272,3 +276,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-06 built, tests first: each revision needs a request of its own, and the first worktree to apply a request takes the number. Not merged, and not seen in a real session |
 | 2026-12-29 | PAR-05 built before PAR-03, which counts on the ids being different, and before the trial with real chats, as the owner asked. Not merged, and not seen in a real session |
 | 2026-12-29 | PAR-03 built: a change of the text of `/pp-audit`, with a test that closes two slices in that order. Not merged, and no agent has followed it yet |
+| 2026-12-29 | PAR-04 built, tests first and attacked: the owner asked for it before the trial. Not merged, and not seen in a real session |

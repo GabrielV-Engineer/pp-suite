@@ -13,7 +13,7 @@ import { validateModel } from '../src/validate.mjs';
 import { repo } from './helpers.mjs';
 
 // docs/parallel-plan.md, PAR-03: a slice closed first and joined later left a conflict in debt.yaml, and a test the two slices broke
-// together belonged to neither. The main branch comes in before the audit of a light slice.
+// together belonged to neither. The main branch comes in before the audit (a strict slice's: strictwithmain.test.mjs).
 
 const DEBT = '.sddpp/debt.yaml';
 const errors = (dir) => {
@@ -99,18 +99,17 @@ test('the very first slices of a project, side by side: git refuses before it me
   assert.deepEqual(errors(main), []);
 });
 
-test('the audit brings the main branch in before anything else, whatever the git standard; a strict slice does it after its close', () => {
+test('the audit brings the main branch in before anything else, in both cycles and whatever the git standard', () => {
   const text = readFileSync(fileURLToPath(new URL('../../../sdd-pp/extension/sddpp-cycle/commands/audit.md', import.meta.url)), 'utf8');
   const steps = text.slice(text.indexOf('\n## Steps'));
   const step = (n) => steps.slice(steps.indexOf(`\n${n}. `), steps.indexOf(`\n${n + 1}. `) < 0 ? undefined : steps.indexOf(`\n${n + 1}. `)).replace(/\s+/g, ' ');
-  assert.match(step(1), /light cycle/);
   assert.match(step(1), /git merge --autostash --no-edit <main branch>/);
   assert.match(step(1), /whole test suite/);
   assert.match(step(1), /build\(<id>\)/);
-  assert.match(step(1), /strict/);
-  assert.match(step(1), /active\.json.*step 11/);
+  assert.match(step(1), /strict cycle the tests stay locked/);
+  assert.match(step(1), /squashes its branches/);
+  assert.match(step(1), /step 11 when git refuses.*active\.json/);
   assert.doesNotMatch(step(1), /printed `merge`/, 'trunk prints none');
   const last = step(11);
   assert.ok(last.search(/merge it into this branch/) < last.search(/`ppc finish` printed `merge`/), 'bringing it in does not wait for a branch standard');
-  assert.match(last, /strict/);
 });
