@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -27,7 +27,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         mkdirSync(join(dir, '.claude/skills', skill.name), { recursive: true });
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
-      writeFileSync(join(dir, '.gitignore'), 'node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n');
+      writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}`);
       writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
       writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
     }
@@ -153,7 +153,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'collapse-generated']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'collapse-generated']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -212,7 +212,7 @@ test('apply: the line is written into .gitignore and what was there stays', (t) 
   spawnSync('git', ['add', '-A'], { cwd: dir });
   spawnSync('git', ['commit', '-q', '-m', 'ignore'], { cwd: dir });
   apply(dir, env(machine(installed)), { run: runner([]) });
-  assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), 'node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n');
+  assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}`);
   assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ignore-uses').done, true);
 });
 
@@ -348,7 +348,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'collapse-generated']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'collapse-generated']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -831,4 +831,42 @@ test('plan: a .gitattributes of the project keeps its lines, and the block is wr
   assert.ok(step().content.startsWith('*.png binary\n'));
   writeFileSync(file, step().content.replace(/^\.sddpp\/map\/.*\n/m, ''));
   assert.equal(step().done, true, 'the line the person took out does not come back');
+});
+
+// Found in the first real project (2026-12-28): 2,071 captures were 193 of the 212 MB in git, and nothing reads them from there.
+test('plan: the captures of the real app are kept out of git, and the text beside them is not', (t) => {
+  const dir = project(t, { specify: true });
+  writeFileSync(join(dir, '.gitignore'), 'node_modules/');
+  const step = () => plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ignore-captures');
+  assert.equal(step().done, false);
+  assert.ok(step().content.startsWith('node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n'), 'the other steps write the same file: each keeps what they add');
+  writeFileSync(join(dir, '.gitignore'), step().content);
+  const ignored = (path) => spawnSync('git', ['check-ignore', '-q', path], { cwd: dir }).status === 0;
+  for (const path of ['.sddpp/ui-checks/SL-001/SCR-01.png', '.sddpp/ui-checks/SL-001/dark/SCR-01.webp', '.sddpp/ui-checks/SCR-01.jpg']) assert.ok(ignored(path), path);
+  for (const path of ['.sddpp/ui-checks/SL-001/summary.json', '.architect/ui/SCR-01.png', '.sddpp/slices/SL-001-x.md']) assert.ok(!ignored(path), path);
+  assert.equal(step().done, true);
+});
+
+test('plan: a project that wants its captures in git takes the lines out, and they do not come back', (t) => {
+  const dir = project(t, { specify: true });
+  const file = join(dir, '.gitignore');
+  writeFileSync(file, readFileSync(file, 'utf8').replace(/^\.sddpp\/ui-checks\/.*\n/gm, ''));
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /^\.sddpp\/ui-checks/m);
+  assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ignore-captures').done, true);
+});
+
+test('plan: captures ignored but already in git are said, with the command that keeps them on disk', (t) => {
+  const dir = project(t, { specify: true });
+  const report = () => renderPlan(plan(dir, env(machine(installed))));
+  assert.doesNotMatch(report(), /already in git, which/);
+  mkdirSync(join(dir, '.sddpp/ui-checks/SL-001'), { recursive: true });
+  writeFileSync(join(dir, '.sddpp/ui-checks/SL-001/SCR-01.png'), 'x');
+  writeFileSync(join(dir, '.sddpp/ui-checks/SCR-02.png'), 'x');
+  spawnSync('git', ['add', '-f', '.sddpp/ui-checks'], { cwd: dir });
+  spawnSync('git', ['commit', '-q', '-m', 'captures'], { cwd: dir });
+  const command = /git rm -r --cached [^\n;]*?'(?= )/.exec(report())?.[0];
+  assert.ok(command, report());
+  assert.equal(spawnSync('sh', ['-c', command], { cwd: dir }).status, 0);
+  assert.ok(existsSync(join(dir, '.sddpp/ui-checks/SL-001/SCR-01.png')), 'the file stays on disk');
+  assert.equal(spawnSync('git', ['ls-files', '.sddpp/ui-checks'], { cwd: dir, encoding: 'utf8' }).stdout, '');
 });

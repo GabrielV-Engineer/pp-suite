@@ -41,6 +41,13 @@ const EXTENSIONS = [
 // from the project, not from Spec Kit; the change shows in git.
 export const DROPPED_SKILLS = ['speckit-specify', 'speckit-plan', 'speckit-tasks', 'speckit-implement', 'speckit-clarify', 'speckit-analyze', 'speckit-checklist', 'speckit-constitution', 'speckit-converge', 'speckit-taskstoissues'];
 const OLD_PRESET = 'sddpp-slices';
+// The captures of the real app are looked at on the machine that took them; the text beside them (a summary) stays in git.
+const CAPTURES = ['png', 'jpg', 'jpeg', 'webp'].map((ext) => `.sddpp/ui-checks/**/*.${ext}`);
+const CAPTURES_MARK = '# pp-suite: captures of the real app, kept on the machine that took them';
+export const CAPTURES_BLOCK = `${CAPTURES_MARK} (to keep them in git, take out the lines below and leave this one)
+${CAPTURES.join('\n')}
+`;
+
 const COLLAPSE_MARK = '# pp-suite: files a tool wrote, collapsed in pull requests';
 export const COLLAPSE_BLOCK = `${COLLAPSE_MARK} (edit freely: ppc init writes this block once)
 ${['.specify/**', '.claude/skills/pp/**', '.claude/skills/pp-*/**', '.sddpp/map/**', '.sddpp/prompts/**'].map((p) => `${p} linguist-generated gitlab-generated`).join('\n')}
@@ -281,15 +288,32 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   // tracks does nothing, so the step says how to stop tracking it (the file stays on disk) and is not done until that happened.
   const ANSWERS = '.sddpp/answers.jsonl';
   const answersIgnored = withUses.split(/\r?\n/).some((l) => [ANSWERS, `/${ANSWERS}`].includes(l.trim()));
+  const withAnswers = answersIgnored ? withUses : `${withUses}${withUses && !withUses.endsWith('\n') ? '\n' : ''}${ANSWERS}\n`;
   const answersTracked = probe('git', ['ls-files', '--error-unmatch', ANSWERS], { cwd: root })?.status === 0;
   steps.push({
     id: 'ignore-answers',
     title: `Keep the panel answers (${ANSWERS}) out of git: they hold each question, the option chosen and the session id${answersTracked ? `. It is already in git: also run git rm --cached ${ANSWERS} and commit (the file stays on disk; the history keeps what was committed)` : ''}`,
     ...(answersTracked ? { note: `${ANSWERS} is already in git, and ignoring it does not stop that: run git rm --cached ${ANSWERS} and commit (the file stays on disk; the history keeps what was committed)` } : {}),
     target: gitignore,
-    content: answersIgnored ? withUses : `${withUses}${withUses && !withUses.endsWith('\n') ? '\n' : ''}${ANSWERS}\n`,
+    content: withAnswers,
     mode: 0o644,
     done: answersIgnored && !answersTracked,
+  });
+  // Written once, like the block below: a project that wants its captures in git takes the lines out. In the first real project they were 193 of
+  // the 212 MB in git, and nothing reads them from there: `ppc finish` looks for them on disk.
+  const capturesSaid = withAnswers.split(/\r?\n/).some((l) => l.startsWith(CAPTURES_MARK) || l.trim() === CAPTURES[0]);
+  const capturesOut = withAnswers.split(/\r?\n/).some((l) => l.trim() === CAPTURES[0]) || !capturesSaid;
+  const inGit = CAPTURES.map((c) => c.replace('**/', '')); // a pathspec's `*` crosses folders
+  if (capturesOut && probe('git', ['ls-files', '--', ...inGit], { cwd: root })?.stdout?.trim()) {
+    add({ id: 'captures-in-git', label: 'Captures of the real app already in git, which ignoring them does not change', status: 'info', found: `to take them out: git rm -r --cached --quiet --ignore-unmatch -- ${inGit.map((c) => `'${c}'`).join(' ')} and commit. They stay on this disk, but going back to an older commit and returning deletes them: copy the folder first` });
+  }
+  steps.push({
+    id: 'ignore-captures',
+    title: 'Keep the captures of the real app (.sddpp/ui-checks/) out of git: they are for looking at on this machine, and they weigh more than the code',
+    target: gitignore,
+    content: capturesSaid ? withAnswers : `${withAnswers}${withAnswers && !withAnswers.endsWith('\n') ? '\n' : ''}${CAPTURES_BLOCK}`,
+    mode: 0o644,
+    done: capturesSaid,
   });
   // What pp-suite copies or generates is collapsed in a pull request, on GitHub and GitLab, so the review shows the code and the decisions.
   // The guard stays open: a change to it is one to read. Written once: a person may edit the block, and it does not come back.

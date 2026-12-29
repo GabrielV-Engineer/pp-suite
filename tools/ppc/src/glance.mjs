@@ -46,7 +46,7 @@ export function lookAt(model, s) {
     if (q) out.push(`${q.id} ${q.attribute}: ${q.scenario} Metric: ${q.metric}. Target: ${q.target}.`);
   }
   const check = s.audit?.ui_check;
-  if (check?.screenshots?.length) out.push(`The captures the audit saved: ${check.screenshots.join(', ')}; ${plural(check.console_errors, 'console error')}.`);
+  if (check?.screenshots?.length) out.push(`The captures the audit saved: ${check.screenshots.join(', ')}; ${plural(check.console_errors, 'console error')}. They are on the machine that closed the slice, not in git unless the project keeps them there; where they are missing, \`${check.command}\` takes them again, of the app as it is now.`);
   else if (check) out.push(`The audit saved no captures${check.no_screenshots_reason ? ` (${check.no_screenshots_reason})` : ''}; ${plural(check.console_errors, 'console error')}.`);
   else out.push('The audit saved no captures of the real app.');
   out.push('As someone who has never seen it: is it clear without explanation, and does it feel as fast and as current as it should?');
