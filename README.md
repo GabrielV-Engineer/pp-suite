@@ -48,6 +48,7 @@ Read next: [how to use it](docs/how-to-use.md) (a first session) · [how it work
 | **Bugs** | A fix starts from a test that reproduces the failure |
 | **Technical debt** | Every entry waits for your decision and can be assigned to the slice that pays it |
 | **Git** | One branch per slice, if you want, and audits checked against the real commits |
+| **Ready for production** | `ppc release-check` says what holds it up, what is worth a look and what it cannot check |
 
 ## Make it yours
 

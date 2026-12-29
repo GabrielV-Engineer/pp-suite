@@ -50,6 +50,7 @@ Esos documentos están en inglés.
 | **Bugs** | Un arreglo parte de un test que reproduce el fallo |
 | **Deuda técnica** | Cada entrada espera tu decisión y puede asignarse a la rebanada que la paga |
 | **Git** | Una rama por rebanada, si quieres, y auditorías comparadas con los commits reales |
+| **Listo para producción** | `ppc release-check` dice qué lo impide, qué conviene mirar y qué no puede comprobar |
 
 ## Hazlo tuyo
 
