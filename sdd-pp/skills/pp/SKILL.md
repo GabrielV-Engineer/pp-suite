@@ -1,8 +1,8 @@
 ---
 name: pp
-description: "PP: do the next step of this pp-suite project, or put the next decision to the person here in the chat. Use it whenever the person asks what to do next or says to continue."
+description: "PP: do the next step of this pp-suite project, or put the next decision to the person here in the chat. Use it whenever the person asks what to do next or says to continue, or asks whether the project is ready for production."
 argument-hint: "[nothing, or an id such as SL-002]"
-allowed-tools: Bash(ppc next *) Bash(ppc inbox *) Bash(ppc show *) Bash(ppc ask *) Bash(ppc additions *) Bash(ppc start *)
+allowed-tools: Bash(ppc next *) Bash(ppc inbox *) Bash(ppc show *) Bash(ppc ask *) Bash(ppc additions *) Bash(ppc start *) Bash(ppc release-check *)
 ---
 
 State of the project, from `ppc next --json` (if this block is empty or says it failed, run `ppc next --json` yourself):
@@ -33,7 +33,8 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
      For the additions (`type: additions`): `ppc additions`, ask the person in the chat which to cut or keep, then
      `ppc decide-addition --accept-recommended --but-cut <ids> --but-keep <ids> --reason "<why>"`, and go back to step 1.
    - **`human-step`**: tell the person what to do (for example The Architect's interview) and stop. Do not run it.
-   - **`none`**: say what the headline says and stop.
+   - **`none`**: say what the headline says and stop. If `release_check` is not null, every slice is done: run it first and tell
+     them what it says (below).
 3. Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed
    (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice.
    Give them the list of files `ppc finish` printed, with every link, if the message that closed the slice did not already.
@@ -63,6 +64,12 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
 6. End with two lines: what was done in this run, and what happens at the next `/pp`. If `suggest` in `ppc next --json` is
    not empty, add one line for each: its `command` and its `why`. These are Claude Code commands only the person can type
    (`/clear` after a slice closed, for example); never try to run them.
+
+**Ready for production?** When `release_check` in `ppc next --json` is not null, or the person asks whether the project is ready for production, run
+`ppc release-check` (exit code 1 only means that something holds it up). Say what holds it up, what is worth a look, and always
+what pp-suite does not check. Never say the project is ready for production, not even when nothing holds it up: say that nothing pp-suite checks
+does, and that deploying is their decision. A `?` is something nobody checked, not a pass. Offer the first thing to settle; do not
+start grading code (`/pp-maturity`) or planning without their yes, since it costs tokens.
 
 If the person says they used `/rewind`, run `ppc next` before anything else: it restores the files Claude edited, but not
 git, `.sddpp/active.json` or what `ppc` wrote, so the state may not match the files any more.

@@ -22,6 +22,7 @@ import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
+import { cannotCheck, releaseFacts, renderRelease } from './release.mjs';
 import { changedFiles, renderAllChanges, renderChanges } from './changed.mjs';
 import { generatedGlobs, testGlobs } from './testpaths.mjs';
 import { AREAS, PHASES, defaultPractice, personalDir, practiceOf, practicesFor, renderAreas, renderPhase, renderPractice } from './practices.mjs';
@@ -173,6 +174,8 @@ const USAGE = `ppc — pp-suite contract tool
     ppc asked [dir] [--json]             how the person's side went, in numbers: panel answers (carried out, not yet, own words), glances, budget; reads only
     ppc ask inbox [dir]                  up to four of those in one question panel, oldest first, each with the options of its own question
     ppc overview [dir]                   where the project stands: slices, capabilities, debt, contract
+    ppc release-check [dir] [--json]     what holds the project up before production, what is worth a look and what pp-suite cannot check;
+                                         reads only, runs no test. Exit code: 0 nothing holds it up, 1 something does, 2 it cannot be checked
     ppc map [dir] [--stdout | --html | --open]
                                          the project as a picture: components, capabilities and screens, read from the design and the slices.
                                          Writes .sddpp/map/map.md (mermaid diagrams, shown by GitHub); --stdout prints it and writes nothing;
@@ -200,7 +203,7 @@ const OPTIONS = {
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
-  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], map: ['--stdout', '--html', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -708,6 +711,19 @@ switch (command) {
   case 'mutation':
     transition(() => mutate(dirAt(0), { files: options.get('files')?.split(',').filter(Boolean), slice: options.get('slice') }));
     break;
+  case 'release-check': {
+    const root = dirAt(0);
+    const model = loadProject(root);
+    const why = cannotCheck(root, model);
+    if (why) {
+      console.error(`ppc release-check: ${why}`);
+      process.exit(2);
+    }
+    const facts = releaseFacts(root, model, validateModel(model));
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify(facts, null, 2)}\n` : renderRelease(facts));
+    process.exitCode = facts.holds_up ? 1 : 0;
+    break;
+  }
   case 'next':
   case 'overview': {
     const root = dirAt(0);

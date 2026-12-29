@@ -76,6 +76,7 @@ one with the longest literal part. If two patterns tie, it belongs to the one li
 | `/pp-build` | The code a slice adds must pass the checklist of the level its card shows. Existing fails are the work of the slice that pays their debt |
 | The audit (`/pp-audit`) | A slice that adds behavior to a graded component runs `/pp-maturity changed`, which asks only about the candidates whose code changed |
 | `ppc next` | Once any component is graded, it names the components not graded yet. It reads only `.sddpp/maturity/`, never the code |
+| `ppc release-check` | A component with files not graded, or below the level it needs, holds the project up before production |
 
 A project that never grades a component hears nothing about any of this.
 
