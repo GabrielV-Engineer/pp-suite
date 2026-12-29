@@ -72,6 +72,33 @@ class GuardTest(unittest.TestCase):
         root = self.project({"slice": None, "phase": None})
         self.assertEqual(self.code(root, payload("Edit", file_path="tests/a.test.js")), 0)
 
+    def test_options_before_the_subcommand_or_the_flag_do_not_hide_a_write(self):
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for command in ("git -C /x checkout HEAD~1 -- tests/a.test.ts", "git --no-pager restore tests/a.test.ts", "git -c core.x=y checkout -- tests/a.test.ts",
+                        "git -c user.name=\"A B\" -C '/a b' stash push tests/a.test.ts", "git --git-dir=/x/.git --work-tree=/x checkout -- tests/a.test.ts",
+                        "git --git-dir /x/.git checkout -- tests/a.test.ts", "git -P -C /x apply tests/a.test.ts", "git clean -f tests/",
+                        "sed -E -i s/a/b/ tests/a.test.ts", "sed -e 's/a/b/' -i tests/a.test.ts", "sed --in-place s/a/b/ tests/a.test.ts",
+                        "sed -Ei s/a/b/ tests/a.test.ts", "perl -pi -e s/a/b/ tests/a.test.ts", "perl -p -i.bak -e s/a/b/ tests/a.test.ts"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 2)
+        for command in ("git -C /x diff -- tests/a.test.ts", "git --no-pager log -p tests/a.test.ts", "git -c color.ui=never show HEAD:tests/a.test.ts",
+                        "git -C /x add tests/a.test.ts", "git -C checkout status tests/", "sed -n 1,20p tests/a.test.ts", "sed -nE '/x/p' tests/a.test.ts",
+                        "perl -MList::Util -ne print tests/a.test.ts", "sed -n 1p tests/a.test.ts | grep -i x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+
+    def test_many_options_are_read_quickly(self):
+        import time
+        started = time.monotonic()
+        guard.writes("git " + "-C -c " * 3000 + "x")
+        guard.writes("sed " + "-e x " * 3000)
+        self.assertLess(time.monotonic() - started, 2)
+
+    def test_a_commit_message_is_text_whatever_options_git_has(self):
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        self.assertEqual(self.code(root, payload("Bash", command="git -C /x commit -m 'docs: ppc approve SL-001 is the person\u2019s'")), 0)
+        self.assertEqual(self.code(root, payload("Bash", command="git -C /x commit -m ok && ppc approve SL-001")), 2)
+
     # ── green phase: test files are locked ───────────────────────
     def test_green_blocks_every_file_tool_on_tests(self):
         root = self.project({"slice": "SL-002", "phase": "green"})
