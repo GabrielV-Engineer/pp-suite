@@ -42,11 +42,11 @@ export function allPaths(root, full) {
   return git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', '--no-renames', '-z', full]).split('\0').filter(Boolean);
 }
 
-/** What one commit changed, or null if it does not exist. */
-export function measure(root, sha, generated = []) {
+/** What one commit changed, or null if it does not exist. `generated` and `tests` are the globs the blueprint declares. */
+export function measure(root, sha, generated = [], tests = []) {
   const full = resolve(root, sha);
   if (!full) return null;
   const files = changes(root, full, generated);
   const lines = (list) => list.reduce((sum, f) => sum + f.lines, 0);
-  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path))), test_lines: lines(files.filter((f) => isTestPath(f.path))) };
+  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path, tests))), test_lines: lines(files.filter((f) => isTestPath(f.path, tests))) };
 }

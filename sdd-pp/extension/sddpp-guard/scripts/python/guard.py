@@ -288,6 +288,33 @@ def tests_open(root: Path) -> bool:
     return isinstance(data, dict) and data.get("phase") == "refactor" and data.get("tests_open") is True
 
 
+def _glob(pattern: str):
+    """The small glob of `test_paths` (tools/ppc/src/globs.mjs): `**` crosses folders, `*` stays inside one, the rest is literal."""
+    return re.compile(".*".join("[^/]*".join(map(re.escape, part.split("*"))) for part in pattern.split("**")))
+
+
+def declared_tests(root: Path):
+    """The project's own test files (`test_paths` in the blueprint), which `ppc` copies into active.json while a slice is in progress."""
+    try:
+        data = json.loads((root / ".sddpp" / "active.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    found = data.get("test_paths") if isinstance(data, dict) else None
+    return [_glob(p) for p in found if isinstance(p, str) and p] if isinstance(found, list) else []
+
+
+def _is_declared_test(path: str, root: Path, globs) -> bool:
+    path = path.replace("\\", "/")
+    inside = str(root).replace("\\", "/").rstrip("/") + "/"
+    path = path[len(inside):] if path.startswith(inside) else path
+    path = re.sub(r"^(\./)+", "", path)
+    return any(g.fullmatch(path) for g in globs)
+
+
+# The words of a command line that may be paths: what is left between spaces, quotes, redirections and the like.
+WORDS = re.compile(r"""[^\s'"`;&|<>()=,]+""")
+
+
 def _changes_the_test_script(tool, args) -> bool:
     """True when a tool call is about to change the `test` script of a package.json."""
     if tool in FILE_TOOLS:
@@ -621,14 +648,16 @@ def decide(payload, root: Path):
         )
     if tool in FILE_TOOLS:
         target = str(args.get("file_path") or args.get("notebook_path") or "")
-        if TEST_PATH.search(target.replace("\\", "/")):
+        if TEST_PATH.search(target.replace("\\", "/")) or _is_declared_test(target, root, declared_tests(root)):
             return 2, (
                 f"SDD.PP guard: {prefix}{target} is a test file and {where}. "
                 "Tests are locked: change production code, or ask the human to reopen the RED phase."
             )
     elif tool == "Bash":
         command = str(args.get("command", ""))
-        if COMMAND_TEST_PATH.search(command) and writes(command):
+        globs = declared_tests(root)
+        names_a_test = COMMAND_TEST_PATH.search(command) or (globs and any(_is_declared_test(w, root, globs) for w in WORDS.findall(command)))
+        if names_a_test and writes(command):
             return 2, f"SDD.PP guard: {prefix}this command appears to modify test files while {where}."
     return 0, ""
 

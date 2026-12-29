@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { matchesGlob } from './globs.mjs';
-import { isGeneratedPath, isTestPath, generatedGlobs } from './testpaths.mjs';
+import { isGeneratedPath, isTestPath, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { readLocal, readShared } from './descriptions.mjs';
 
 // The files that already exist in the components a slice touches, with the one-line description the map gives them when it has one.
@@ -38,10 +38,11 @@ export function filesOf(root, model, componentIds) {
   const wanted = new Set(componentIds);
   const components = (model.blueprint?.data.components ?? []).filter((c) => Array.isArray(c.paths));
   const generated = generatedGlobs(model.blueprint?.data);
+  const testPaths = testGlobs(model.blueprint?.data);
   const described = descriptions(root);
   const out = [];
   for (const file of files.sort()) {
-    if (BOOKKEEPING.test(file) || isTestPath(file) || isGeneratedPath(file, generated)) continue;
+    if (BOOKKEEPING.test(file) || isTestPath(file, testPaths) || isGeneratedPath(file, generated)) continue;
     const owners = components.filter((c) => c.paths.some((p) => matchesGlob(p, file))).map((c) => c.id);
     const mine = owners.filter((id) => wanted.has(id));
     if (mine.length) out.push({ file, components: mine, description: described.get(file) ?? null });

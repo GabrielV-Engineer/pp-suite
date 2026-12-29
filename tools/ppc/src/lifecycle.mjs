@@ -7,7 +7,7 @@ import { SEAL_BROKEN, sealBroken, writeSeal } from './seal.mjs';
 import { blueprintChanges, checkGit, dirtyDesign, dirtyPaths, headSha, isInstalledPath, measure } from './gitcheck.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
-import { generatedGlobs } from './testpaths.mjs';
+import { generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
@@ -93,7 +93,16 @@ export function editFrontmatter(root, file, mutate) {
 
 function writeActive(root, slice, phase, extra = {}) {
   mkdirSync(join(root, '.sddpp'), { recursive: true });
+  // The guard uses the standard library alone and reads no YAML, so `ppc` hands it the test files the blueprint declares.
+  const declared = slice === null ? [] : testGlobs(loadProject(root).blueprint?.data);
+  if (declared.length) extra = { ...extra, test_paths: declared };
   writeFileSync(join(root, ACTIVE), `${JSON.stringify({ slice, phase, ...extra })}\n`);
+}
+
+/** Write the live state again as it is, once an applied change request may have changed the `test_paths` the guard needs. */
+export function refreshActive(root) {
+  const { slice, phase, tests_open } = loadProject(root).active?.data ?? {};
+  if (slice) writeActive(root, slice, phase, tests_open ? { tests_open } : {});
 }
 
 /** After a transition the project must still be valid; if it is not, the caller's transaction rolls back. */
@@ -736,7 +745,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     } else {
       if (!Array.isArray(input?.commits) || input.commits.length === 0) fail('the audit needs "commits": [{ "sha": "...", "kind": "red|green|refactor|structural|docs" }]');
       for (const c of input.commits) {
-        const m = measure(root, String(c.sha), generatedGlobs(model.blueprint.data));
+        const m = measure(root, String(c.sha), generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data));
         if (!m) fail(`commit ${c.sha} was not found in git history`);
         production_lines += m.production_lines;
         test_lines += m.test_lines;
@@ -749,7 +758,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
       let mutation_score = null;
       const gate = model.blueprint.data.budgets.min_mutation_score;
       if (gate !== undefined && WORK_TYPES.includes(s.type)) {
-        const result = runMutation(root, sliceProductionFiles(root, input.commits, generatedGlobs(model.blueprint.data)), mutationRunner);
+        const result = runMutation(root, sliceProductionFiles(root, input.commits, generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data)), mutationRunner);
         mutation_score = result.score;
         if (mutation_score !== null && mutation_score < gate && !input.mutation_override_reason) {
           const shown = result.survivors.slice(0, 10).map((m) => `  ${m.file}:${m.line} ${m.mutator} -> ${String(m.replacement).slice(0, 50)}`);
@@ -829,7 +838,7 @@ export function mutate(root, { files, slice } = {}, mutationRunner) {
     const model = loadProject(root);
     const entry = model.slices.find((s) => s.data.id === slice) ?? fail(`unknown slice ${slice}`);
     if (!entry.data.audit) fail(`${slice} has no audit yet, so its files are not known; pass --files`);
-    targets = sliceProductionFiles(root, entry.data.audit.commits, generatedGlobs(model.blueprint?.data));
+    targets = sliceProductionFiles(root, entry.data.audit.commits, generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data));
   }
   return runMutation(root, targets, mutationRunner);
 }

@@ -20,5 +20,20 @@
     { "path": "docs/spec-notes.md", "test": false },
     { "path": "specs/001-feature/spec.md", "test": false },
     { "path": "README.md", "test": false }
-  ]
+  ],
+  "declared": {
+    "description": "With `test_paths` in the blueprint, these globs count as tests too: they add to the names above and take none away.",
+    "test_paths": ["e2e/**", "features/*.feature", "src/**/*.check.ts"],
+    "cases": [
+      { "path": "e2e/login.cy.ts", "test": true },
+      { "path": "e2e/deep/er/login.cy.ts", "test": true },
+      { "path": "features/login.feature", "test": true },
+      { "path": "features/deep/login.feature", "test": false },
+      { "path": "src/a/b.check.ts", "test": true },
+      { "path": "src/a/bXcheck.ts", "test": false },
+      { "path": "tests/math.test.js", "test": true },
+      { "path": "other/e2e/login.cy.ts", "test": false },
+      { "path": "src/login.ts", "test": false }
+    ]
+  }
 }

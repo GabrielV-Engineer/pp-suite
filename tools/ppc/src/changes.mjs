@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { checkConstitution, hasConstitution } from './constitution.mjs';
-import { LifecycleError, editFrontmatter, loadValid, transact } from './lifecycle.mjs';
+import { LifecycleError, editFrontmatter, loadValid, refreshActive, transact } from './lifecycle.mjs';
 import { STANDARDS } from './standards.mjs';
 
 // The way a slice asks the design to change. SDD.PP never edits `.architect/`: a slice that finds the design wrong or
@@ -85,6 +85,7 @@ export function applyChange(root, id) {
     if (opened !== undefined && revision <= opened) fail(`the design is still at revision ${revision}, where ${id} was opened: revise .architect/ and raise its revision first (/pp-change ${id})`);
     if (hasConstitution(root) && checkConstitution(root).length) fail(`the project rules in CLAUDE.md are out of date: run \`ppc constitution\` first`);
     editFrontmatter(root, entry.file, (doc) => doc.set('status', 'applied'));
+    refreshActive(root);
     loadValid(root);
     return { change: id, status: 'applied' };
   });

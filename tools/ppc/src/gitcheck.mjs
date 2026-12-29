@@ -1,5 +1,5 @@
 import { parse } from 'yaml';
-import { generatedGlobs, isGeneratedPath, isTestPath } from './testpaths.mjs';
+import { generatedGlobs, isGeneratedPath, isTestPath, testGlobs } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
 import { allPaths, changes, git, isBookkeeping, measure, resolve } from './gitmeasure.mjs';
@@ -20,11 +20,12 @@ export const isInstalledPath = (path) => INSTALLED.test(path);
  * take part; tests, bookkeeping, generated files and files no component claims are free. `noPaths` when no component declares any.
  */
 function foreignFiles(model, s, files, generated = []) {
+  const testPaths = testGlobs(model.blueprint?.data);
   const claimed = (model.blueprint?.data.components ?? []).filter((c) => c.paths?.length);
   const foreign = new Map();
   const unowned = [];
   if (!claimed.length) return { foreign, unowned, noPaths: true };
-  for (const p of files.filter((x) => !isBookkeeping(x) && !isTestPath(x) && !isGeneratedPath(x, generated))) {
+  for (const p of files.filter((x) => !isBookkeeping(x) && !isTestPath(x, testPaths) && !isGeneratedPath(x, generated))) {
     const owners = claimed.filter((c) => c.paths.some((pattern) => matchesGlob(pattern, p))).map((c) => c.id);
     if (owners.length && !owners.some((id) => s.components.includes(id))) foreign.set(p, owners);
     if (!owners.length && isUnownedCode(p)) unowned.push(p);
@@ -218,9 +219,9 @@ function isAncestor(root, older, newer) {
 }
 
 /** Hand-written test files that differ between two commits. */
-function testPathsChanged(root, from, to, generated = []) {
+function testPathsChanged(root, from, to, generated = [], testPaths = []) {
   const raw = git(root, ['diff', '--name-only', '-z', '--no-renames', from, to]);
-  return raw.split('\0').filter(Boolean).filter((p) => !isBookkeeping(p) && !isGeneratedPath(p, generated) && isTestPath(p));
+  return raw.split('\0').filter(Boolean).filter((p) => !isBookkeeping(p) && !isGeneratedPath(p, generated) && isTestPath(p, testPaths));
 }
 
 /** The `test` script of package.json at a revision; undefined when there is no readable package.json. */
@@ -266,6 +267,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
   const add = (rule, file, message, severity = 'error') => out.push({ rule, severity, file, message });
 
   const generated = generatedGlobs(model.blueprint?.data);
+  const testPaths = testGlobs(model.blueprint?.data);
   const named = commitsBySlice(root);
   for (const { file, data: s, body } of model.slices) {
     if (!s.audit) continue;
@@ -279,7 +281,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const reported = new Set(); // paths C02 already flagged, so C06 does not repeat them
 
     for (const { sha, kind } of s.audit.commits) {
-      const m = measure(root, sha, generated);
+      const m = measure(root, sha, generated, testPaths);
       if (!m) {
         add('C01', file, `${s.id}: commit ${sha} was not found in git history`);
         allFound = false;
@@ -295,8 +297,8 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       if (kind === 'red') lastRed = m.full;
       production += m.production_lines;
       tested += m.test_lines;
-      const tests = m.files.filter((f) => isTestPath(f.path)).map((f) => f.path);
-      const productionFiles = m.files.filter((f) => !isTestPath(f.path)).map((f) => f.path);
+      const tests = m.files.filter((f) => isTestPath(f.path, testPaths)).map((f) => f.path);
+      const productionFiles = m.files.filter((f) => !isTestPath(f.path, testPaths)).map((f) => f.path);
       order.push({ full: m.full, sha, tests: tests.length > 0, production: productionFiles.length > 0 });
 
       if (tests.length && TESTS_LOCKED_KINDS.includes(kind) && !(kind === 'refactor' && testsOpen(model, s))) {
@@ -323,7 +325,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     // C10: a commit named for this slice that changes hand-written code and is not in the audit (C06 does the same for test files only).
     for (const sha of named.get(s.id) ?? []) {
       if (found.includes(sha)) continue;
-      const m = measure(root, sha, generated);
+      const m = measure(root, sha, generated, testPaths);
       if (m?.files.length) add('C10', file, `${s.id}: ${sha.slice(0, 7)} is named for the slice and changes ${m.files.map((f) => f.path).join(', ')}, but it is not in the audit; list it, or the audit understates the slice`);
     }
     if (allFound && production !== s.audit.production_lines) add('C04', file, `${s.id}: audit says ${s.audit.production_lines} production lines, git shows ${production}`);
@@ -341,7 +343,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const approvedAt = s.red_approved_at ? resolve(root, s.red_approved_at) : null;
     if (approvedAt) lastRed = approvedAt;
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
-      const changed = testPathsChanged(root, lastRed, tip, generated).filter((p) => !reported.has(p));
+      const changed = testPathsChanged(root, lastRed, tip, generated, testPaths).filter((p) => !reported.has(p));
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);
       const before = testScriptAt(root, lastRed);
       const after = testScriptAt(root, tip);

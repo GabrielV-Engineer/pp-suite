@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { loadProject } from './load.mjs';
 import { validateModel } from './validate.mjs';
 import { designState, nextSteps, noDesignNext, renderNext } from './next.mjs';
-import { isTestPath } from './testpaths.mjs';
+import { isTestPath, testGlobs } from './testpaths.mjs';
 import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
@@ -29,7 +29,7 @@ export function gitSubjects(root) {
  * What `ppc next` needs from git besides the subjects: the slices that have `build(<id>)` commits and no test file in any of them.
  * Empty outside a git repository.
  */
-export function buildFacts(root) {
+export function buildFacts(root, testPaths = []) {
   const built = new Set();
   const tested = new Set();
   try {
@@ -39,7 +39,7 @@ export function buildFacts(root) {
       const id = /^build\((SL-\d+)\)/.exec(subject)?.[1];
       if (!id) continue;
       built.add(id);
-      if (files.some(isTestPath)) tested.add(id);
+      if (files.some((f) => isTestPath(f, testPaths))) tested.add(id);
     }
   } catch {
     // no repository: nothing to say
@@ -49,7 +49,7 @@ export function buildFacts(root) {
 
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { ...buildFacts(root), answers: panelAnswers(root), constitution: constitutionState(root, model) };
+  return { ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */
