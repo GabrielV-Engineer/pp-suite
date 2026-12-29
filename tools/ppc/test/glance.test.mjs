@@ -184,3 +184,13 @@ test('CLI: ppc show and ppc ask take a closed slice', (t) => {
   const ask = JSON.parse(spawnSync('node', [CLI, 'ask', 'SL-001', r.dir], { encoding: 'utf8' }).stdout);
   assert.match(ask.questions[0].question, /SL-001/);
 });
+
+test('lookAt: captures stay on the machine that took them, so it says what to run where they are missing', () => {
+  const m = model('2026-11-25', {});
+  const s = m.slices.find((x) => x.data.id === 'SL-003').data;
+  s.audit = { ui_check: { command: 'npm run ui', console_errors: 0, screenshots: ['.sddpp/ui-checks/SL-003/list.png'] } };
+  const line = lookAt(m, s).find((l) => l.includes('list.png'));
+  assert.match(line, /not in git/);
+  assert.match(line, /npm run ui/);
+  assert.match(line, /as it is now/, 'not as it was at the close');
+});

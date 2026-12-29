@@ -157,6 +157,7 @@ test('the skills keep the records for the close: no commit per approval, and the
     return i;
   };
   assert.ok(at(/Run `ppc finish <id>/) < at(/put each proposed debt entry to them/) && at(/put each proposed debt entry to them/) < at(/chore\(<id>\): close slice/));
+  assert.match(steps, /Screenshots stay out of git/);
   assert.match(read('sdd-pp/skills/pp/SKILL.md'), /no commit of its own/);
   for (const name of ['build', 'red']) assert.match(read(`sdd-pp/extension/sddpp-cycle/commands/${name}.md`), /`branch`/, `${name} follows the branch ppc start names`);
 });

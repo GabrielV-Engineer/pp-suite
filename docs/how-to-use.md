@@ -58,7 +58,7 @@ and goes on until the next thing is a decision that is yours. These are the stag
 | **Standards** | Questions about security, observability, git, CI, experience and code review at the close, each with a recommendation | Adopt the recommendation, choose another, or say "later" |
 | **Slices** | The design split into thin vertical slices, each with a "does not" list | Approve the list, then approve each slice before it starts |
 | **Build** | The agent builds one slice: tests and code together, in small commits | Nothing. Read the tests if you want to |
-| **Close** | An audit: what changed, what was left out, what is still open. For a slice with screens, screenshots of the real app next to the mockups | Decide the debt it recorded: pay it later, accept it, or drop it |
+| **Close** | An audit: what changed, what was left out, what is still open. For a slice with screens, screenshots of the real app next to the mockups (they stay on your machine, not in git) | Decide the debt it recorded: pay it later, accept it, or drop it |
 
 Then the next slice starts, and the loop repeats. A slice that finds the design wrong does not improvise: it stops and
 opens a change request, which you decide (see [When the design is wrong](#when-the-design-is-wrong)).

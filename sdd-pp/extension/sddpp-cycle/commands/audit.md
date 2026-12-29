@@ -173,7 +173,8 @@ a command to type in a terminal. Instead:
    Then put each proposed debt entry to them, one question each (`ppc ask DEBT-…`, with `--pay-in <slice>` when a planned
    slice should pay it; see **When the person decides**), and each entry left unpaid (`ppc ask DEBT-… --pay-in <slice>`).
 10. **One commit for the records.** Commit everything `ppc` left in `.sddpp/` since the last slice (approvals, the start, the
-   audit, the debt decided, screenshots, the map) together, as `chore(<id>): close slice`. An entry the person left undecided does not hold it up:
+   audit, the debt decided, the map) together, as `chore(<id>): close slice`. Screenshots stay out of git (`ppc init` ignores them): never add them
+   with `-f`. An entry the person left undecided does not hold it up:
    that decision goes with the next slice's records.
 11. **Back to the main branch**, when `ppc finish` printed `merge`: do what it says, after the commit of step 10. If the main branch
    moved since this one began, merge it into this branch first and run the tests again: two slices can merge without a conflict and
