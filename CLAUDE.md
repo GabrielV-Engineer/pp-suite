@@ -1,6 +1,6 @@
 # pp-suite
 
-Two frameworks (Architect.PP, SDD.PP) joined by a versioned contract. Read `README.md` first and
+One framework in two parts (Architect.PP designs, SDD.PP builds), joined by a versioned contract. Read `README.md` first and
 `docs/contract-v0.1.md` before touching anything under `contract/` or `tools/ppc/`.
 
 ## Conventions

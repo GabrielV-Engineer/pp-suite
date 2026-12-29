@@ -8,10 +8,21 @@
 
 [Read in English →](README.md)
 
-**Construye con IA. Conserva el volante.** pp-suite es un kit de código abierto para construir software con agentes de
-programación con IA. No afirma escribir mejor código que un buen prompt: lo probamos y no se sostuvo al tamaño de una
-rebanada. Afirma **control y registro**: el diseño no cambia sin una decisión, cada atajo queda por escrito, y semanas
-después del inicio todavía puedes decir qué se decidió, quién lo decidió y por qué.
+**Construye con IA. Conserva el volante.**
+
+**pp-suite es un framework de código abierto para construir con Claude Code proyectos que tienen que durar.** Une el desarrollo
+guiado por especificaciones (SDD), las rebanadas verticales y los tests, con TDD estricto cuando lo necesitas, en un solo flujo
+que **te acompaña durante todo el proyecto: desde la idea y el diseño hasta cada mejora posterior.** El agente avanza hasta que
+una decisión es tuya, y el código comprueba las reglas clave.
+
+**Te da control y registro de todo el proyecto.** Frontend, backend, datos, seguridad, observabilidad, bugs, deuda técnica y git
+se siguen en un mismo lugar. **Cada archivo puede calificarse, de prototipo a producción o más, para saber qué refactorizar
+primero, y lo pendiente queda a la vista.** El diseño no cambia sin tu decisión, y semanas después todavía puedes decir qué se
+decidió, quién lo decidió y por qué.
+
+**Funciona desde el primer día y se adapta a ti.** Trae una base lista para planificar, programar, probar y revisar, así que no
+tienes que explicarle a la IA cómo trabajar en cada proyecto. Tú cambias lo que quieras: el ciclo, los estándares, las prácticas
+y las herramientas. Eliges una vez tus skills y servidores MCP, y pp-suite le indica al agente cuándo usarlos.
 
 > **Hecho para Claude Code, y solo para Claude Code.** pp-suite usa los hooks y las skills de Claude Code para mantener
 > al agente dentro de las reglas, así que no funciona con otros agentes de código.
@@ -26,6 +37,41 @@ después del inicio todavía puedes decir qué se decidió, quién lo decidió y
 
 Sigue con: [cómo usarlo](docs/how-to-use.md) (una primera sesión) · [cómo funciona](docs/how-it-works.md) · [comandos](docs/commands.md) · [qué impone cada regla](docs/enforcement.md).
 Esos documentos están en inglés.
+
+## Un proyecto entero a la vista
+
+| Aspecto | Cómo lo controlas |
+|---|---|
+| **Avance** | `ppc next` dice qué sigue y a quién le toca |
+| **Frontend** | Apruebas un mockup por pantalla; al cerrar, se comprueba la aplicación real |
+| **Backend y datos** | Cada componente tiene límites, y se avisa si una rebanada se sale |
+| **Seguridad y observabilidad** | Eliges el nivel según el diseño, y cada rebanada a la que aplica dice al cerrar si se cumplió |
+| **Madurez del código** | Cada archivo puede recibir un nivel, `prototype`, `mvp`, `production` o `hardened`, según una [lista de comprobación fija](docs/maturity.md) |
+| **Bugs** | Un arreglo parte de un test que reproduce el fallo |
+| **Deuda técnica** | Cada entrada espera tu decisión y puede asignarse a la rebanada que la paga |
+| **Git** | Una rama por rebanada, si quieres, y auditorías comparadas con los commits reales |
+
+## Hazlo tuyo
+
+pp-suite funciona con sus valores por defecto desde el primer día. Lo que no encaje contigo, lo cambias:
+
+- **Tu forma de trabajar.** Di "quiero primero los tests de integración" y decide si vale solo para esta vez, para este proyecto
+  o para todos los tuyos.
+- **Tus herramientas.** Eliges una vez qué skill, plugin o servidor MCP usar para cada función. pp-suite se lo indica al agente
+  en las rebanadas que lo necesitan y registra si se usó.
+- **Tu nivel de rigor.** Ciclo ligero, con tests y código juntos, o TDD estricto, con los tests que aprobaste bloqueados.
+
+## A favor y en contra
+
+| A favor | En contra |
+|---|---|
+| Retomas el proyecto semanas después sin reconstruir el contexto | Genera registros: cerca del 70% de los commits en el primer proyecto |
+| Las reglas clave las comprueba el código | Algunas aún dependen del criterio del agente |
+| Decides en un panel que dice qué hace cada opción | Si apruebas sin leer, pierdes la ventaja |
+| Trae una base lista que puedes cambiar | Hay conceptos que aprender, y solo funciona con Claude Code |
+| Ya se construyó un proyecto real con él | Es pre-alfa y solo lo ha usado su autor |
+
+**Para un cambio pequeño y claro, un buen prompt es más barato.**
 
 ## El problema que resuelve
 
@@ -231,6 +277,28 @@ descubrir al final qué estaba mal. Sus críticos lo llaman
 
 El diseño es **firme, no congelado**: una rebanada que lo encuentra mal se detiene y pregunta, una persona decide, y el
 cambio queda registrado.
+
+## Por qué pp-suite y no otro
+
+Muchas herramientas te ayudan a acordar con el agente qué construir. **pp-suite, además, hace que ese acuerdo se respete
+mientras se construye.**
+
+- **El diseño aguanta la presión.** Al pedirle algo que el diseño excluía, con prisa y el visto bueno de un jefe como excusas, el
+  agente respetó el diseño en 5 de 5 sesiones con pp-suite y en 0 de 5 sin él ([prueba](docs/pressure-tests.md); un escenario, un
+  modelo).
+- **El siguiente paso no depende del modelo.** Lo calcula código normal a partir de tus archivos y de git.
+- **Todo viene conectado.** Diseño, rebanadas, tests, deuda, madurez del código y git son un solo flujo, no piezas que tengas
+  que montar.
+
+| Proyecto | Su enfoque | Elígelo si… |
+|---|---|---|
+| **pp-suite** | Un flujo con reglas comprobadas por código y decisiones registradas | El proyecto tiene que durar y quieres conservar el control |
+| **[Spec Kit](https://github.com/github/spec-kit)** | Toolkit de procesos y plantillas adaptables | Quieres armar tu propio proceso o usar otros agentes |
+| **[OpenSpec](https://github.com/Fission-AI/OpenSpec)** | Especificaciones ligeras por cambio, sin fases rígidas | Buscas poca ceremonia o ya tienes un proyecto en marcha |
+| **[Superpowers](https://github.com/obra/superpowers)** | Skills que se activan solas, con TDD y subagentes | Quieres que el agente trabaje solo durante periodos largos |
+| **[BMad Method](https://github.com/bmad-code-org/BMAD-METHOD)** | Agentes especialistas y un proceso que se ajusta al tamaño | Quieres roles como producto, UX y arquitectura |
+
+Según sus README, en diciembre de 2026. No los hemos medido entre sí, salvo [una prueba con Spec Kit](docs/e2e-test-report.md).
 
 ## Construido sobre
 
