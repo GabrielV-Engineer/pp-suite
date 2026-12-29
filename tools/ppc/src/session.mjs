@@ -8,6 +8,7 @@ import { isTestPath, testGlobs } from './testpaths.mjs';
 import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
+import { slicesElsewhere } from './worktrees.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
 
 // What a session is told when it starts: whose turn it is. A hook runs `ppc session` and Claude Code adds the output to the
@@ -49,7 +50,7 @@ export function buildFacts(root, testPaths = []) {
 
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), constitution: constitutionState(root, model) };
+  return { ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */

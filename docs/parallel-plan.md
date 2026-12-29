@@ -31,7 +31,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | Id | Level | Problem | Evidence | Chosen solution | Size | Depends on | State | PR |
 |---|---|---|---|---|---|---|---|---|
 | PAR-01 | urgent | From a worktree with locked tests, a file tool can rewrite the main folder's hook settings and guard script, which are the ones that run for a session that moved in | [guard.py:694-695](../sdd-pp/extension/sddpp-guard/scripts/python/guard.py#L694-L695); lab: exit 0, where the same write by `Bash` gives 2 | Judge a write to the hooks by the session's checkout too | S | — | in progress | |
-| PAR-02 | urgent | Two chats build the same slice: `ppc next` offers, and `ppc start` accepts, one that is open or closed in another worktree | [lifecycle.mjs:138](../tools/ppc/src/lifecycle.mjs#L138), [next.mjs:299-304](../tools/ppc/src/next.mjs#L299-L304); lab | `start` refuses it and `next` skips it, reading the clone's other worktrees | S–M | — | decided | |
+| PAR-02 | urgent | Two chats build the same slice: `ppc next` offers, and `ppc start` accepts, one that is open or closed in another worktree | [lifecycle.mjs:138](../tools/ppc/src/lifecycle.mjs#L138), [next.mjs:299-304](../tools/ppc/src/next.mjs#L299-L304); lab | `start` refuses it and `next` skips it, reading the clone's other worktrees | S–M | — | in progress | |
 | PAR-03 | necessary | The main branch comes in after the close: `debt.yaml` conflicts, and a test the two slices break together is found too late to belong to either. With the `trunk` standard the step is never asked for | [audit.md, step 11](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L182); [standards.mjs, `mergeAtFinish`](../tools/ppc/src/standards.mjs); lab | Bring the main branch in before the audit | S | PAR-04 for strict slices | decided | |
 | PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | decided, when strict slices go in parallel | |
 | PAR-05 | necessary | Two worktrees make the same `CR-` or `DEBT-` id. The two `CR-` files merge without a conflict; `T12` then stops everything until someone renumbers by hand | [changes.mjs:42](../tools/ppc/src/changes.mjs#L42), [debtfile.mjs:9](../tools/ppc/src/debtfile.mjs#L9), [audit.md:80](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L80); lab | The next free id counts every worktree of the clone | S | PAR-02 (the helper) | decided | |
@@ -102,7 +102,8 @@ unless asked. In a worktree made from an `origin/main` that was behind, `ppc sta
 | c. Document it: name the slice (`/pp SL-006`) and set `worktree.baseRef` to `head` | No code | Rests on remembering, and forgetting costs a whole slice |
 
 **Recommended: a**, with one line in `next`: "SL-003 is open in <folder>". An abandoned worktree would hold its slice, so the refusal names the folder and how
-to remove it. A folder that cannot be read is skipped with a warning.
+to remove it. The status is read as text, so a slice file
+left with conflict marks still counts; a folder that is gone is skipped.
 
 **Done when** a new test with real worktrees passes: a slice in progress, and one done, in another worktree are refused by `start` with the folder's name and not offered
 by `next`; the next independent slice is offered instead; with one worktree, the output of both is the same as before, byte for byte.
@@ -258,3 +259,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-28 | Seal per worktree (#32), the guard follows the checkout (#35), moved sessions hear of their slice (#36), a branch per slice and one commit for its records (#37), all merged |
 | 2026-12-29 | This plan: failures reproduced, levels and solutions proposed. Nothing built |
 | 2026-12-29 | The owner accepted every recommendation: PAR-01 to PAR-09 decided, PAR-10 and PAR-11 dropped. Four slices at once tried in the lab: 0 errors. Nothing built yet |
+| 2026-12-29 | PAR-01 and PAR-02 built, tests first, each on its own branch. Not merged, and not seen in a real session |

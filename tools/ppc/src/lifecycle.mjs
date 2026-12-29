@@ -12,6 +12,7 @@ import { generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
+import { slicesElsewhere } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
@@ -139,6 +140,10 @@ export function start(root, id) {
     if (busy) fail(`${busy.data.id} is already in progress; finish it first (one slice at a time)`);
     const unfinished = (s.depends_on ?? []).filter((d) => model.slices.find((x) => x.data.id === d)?.data.status !== 'done');
     if (unfinished.length) fail(`${id} depends on unfinished ${unfinished.join(', ')}`);
+    // Another chat may have it, in a worktree of its own (docs/parallel-plan.md, PAR-02).
+    const taken = slicesElsewhere(root).get(id);
+    if (taken?.status === 'in_progress') fail(`${id} is already in progress in ${taken.folder}: go on with it there, or start another slice here. If that work was abandoned: ppc stop ${id} there, while it has no commits${taken.removable ? `, or git worktree remove ${taken.removable}` : ''}`);
+    if (taken) fail(`${id} is already closed in ${taken.folder}: bring that branch in instead of building it again`);
     // A slice is checked against the blueprint: one changed since the last slice without a person's decision is not its design (R1).
     const undecided = blueprintChanges(model, root);
     if (undecided.length) fail(`the blueprint changed without a decision, so ${id} would be checked against a design nobody chose:\n${describe(undecided)}`);
@@ -425,7 +430,8 @@ export function approve(root, id, { by, accept, drop, reason, payIn, mockup } = 
   const red = next.actions.find((a) => a.decision?.type === 'red');
   if (red) return approveRed(root, by);
   const byId = new Map(model.slices.map((s) => [s.data.id, s.data]));
-  const approvable = model.slices.map((s) => s.data).filter((s) => s.status === 'planned' && (s.depends_on ?? []).every((d) => byId.get(d)?.status === 'done'));
+  const elsewhere = slicesElsewhere(root);
+  const approvable = model.slices.map((s) => s.data).filter((s) => s.status === 'planned' && !elsewhere.has(s.id) && (s.depends_on ?? []).every((d) => byId.get(d)?.status === 'done'));
   if (approvable.length > 1) fail(`which one? ${approvable.map((s) => s.id).join(', ')}: name it with \`ppc approve <id>\``);
   if (!approvable.length) {
     const waiting = next.waiting.filter((a) => a.decision).map((a) => a.decision.id ?? a.decision.type);
