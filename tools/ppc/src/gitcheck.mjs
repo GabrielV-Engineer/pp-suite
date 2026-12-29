@@ -65,6 +65,15 @@ export function headSha(root) {
   }
 }
 
+/** The branch checked out, or null (outside a repository, or a detached HEAD). */
+export function currentBranch(root) {
+  try {
+    return git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Uncommitted changes under .architect/ (tracked or not). */
 export function dirtyDesign(root) {
   const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect']);

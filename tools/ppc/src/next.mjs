@@ -157,7 +157,9 @@ function suggestionsOf(model, subjects) {
   const out = [];
   const slices = model.slices.map((s) => s.data);
   // A slice was just closed: its record is in `.sddpp/` and git, so a fresh conversation loses nothing and carries less.
-  const justClosed = /^chore\((SL-\d+)\): close slice/.exec(subjects[0] ?? '')?.[1];
+  // The close itself, or the merge that brought it to the main branch: `merge(SL-…): …`, git's own subject, or GitHub's for a pull request.
+  const closing = /^chore\((SL-\d+)\): close slice|^merge\((SL-\d+)\):|^Merge .*\bslice\/(SL-\d+)\b/.exec(subjects[0] ?? '');
+  const justClosed = closing?.slice(1).find(Boolean);
   if (justClosed && slices.find((s) => s.id === justClosed)?.status === 'done' && !slices.some((s) => s.status === 'in_progress')) {
     out.push({ command: '/clear', why: `${justClosed} is closed and recorded; a fresh conversation starts from \`ppc next\` with less to carry` });
   }

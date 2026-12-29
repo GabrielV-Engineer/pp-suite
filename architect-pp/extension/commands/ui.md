@@ -103,3 +103,5 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.

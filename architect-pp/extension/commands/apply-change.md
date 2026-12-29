@@ -50,6 +50,8 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
@@ -67,3 +69,5 @@ a command to type in a terminal. Instead:
    you changed as a link, `[path](path)`: the diff of `.architect/` is what the person should read.
 8. If slices were planned against the old revision, saying they read what changed is the person's: put it to them
    (`ppc ask reread`, see **When the person decides**).
+9. Commit the design, the change request, `CLAUDE.md` and the slices that were reread together, once:
+   `docs(design): <CR id>, <what changed>`. The design keeps a commit apart from the slice's code; `ppc check-git` reads it.

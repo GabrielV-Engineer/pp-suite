@@ -55,10 +55,13 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
-1. Run `ppc status`. The slice must be in the green or refactor phase (strict cycle) or the build phase (light cycle), with everything committed.
+1. Run `ppc status`. The slice must be in the green or refactor phase (strict cycle) or the build phase (light cycle), with the code and
+   the tests committed. What `ppc` wrote in `.sddpp/` waits for the close (step 10).
 2. Identify the slice's commits with `git log --oneline` and their message prefixes: `red(<id>)`,
    `green(<id>)`, `refactor(<id>)` or, in the light cycle, `build(<id>)`. Use the full sha you see in `git log`.
 3. **The real app.** If the slice lists `screens`, open the real app, not a test double: run `app.check` from
@@ -156,7 +159,7 @@ a command to type in a terminal. Instead:
    and `ppc next` asks the person which slice pays it now.
 7. Run `ppc finish <id> --audit .sddpp/audit-input.json`. If it refuses, read why, fix the cause and run
    it again. It either closes the slice or changes nothing.
-8. Delete `.sddpp/audit-input.json` and commit the bookkeeping with `chore(<id>): close slice`.
+8. Delete `.sddpp/audit-input.json`. Do not commit yet: the debt decided in the next step goes in the same commit.
 9. Report to the person: what shipped, the measured size, the deviations, the debt paid and not paid, and the debt proposed.
    If `ppc finish` printed `Map updated: <path>`, give them the link to it as `[map](<path>)`: the slice's files are lit up
    there as recent work. If it printed a warning that the map was not redrawn, say so; the slice is closed all the same.
@@ -165,7 +168,14 @@ a command to type in a terminal. Instead:
    map), and every entry with a `review` field (its code changed: rewrite it, then delete the field), following the guide
    it names, without changing any key, then `ppc map --html`. Describe what the code does today. Write in the files it
    lists (in `floorplan/descriptions/`): with shared descriptions, `ppc map --html` copies each one to its own file in
-   `.sddpp/map/descriptions/`, committed with the rest of the bookkeeping. If it warns that a shared description is not
+   `.sddpp/map/descriptions/`, committed with the other records. If it warns that a shared description is not
    valid JSON (a merge left it broken), delete that file and write that description again.
    Then put each proposed debt entry to them, one question each (`ppc ask DEBT-…`, with `--pay-in <slice>` when a planned
    slice should pay it; see **When the person decides**), and each entry left unpaid (`ppc ask DEBT-… --pay-in <slice>`).
+10. **One commit for the records.** Commit everything `ppc` left in `.sddpp/` since the last slice (approvals, the start, the
+   audit, the debt decided, screenshots, the map) together, as `chore(<id>): close slice`. An entry the person left undecided does not hold it up:
+   that decision goes with the next slice's records.
+11. **Back to the main branch**, when `ppc finish` printed `merge`: do what it says, after the commit of step 10. If the main branch
+   moved since this one began, merge it into this branch first and run the tests again: two slices can merge without a conflict and
+   still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, stop and tell the
+   person. Pushing, and opening or merging a pull request, are the person's to ask for.

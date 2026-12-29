@@ -35,8 +35,8 @@ export const STANDARDS = [
     product: false,
     choices: {
       trunk: 'Commit straight to the main branch',
-      'branch-per-slice': 'One branch per slice (slice/<id>), merged with a merge commit or a fast-forward; never squashed, so ppc check-git still finds each commit',
-      'branch-per-slice-pr': 'One branch per slice, merged through a pull request whose description is the slice\'s audit; never squashed',
+      'branch-per-slice': 'One branch per slice (slice/<id>), merged with a merge commit, so git log --first-parent on the main branch reads one line per slice; never squashed, so ppc check-git still finds each commit',
+      'branch-per-slice-pr': 'One branch per slice, merged with a merge commit through a pull request whose description is the slice\'s audit; never squashed',
     },
   },
   {
@@ -126,7 +126,9 @@ export function recommend(bp, facts = {}) {
   const observability = has.has('backend') || has.has('infra')
     ? { decision: 'adopt', choice: 'errors', why: `The design has a ${named(['backend', 'infra'])} component: something runs where a failure is not seen` }
     : { decision: 'not_needed', reason: 'The design has no backend and no infra component', why: 'The design has no backend and no infra component: failures show where the person is looking' };
-  const git = { decision: 'adopt', choice: 'trunk', why: 'The simplest, and the way ppc check-git was tried on a real project; choose a branch per slice if more than one person works on it' };
+  const git = facts.gitRemote
+    ? { decision: 'adopt', choice: 'branch-per-slice', why: 'The repository is shared or published: with a merge commit per slice, git log --first-parent on the main branch reads one line per slice, and every commit stays for ppc check-git' }
+    : { decision: 'adopt', choice: 'trunk', why: 'The repository has no remote: one person, one history, and the simplest way to work; a branch per slice reads better once others read the history' };
   const platform = host(facts.gitRemote);
   const ci = platform
     ? { decision: 'adopt', choice: platform, why: `The remote is on ${platform === 'github' ? 'GitHub' : 'GitLab'}: a pipeline there runs ppc validate and ppc check-git on every push` }
@@ -142,6 +144,29 @@ export function recommend(bp, facts = {}) {
     ? { decision: 'adopt', choice: 'light', why: `The design has a ${named(['frontend', 'backend', 'library'])} component: code a person runs or calls, where a bug the tests miss reaches them` }
     : { decision: 'adopt', choice: 'none', why: 'The design has no frontend, backend or library component: the tests and ppc check-git are enough' };
   return { security, observability, git, ci, experience, 'code-review': codeReview };
+}
+
+/** The git standard's choice when it asks for a branch per slice; null for trunk, a custom rule or no decision. */
+const branchChoice = (list = []) => {
+  const git = list.find((s) => s.id === 'git');
+  return git?.decision === 'adopt' && /^branch-per-slice/.test(git.choice ?? '') ? git.choice : null;
+};
+export const sliceBranch = (id) => `slice/${id}`;
+
+/** What `ppc start` says about the branch a slice is built on, or undefined when there is nothing to do (`current`: the branch checked out). */
+export function branchAtStart(list, id, current) {
+  if (!branchChoice(list) || current === sliceBranch(id)) return undefined;
+  return `Before the first commit, from the main branch: git switch -c ${sliceBranch(id)} (what ppc wrote comes along uncommitted; if the branch exists, git switch ${sliceBranch(id)})`;
+}
+
+/** What `ppc finish` says about bringing the slice to the main branch, or undefined without a branch per slice. */
+export function mergeAtFinish(list, { id, title }) {
+  const choice = branchChoice(list);
+  if (!choice) return undefined;
+  // the title goes into a shell command between double quotes
+  const subject = `merge(${id}): ${String(title ?? '').replace(/["`$\\!]/g, '').replace(/\s+/g, ' ').trim()}`;
+  if (choice === 'branch-per-slice-pr') return `After that commit: a pull request from ${sliceBranch(id)}, titled "${subject}", with the slice's audit as its description, merged with a merge commit. Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
+  return `After that commit, on the main branch: git merge --no-ff ${sliceBranch(id)} -m "${subject}"`;
 }
 
 /** One answer in a few words: "basic", "later: when the repository gets a remote", "not needed: <reason>". */

@@ -99,6 +99,8 @@ a command to type in a terminal. Instead:
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.
+4. What that command wrote stays uncommitted: a decision gets no commit of its own. It goes with the records of the slice, in the
+   one commit that closes it; a change request goes with the design revision that carries it out.
 
 ## Steps
 
@@ -118,6 +120,7 @@ a command to type in a terminal. Instead:
    four sentences) and `## Out of scope`.
 5. Run `ppc validate .` and fix every error. Read the warnings: fix the ones your files caused (a `W07` or `W08` on a
    slice you wrote is one of them), report the others.
-6. Run `ppc overview` and report: the slices, the order, what is left for later.
+6. Run `ppc overview` and report: the slices, the order, what is left for later. Commit the slice files together, once:
+   `chore(plan): <what was planned>`.
 7. The next step is the person's: approving the slice they want to start first. Put it to them (`ppc ask <its id>`, see
    **When the person decides**).
