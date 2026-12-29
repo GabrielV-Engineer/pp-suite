@@ -7,11 +7,12 @@ replaces the conversation. It asks `ppc session --compact`, which prints nothing
 
 It never blocks a compaction: it always exits 0, and prints nothing when `ppc` is missing or fails.
 """
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import project
 
 
 def instructions(root: Path, ppc=None) -> str:
@@ -27,11 +28,10 @@ def instructions(root: Path, ppc=None) -> str:
 
 def main() -> None:
     try:
-        sys.stdin.read()  # the payload (trigger: manual or auto, custom_instructions) is not needed
-    except OSError:
-        pass
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    text = instructions(root)
+        payload = sys.stdin.read()
+    except (OSError, ValueError):
+        payload = ""
+    text = instructions(project.project_root(payload))
     if text:
         sys.stdout.write(text)
     sys.exit(0)

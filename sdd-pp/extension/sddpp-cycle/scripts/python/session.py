@@ -5,11 +5,12 @@ Runs as a Claude Code SessionStart hook (registered by Spec Kit from extension.y
 conversation before the first prompt, so an agent starts oriented without anyone typing a command. It asks `ppc session`, which
 prints nothing outside a pp-suite project. It never fails: if `ppc` is missing or errors, it prints nothing and exits 0.
 """
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import project
 
 
 def context(root: Path, ppc=None) -> str:
@@ -25,11 +26,10 @@ def context(root: Path, ppc=None) -> str:
 
 def main() -> None:
     try:
-        sys.stdin.read()  # the payload (source: startup, resume, clear, compact) is not needed
-    except OSError:
-        pass
-    root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or Path.cwd())
-    text = context(root)
+        payload = sys.stdin.read()
+    except (OSError, ValueError):
+        payload = ""
+    text = context(project.project_root(payload))
     if text:
         sys.stdout.write(text)
     sys.exit(0)

@@ -165,8 +165,9 @@ so it never blocks a compaction, and says nothing outside a pp-suite project. Af
 again. Spec Kit cannot register this hook (its events have no compaction), so `ppc init` writes it into `.claude/settings.json` itself,
 merged with what is there; Spec Kit's own merge keeps it, because it only touches the entries it tagged. Status: tested (the merge
 keeps Spec Kit's hooks even when they are written after the plan), installed against Spec Kit v1.5.0 in a scratch project, kept
-after Spec Kit removed and re-added an extension, and run there with a slice in progress. **Not seen in a real compaction**: what
-the summary keeps is not checked.
+after Spec Kit removed and re-added an extension, and run there with a slice in progress. Seen in one
+real compaction (2026-12-28, `/compact` in a session that had moved into a worktree): the instructions named the slice of that
+worktree, since this hook and the session start read the checkout the session is in. **What the summary keeps is not checked.**
 
 ### Which ppc a project runs
 
