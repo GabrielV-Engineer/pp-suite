@@ -388,7 +388,7 @@ export function proposeMaturityDebt(root, id, { today = new Date().toISOString()
   for (const [kind, items] of byKind) {
     if (open.has(kind)) continue;
     const fields = {
-      id: nextDebtId(model, id),
+      id: nextDebtId(root, model, id),
       component: id,
       title: `${id}: ${items.length} ${kind} finding${items.length === 1 ? '' : 's'} from the maturity review`,
       description: `The maturity review of ${id} found: ${items.join('; ')}.`,

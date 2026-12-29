@@ -84,7 +84,8 @@ a command to type in a terminal. Instead:
    nothing.
 4. Fill in `## Answers` in the review file: one line per criterion, `- S-01: ok`, or the concern with what was seen and where.
 5. For each concern, add an entry to `.sddpp/debt.yaml` with this shape (free text between double quotes, as in `/pp-audit`). The id
-   prefix is the code of the component that owns the problem:
+   prefix is the code of the component that owns the problem; run `ppc status`, and when it names the next free debt ids, use those
+   (another worktree took the earlier ones):
 
    ```yaml
    - id: DEBT-<component code>-<next number>

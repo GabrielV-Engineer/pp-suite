@@ -16,7 +16,7 @@ import { slicesElsewhere } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
-import { appendDebt, nextDebtId } from './debtfile.mjs';
+import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
@@ -599,7 +599,7 @@ export function toRefactor(root) {
 function proposeTestDebt(root, model, slice, today) {
   const component = slice.components[0];
   return appendDebt(root, model, {
-    id: nextDebtId(model, component),
+    id: nextDebtId(root, model, component),
     component,
     title: `${slice.id} closed without tests`,
     description: `${slice.id} "${slice.title}" changed no test files, so nothing checks its behavior automatically and a later change can break it unnoticed.`,
@@ -869,12 +869,14 @@ export function mutate(root, { files, slice } = {}, mutationRunner) {
 
 export function status(root) {
   const model = loadProject(root);
+  const taken = debtIdsTaken(root, model);
+  const debt = taken.length ? `\nanother worktree has newer debt entries; the next free debt ids are ${taken.map((x) => `${x.id} (${x.component})`).join(', ')}` : '';
   const open = model.slices.find((s) => s.data.status === 'in_progress');
   if (!open) {
     const ready = model.slices.filter((s) => s.data.status === 'ready').map((s) => s.data.id);
-    return { text: `no slice is in progress${ready.length ? `; ready to start: ${ready.join(', ')}` : ''}` };
+    return { text: `no slice is in progress${ready.length ? `; ready to start: ${ready.join(', ')}` : ''}${debt}` };
   }
-  return { text: `${open.data.id} "${open.data.title}" is in progress, phase ${open.data.phase}` };
+  return { text: `${open.data.id} "${open.data.title}" is in progress, phase ${open.data.phase}${debt}` };
 }
 
 /**
