@@ -8,10 +8,21 @@
 
 [Leer en español →](README.es.md)
 
-**Build with AI. Keep the wheel.** pp-suite is an open source toolkit for building software with AI coding agents. It does
-not claim better code than a good prompt: we tested that and it was not supported at slice size. It claims **control and a
-record**: the design does not change without a decision, every shortcut is written down, and weeks into the project you can
+**Build with AI. Keep the wheel.**
+
+**pp-suite is an open source framework for building projects that have to last with Claude Code.** It brings spec-driven
+development (SDD), vertical slices and tests, with strict TDD when you need it, into a single flow that **stays with you for
+the whole project: from the idea and the design to every later improvement.** The agent works until a decision is yours, and
+code checks the key rules.
+
+**It gives you control and a record of the whole project.** Frontend, backend, data, security, observability, bugs, technical
+debt and git are tracked in one place. **Each file can be graded, from prototype to production and beyond, so you know what to
+refactor first, and what is pending stays in sight.** The design does not change without your decision, and weeks later you can
 still say what was decided, by whom and why.
+
+**It works from day one and adapts to you.** It comes with a ready base for planning, coding, testing and reviewing, so you do
+not have to explain to the AI how to work in every project. You change whatever you want: the cycle, the standards, the
+practices and the tools. You choose your skills and MCP servers once, and pp-suite tells the agent when to use them.
 
 > **Made for Claude Code, and only for Claude Code.** pp-suite uses Claude Code's hooks and skills to keep the agent
 > inside the rules, so it does not work with other coding agents.
@@ -24,6 +35,41 @@ still say what was decided, by whom and why.
   a question panel, with one line per option saying what happens if you pick it.
 
 Read next: [how to use it](docs/how-to-use.md) (a first session) · [how it works](docs/how-it-works.md) · [commands](docs/commands.md) · [what enforces each rule](docs/enforcement.md).
+
+## The whole project in sight
+
+| Aspect | How you keep control of it |
+|---|---|
+| **Progress** | `ppc next` says what comes next and whose turn it is |
+| **Frontend** | You approve one mockup per screen; closing a slice takes a check of the real app |
+| **Backend and data** | Every component has limits, and a slice that steps outside them is flagged |
+| **Security and observability** | You choose the level from the design, and each slice it applies to says at its close whether it was met |
+| **Code maturity** | Each file can get a level, `prototype`, `mvp`, `production` or `hardened`, from a [fixed checklist](docs/maturity.md) |
+| **Bugs** | A fix starts from a test that reproduces the failure |
+| **Technical debt** | Every entry waits for your decision and can be assigned to the slice that pays it |
+| **Git** | One branch per slice, if you want, and audits checked against the real commits |
+
+## Make it yours
+
+pp-suite works with its defaults from the first day. Change what does not fit you:
+
+- **Your way of working.** Say "I want integration tests first" and choose whether it applies just this time, to this project
+  or to all of yours.
+- **Your tools.** Choose once which skill, plugin or MCP server does each job. pp-suite points the agent to it in the slices
+  that need it, and records whether it was used.
+- **Your level of rigor.** A light cycle, with tests and code together, or strict TDD, with the tests you approved locked.
+
+## Pros and cons
+
+| Pros | Cons |
+|---|---|
+| You come back weeks later without rebuilding the context | It writes records: about 70% of the commits in the first project |
+| Code checks the key rules | Some rules still depend on the agent's judgment |
+| You decide in a panel that says what each option does | If you approve without reading, you lose the benefit |
+| It brings a ready base that you can change | There are concepts to learn, and it only works with Claude Code |
+| A real project was built with it | It is pre-alpha, and only its author has used it |
+
+**For a small, clear change, a good prompt is cheaper.**
 
 ## The problem it solves
 
@@ -221,6 +267,27 @@ the end. Critics call it ["the waterfall striking back"](https://marmelab.com/bl
 
 The design is **firm, not frozen**: a slice that finds it wrong stops and asks, a person decides, and the change is on
 record.
+
+## Why pp-suite, and not another one
+
+Many tools help you agree with the agent on what to build. **pp-suite also holds that agreement while it is being built.**
+
+- **The design holds under pressure.** Asked to add something the design ruled out, with a deadline and a boss's approval as
+  excuses, the agent respected the design in 5 of 5 sessions with pp-suite and in 0 of 5 without it
+  ([test](docs/pressure-tests.md); one scenario, one model).
+- **The next step does not depend on the model.** Plain code works it out from your files and git.
+- **It all comes connected.** Design, slices, tests, debt, code maturity and git are one flow, not parts for you to assemble.
+
+| Project | Its approach | Choose it if… |
+|---|---|---|
+| **pp-suite** | One flow, with rules checked by code and decisions on record | Your project has to last and you want to stay in control |
+| **[Spec Kit](https://github.com/github/spec-kit)** | A toolkit of adaptable processes and templates | You want to assemble your own process or use other agents |
+| **[OpenSpec](https://github.com/Fission-AI/OpenSpec)** | Light specs per change, no rigid phases | You want little ceremony, or your project is already under way |
+| **[Superpowers](https://github.com/obra/superpowers)** | Skills that trigger on their own, with TDD and subagents | You want the agent to work alone for long stretches |
+| **[BMad Method](https://github.com/bmad-code-org/BMAD-METHOD)** | Specialist agents and a process that sizes itself to the work | You want roles such as product, UX and architecture |
+
+From their READMEs, December 2026. We have not measured them against each other, except for
+[one test with Spec Kit](docs/e2e-test-report.md).
 
 ## Built on
 
