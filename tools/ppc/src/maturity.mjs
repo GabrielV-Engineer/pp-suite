@@ -237,9 +237,8 @@ function survey(root, model, id) {
 }
 
 /** The full report of one component: the level it needs, each file graded, the summary. Nothing is written. */
-export function maturityReport(root, id, { model = loadProject(root) } = {}) {
+export function maturityReport(root, id, { model = loadProject(root), history = historyOf(root, model) } = {}) {
   const { files, answers, record, stale_rubric, needed, ties } = survey(root, model, id);
-  const history = historyOf(root, model);
   // Before the component's first review nothing is graded, not even a file with no candidates: no reviewer has looked at it yet.
   const reviewed = Boolean(record) && !stale_rubric;
   const graded = files.map((f) => {
@@ -263,8 +262,9 @@ export function maturityReport(root, id, { model = loadProject(root) } = {}) {
 
 /** One line of facts per component of the design, in its order. */
 export function maturityOverview(root, { model = loadProject(root) } = {}) {
+  const history = historyOf(root, model); // read once: it asks git about every closed slice
   return (model.blueprint?.data.components ?? []).map((c) => {
-    const r = maturityReport(root, c.id, { model });
+    const r = maturityReport(root, c.id, { model, history });
     return { component: c.id, needed: r.needed.level, files: r.rollup.files, graded: r.rollup.graded, at_needed: r.rollup.at_needed,
       unclassified: r.rollup.candidates - r.rollup.classified, reviewed: r.reviewed, recorded: r.recorded, stale_rubric: r.stale_rubric };
   });

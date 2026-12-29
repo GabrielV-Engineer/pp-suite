@@ -315,14 +315,18 @@ function stepsOf(model, subjects, errors, facts) {
     ]);
   }
 
-  if (live.every((s) => s.status === 'done')) return result('Every slice is done. Plan the next capability, or decide on the debt that is waiting.', []);
+  if (live.every((s) => s.status === 'done')) return { ...result('Every slice is done. Plan the next capability, or decide on the debt that is waiting.', []), release: true };
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
+
+const RELEASE_CHECK = 'ppc release-check';
 
 export function renderNext(next, { suggest = true } = {}) {
   const line = (a) => `  [${a.who}${a.optional ? ', optional' : ''}] ${a.what}\n      ${a.command}`;
   const out = [next.headline, ''];
   if (next.actions.length) out.push('Next:', ...next.actions.map(line), '');
+  // not at the session start: there it would be read out every time
+  if (suggest && next.release) out.push('To see what holds the project up before production:', `      ${RELEASE_CHECK}`, '');
   if (suggest && next.suggest?.length) out.push('In Claude Code (you type it):', ...next.suggest.map((s) => `  ${s.command}  (${s.why})`), '');
   const waiting = next.waiting.filter((a) => !a.inbox);
   if (waiting.length) out.push('Also waiting for a person:', ...waiting.map(line), '');
@@ -422,6 +426,8 @@ export function nextJson(next) {
     })(),
     changes: next.changes.map(slim),
     blocked: next.blocked,
+    // every slice is done: /pp runs it and tells the person what is missing for production
+    release_check: next.release ? RELEASE_CHECK : null,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),
     // commands the person types in Claude Code; never run by the agent
     suggest: (next.suggest ?? []).map((s) => ({ command: s.command, why: s.why })),
