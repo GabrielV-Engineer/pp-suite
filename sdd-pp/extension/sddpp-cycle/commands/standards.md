@@ -58,6 +58,7 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
      so do not plan one only to raise it. That change goes through the person like any other.
 6. Say what follows from what they chose, in one line each. Do not do it now:
    - `ci` adopted on GitHub or GitLab: setting up the pipeline is work; `/pp-plan` gives it a slice.
-   - `git` with a branch per slice: `/pp-build` works on a branch named `slice/<id>` from the next slice on.
+   - `git` with a branch per slice: `/pp-build` works on a branch named `slice/<id>` from the next slice on. With `branch-per-slice-squash`,
+     `refs/pp/<id>` has to be pushed with each branch, and a CI workflow written before has to fetch it (`ppc next` says so).
    - A standard decided "later": `ppc next` asks again when its trigger happens.
 7. End with two lines: what was decided, and what `/pp` does next.
