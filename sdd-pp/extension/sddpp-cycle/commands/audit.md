@@ -62,6 +62,13 @@ a command to type in a terminal. Instead:
 
 1. Run `ppc status`. The slice must be in the green or refactor phase (strict cycle) or the build phase (light cycle), with the code and
    the tests committed. What `ppc` wrote in `.sddpp/` waits for the close (step 10).
+
+   **The main branch first** (light cycle). If the main branch has commits this branch lacks (`git log --oneline HEAD..<main branch>`
+   prints any), another slice was closed meanwhile: bring it in now with `git merge --autostash --no-edit <main branch>` and run the
+   whole test suite. Two slices can merge without a conflict and still break each other: repair that here, in a `build(<id>)` commit
+   that the audit lists. Do not rebase. If git reports a conflict, stop and tell the person. If it refuses to start because of
+   `.sddpp/active.json` (the first slices of a project, side by side), leave it for step 11. A strict slice does all this in step 11,
+   after its close: its locked tests do not admit another slice's.
 2. Identify the slice's commits with `git log --oneline` and their message prefixes: `red(<id>)`,
    `green(<id>)`, `refactor(<id>)` or, in the light cycle, `build(<id>)`. Use the full sha you see in `git log`.
 3. **The real app.** If the slice lists `screens`, open the real app, not a test double: run `app.check` from
@@ -180,7 +187,7 @@ a command to type in a terminal. Instead:
    audit, the debt decided, the map) together, as `chore(<id>): close slice`. Screenshots stay out of git (`ppc init` ignores them): never add them
    with `-f`. An entry the person left undecided does not hold it up:
    that decision goes with the next slice's records.
-11. **Back to the main branch**, when `ppc finish` printed `merge`: do what it says, after the commit of step 10. If the main branch
-   moved since this one began, merge it into this branch first and run the tests again: two slices can merge without a conflict and
+11. **Back to the main branch**, after the commit of step 10. If the main branch has commits this branch lacks (a strict slice, or
+   it moved again since step 1), merge it into this branch first and run the tests again: two slices can merge without a conflict and
    still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, stop and tell the
-   person. Pushing, and opening or merging a pull request, are the person's to ask for.
+   person. Then, when `ppc finish` printed `merge`, do what it says. Pushing, and opening or merging a pull request, are the person's to ask for.
