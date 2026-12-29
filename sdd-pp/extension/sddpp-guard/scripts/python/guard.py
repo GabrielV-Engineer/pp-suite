@@ -685,14 +685,17 @@ WORD = re.compile(r"""[^\s"'`;&|<>()=]+""")
 
 
 def _roots(payload):
-    """The checkouts a tool call is judged by: the one each written file is in; for a command, the one it runs in and each one it names."""
+    """The checkouts a tool call is judged by: the one the written file is in, and the session's too when the file keeps the hooks running;
+    for a command, the one it runs in and each one it names."""
     root = ledger.project_root(payload)
     args = payload.get("tool_input") if isinstance(payload, dict) else None
     if not isinstance(args, dict):
         return [root]
     base = Path(payload["cwd"]) if isinstance(payload.get("cwd"), str) and payload["cwd"] else root
     if payload.get("tool_name") in FILE_TOOLS:
-        return [ledger.root_of(base / _target(args), root)] if _target(args) else [root]
+        own = ledger.root_of(base / _target(args), root) if _target(args) else root
+        # The hooks of another checkout may be the ones this session runs: CLAUDE_PROJECT_DIR stays where it started (R5).
+        return [own, root] if own != root and _switches_hooks_off(payload) else [own]
     roots = [root]
     if payload.get("tool_name") == "Bash":
         for word in dict.fromkeys(WORD.findall(str(args.get("command", "")))):
