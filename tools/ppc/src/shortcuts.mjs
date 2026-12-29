@@ -101,7 +101,7 @@ export function proposeShortcutDebt(root, id, { only, today = new Date().toISOSt
       const silent = list.some((s) => !s.upgrade);
       const upgrades = list.filter((s) => s.upgrade).map((s) => s.upgrade);
       const entryId = appendDebt(root, current, {
-        id: nextDebtId(current, component),
+        id: nextDebtId(root, current, component),
         component,
         title: `${plural(list.length, 'shortcut')} ${id} left in ${component}`,
         description: `${id} left ${list.length === 1 ? 'a deliberate shortcut' : `${list.length} deliberate shortcuts`} in ${component}, each naming its limit: ${list.map((s) => `${s.file}:${s.line} ${s.ceiling} (${s.upgrade ? `upgrade: ${s.upgrade}` : 'no trigger named'})`).join('; ')}.`,

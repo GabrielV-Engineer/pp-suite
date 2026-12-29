@@ -146,7 +146,8 @@ export function nextSteps(model, subjects, errors = [], facts = {}) {
   const found = stepsOf(model, subjects, errors, facts);
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
-  return { ...steps, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -296,12 +297,14 @@ function stepsOf(model, subjects, errors, facts) {
     return result(headline, actions);
   }
 
-  const ready = live.find((s) => s.status === 'ready' && !unfinished(s, byId).length);
+  // what another worktree of the clone has open or closed is not offered here: `ppc start` would refuse it
+  const free = (s) => !unfinished(s, byId).length && !facts.elsewhere?.has(s.id);
+  const ready = live.find((s) => s.status === 'ready' && free(s));
   if (ready) {
     return result(`${ready.id} "${ready.title}" is approved and ready.`, [{ who: 'anyone', what: `Start it (${['skeleton', 'feature', 'fix'].includes(ready.type) && modeOf(model.blueprint.data, ready) === 'light' ? 'build' : 'red'} phase)`, command: `ppc start ${ready.id}` }]);
   }
 
-  const approvable = live.find((s) => s.status === 'planned' && !unfinished(s, byId).length);
+  const approvable = live.find((s) => s.status === 'planned' && free(s));
   const redraw = approvable ? redrawFirst(model, approvable) : [];
   if (redraw.length) {
     // the design says in a field what prose used to say: approving this slice would build it to a mockup that does not draw it (SL-040)
@@ -316,6 +319,8 @@ function stepsOf(model, subjects, errors, facts) {
   }
 
   if (live.every((s) => s.status === 'done')) return { ...result('Every slice is done. Plan the next capability, or decide on the debt that is waiting.', []), release: true };
+  const taken = live.filter((s) => ['planned', 'ready'].includes(s.status) && !unfinished(s, byId).length).map((s) => s.id);
+  if (taken.length) return result(`Nothing can start here: ${taken.join(', ')} ${taken.length === 1 ? 'is' : 'are'} in progress or closed in another worktree, and everything else waits for unfinished work.`, []);
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
 
@@ -334,6 +339,7 @@ export function renderNext(next, { suggest = true } = {}) {
   if (inbox.length) out.push(`${inbox.length} ${inbox.length === 1 ? 'thing waits' : 'things wait'} for your look (${inboxSummary(inbox)}); none holds the work up. See them, oldest first:`, '      ppc inbox', '');
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
+  if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${e.status === 'done' ? 'closed' : 'in progress'} in ${e.folder}`), '');
   if (next.answered?.length) {
     const time = (at) => new Date(at * 1000).toTimeString().slice(0, 5);
     out.push('Answered in the panel but not carried out:', ...next.answered.map((a) => `  ${a.decision.id ?? a.decision.type}: "${a.label.split(' — ')[0]}" at ${time(a.at)}, ${a.fresh ? 'still valid: run it now' : 'expired: ask again'}\n      ${a.command}`), '');
@@ -426,6 +432,8 @@ export function nextJson(next) {
     })(),
     changes: next.changes.map(slim),
     blocked: next.blocked,
+    // the slices another worktree of this clone has: only there when there are some
+    ...(next.elsewhere ? { elsewhere: next.elsewhere } : {}),
     // every slice is done: /pp runs it and tells the person what is missing for production
     release_check: next.release ? RELEASE_CHECK : null,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),

@@ -67,6 +67,21 @@ class CheckoutTest(unittest.TestCase):
         self.assertEqual(self.code(main, main, "Bash", command="echo x > .claude/worktrees/slice-SL-006/tests/a.test.ts"), 2)
         self.assertEqual(self.code(main, main, "Write", file_path=str(tree / "tests/a.test.ts"), content="x"), 2)
 
+    def test_a_locked_worktree_does_not_change_the_hooks_of_another_checkout(self):
+        """docs/parallel-plan.md, PAR-01: a session that moved in runs the hooks of the folder it started in, which may have no slice."""
+        hooks = (".claude/settings.json", ".claude/settings.local.json", ".specify/extensions/sddpp-guard/scripts/python/guard.py")
+        main, tree = self.repo(IDLE, GREEN)
+        for hook in hooks:
+            for path in (str(main / hook), f"../../../{hook}"):
+                with self.subTest(path=path):
+                    self.assertEqual(self.code(main, tree, "Write", file_path=path, content="{}"), 2)
+                    self.assertEqual(self.code(main, tree, "Edit", file_path=path, old_string="a", new_string="b"), 2)
+        self.assertEqual(self.code(main, main, "Write", file_path=str(main / hooks[0]), content="{}"), 0, "with no slice here they are the person's")
+        self.assertEqual(self.code(main, tree, "Write", file_path=str(main / "tests/b.test.ts"), content="x"), 0, "only the hooks are judged twice")
+        main, tree = self.repo(GREEN, IDLE)
+        self.assertEqual(self.code(main, tree, "Write", file_path=str(main / hooks[0]), content="{}"), 2)
+        self.assertEqual(self.code(main, tree, "Write", file_path=str(tree / hooks[0]), content="{}"), 0)
+
     def test_a_project_in_a_folder_of_its_repository_is_found_in_the_worktree(self):
         main, tree = self.repo(IDLE, GREEN, sub="apps/web")
         self.assertEqual(self.code(main, tree, "Write", file_path=str(tree / "tests/a.test.ts"), content="x"), 2)
