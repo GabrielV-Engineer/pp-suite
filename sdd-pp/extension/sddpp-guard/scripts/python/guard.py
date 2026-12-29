@@ -124,10 +124,19 @@ COMMAND_TEST_PATH = re.compile(
     re.IGNORECASE,
 )
 
+# One word of a command line, with its quoted parts, and `git` with whatever options stand before its subcommand (`git -C <dir> checkout`):
+# matched as options and not only as `git checkout`, because one of them was enough to hide the write.
+ARG = r"""(?:[^\s'"\\;&|<>]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+"""
+GIT_VALUE = r"(?:-[cC]|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)"  # these take the next word
+GIT = rf"\bgit(?:\s+(?:{GIT_VALUE}\s+{ARG}|(?!{GIT_VALUE}\s)-{ARG}))*\s+"
+
 # A shell command is suspicious when it names a test path AND does something that writes.
 WRITES = re.compile(
-    r"(>>?|\btee\b|\bsed\s+-i|\bperl\s+-i|\bmv\b|\bcp\b|\brm\b|\btruncate\b"
-    r"|git\s+(checkout|restore|stash|apply)|open\([^)]*['\"][wa]"
+    r"(>>?|\btee\b|\bmv\b|\bcp\b|\brm\b|\btruncate\b"
+    rf"|{GIT}(checkout|restore|stash|apply|clean)"
+    # editing in place, wherever the flag stands: `sed -E -i`, `perl -pi -e` (`-MList`, `-Ilib` are other options)
+    rf"|\b(sed|perl)(?:\s+{ARG})*?\s+(?:(?-i:-[a-zE]*i)|--in-place)"
+    r"|open\([^)]*['\"][wa]"
     # interpreters and utilities that write without redirection (only in command position or as API calls,
     # so that `npm install` or a commit message mentioning "rename" is not mistaken for a write)
     r"|(^|[;&|]\s*)(ln|install)\s|\bdd\s[^|;&]*\bof="
@@ -158,7 +167,7 @@ INERT_HEREDOC = re.compile(
 # The words of a commit message are text for git, not commands, when nothing in them can be expanded: single quotes never expand, and a
 # double-quoted message with no `$`, backtick or backslash cannot either. A message that has one of those is left as it is. A `git commit`
 # command ends at the first `;`, `&`, `|` or newline outside quotes, so `git commit -m "ok" && ppc approve SL-001` still shows its approval.
-GIT_COMMIT = re.compile(r"""\bgit\s+commit\b(?:[^\n;&|'"]|'[^']*'|"(?:[^"\\]|\\.)*")*""")
+GIT_COMMIT = re.compile(GIT + r"""commit\b(?:[^\n;&|'"]|'[^']*'|"(?:[^"\\]|\\.)*")*""")
 SAFE_MESSAGE = re.compile(r"""(?P<flag>\s-[a-zA-Z]*m\s*)(?:'[^']*'|"[^"$`\\]*")""")
 
 
