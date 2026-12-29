@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -28,6 +28,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
       writeFileSync(join(dir, '.gitignore'), 'node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n');
+      writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
       writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
     }
     spawnSync('git', ['add', '-A'], { cwd: dir });
@@ -152,7 +153,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'collapse-generated']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -347,7 +348,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'collapse-generated']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -803,4 +804,31 @@ test('plan: no workflow for another CI choice or no standards, and one that exis
   assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ci-workflow').done, true);
   apply(dir, env(machine(installed)), { run: () => ({ status: 0 }) });
   assert.equal(readFileSync(join(dir, '.github/workflows/pp.yml'), 'utf8'), 'name: mine\n');
+});
+
+// ── what a reviewer sees of a pull request: files a tool wrote are collapsed, decisions never are ───
+test('plan: .gitattributes collapses what pp-suite copies or generates, and nothing a person decides or the guard runs', (t) => {
+  const dir = project(t, { specify: true });
+  rmSync(join(dir, '.gitattributes'), { force: true });
+  const step = plan(dir, env(machine(installed))).steps.find((s) => s.id === 'collapse-generated');
+  assert.equal(step.done, false);
+  assert.equal(step.target, join(dir, '.gitattributes'));
+  writeFileSync(step.target, step.content);
+  const collapsed = (path) => ['linguist-generated', 'gitlab-generated'].map((a) => spawnSync('git', ['check-attr', a, '--', path], { cwd: dir, encoding: 'utf8' }).stdout.trim().endsWith(': set'));
+  for (const path of ['.specify/extensions/sddpp-cycle/commands/build.md', '.specify/templates/x.md', '.claude/skills/pp/SKILL.md', '.claude/skills/pp-build/SKILL.md', '.sddpp/map/overview.md', '.sddpp/prompts/SL-001/red.md']) {
+    assert.deepEqual(collapsed(path), [true, true], path);
+  }
+  for (const path of ['.sddpp/slices/SL-001-x.md', '.sddpp/debt.yaml', '.sddpp/change-requests/CR-0001.md', '.sddpp/standards.yaml', '.sddpp/ppc-version', '.sddpp/ui-checks/SL-001/SCR-01.png', '.architect/blueprint.yaml', 'CLAUDE.md', '.claude/settings.json', '.claude/skills/mine/SKILL.md', '.specify/extensions/sddpp-guard/scripts/python/guard.py', 'src/a.ts']) {
+    assert.deepEqual(collapsed(path), [false, false], path);
+  }
+});
+
+test('plan: a .gitattributes of the project keeps its lines, and the block is written once, so a person can edit it', (t) => {
+  const dir = project(t, { specify: true });
+  const file = join(dir, '.gitattributes');
+  writeFileSync(file, '*.png binary');
+  const step = () => plan(dir, env(machine(installed))).steps.find((s) => s.id === 'collapse-generated');
+  assert.ok(step().content.startsWith('*.png binary\n'));
+  writeFileSync(file, step().content.replace(/^\.sddpp\/map\/.*\n/m, ''));
+  assert.equal(step().done, true, 'the line the person took out does not come back');
 });

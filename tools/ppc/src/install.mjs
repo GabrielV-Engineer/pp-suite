@@ -40,6 +40,12 @@ const EXTENSIONS = [
 // from the project, not from Spec Kit; the change shows in git.
 export const DROPPED_SKILLS = ['speckit-specify', 'speckit-plan', 'speckit-tasks', 'speckit-implement', 'speckit-clarify', 'speckit-analyze', 'speckit-checklist', 'speckit-constitution', 'speckit-converge', 'speckit-taskstoissues'];
 const OLD_PRESET = 'sddpp-slices';
+const COLLAPSE_MARK = '# pp-suite: files a tool wrote, collapsed in pull requests';
+export const COLLAPSE_BLOCK = `${COLLAPSE_MARK} (edit freely: ppc init writes this block once)
+${['.specify/**', '.claude/skills/pp/**', '.claude/skills/pp-*/**', '.sddpp/map/**', '.sddpp/prompts/**'].map((p) => `${p} linguist-generated gitlab-generated`).join('\n')}
+.specify/extensions/sddpp-guard/** -linguist-generated -gitlab-generated
+`;
+
 export const GUARD_SCRIPT = '.specify/extensions/sddpp-guard/scripts/python/guard.py';
 export const HOOK_NAME = 'speckit.sddpp-guard.pre-tool';
 const SESSION_SCRIPT = '.specify/extensions/sddpp-cycle/scripts/python/session.py';
@@ -283,6 +289,19 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     content: answersIgnored ? withUses : `${withUses}${withUses && !withUses.endsWith('\n') ? '\n' : ''}${ANSWERS}\n`,
     mode: 0o644,
     done: answersIgnored && !answersTracked,
+  });
+  // What pp-suite copies or generates is collapsed in a pull request, on GitHub and GitLab, so the review shows the code and the decisions.
+  // The guard stays open: a change to it is one to read. Written once: a person may edit the block, and it does not come back.
+  const attributes = join(root, '.gitattributes');
+  const attributesText = existsSync(attributes) ? readFileSync(attributes, 'utf8') : '';
+  const collapsed = attributesText.includes(COLLAPSE_MARK);
+  steps.push({
+    id: 'collapse-generated',
+    title: 'Collapse in pull requests the files pp-suite copies or generates (.gitattributes); slices, debt, the design and the guard stay open',
+    target: attributes,
+    content: collapsed ? attributesText : `${attributesText}${attributesText && !attributesText.endsWith('\n') ? '\n' : ''}${COLLAPSE_BLOCK}`,
+    mode: 0o644,
+    done: collapsed,
   });
   // ── the CI workflow, when the CI standard is github or gitlab (docs/standards.md): written once, never overwritten ──
   const ci = CI_FILES[adoptedChoice(root, 'ci')];
