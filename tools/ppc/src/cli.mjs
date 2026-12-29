@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings, RULES } from './validate.mjs';
-import { checkGit, touches } from './gitcheck.mjs';
+import { checkGit, headSha, touches } from './gitcheck.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
 import { mapModel, renderMermaid, writeMap } from './map.mjs';
 import { describeFloorplan, DESCRIPTIONS_GUIDE, shareDescriptions, SHARED_DESCRIPTIONS } from './floorplan.mjs';
@@ -22,6 +22,8 @@ import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
+import { changedFiles, renderAllChanges, renderChanges } from './changed.mjs';
+import { generatedGlobs, testGlobs } from './testpaths.mjs';
 import { AREAS, PHASES, defaultPractice, personalDir, practiceOf, practicesFor, renderAreas, renderPhase, renderPractice } from './practices.mjs';
 import { proposeShortcutDebt, renderShortcuts, shortcutsOf } from './shortcuts.mjs';
 import { buildPrompts, resolveTarget, writePrompts } from './prompts.mjs';
@@ -70,7 +72,8 @@ const USAGE = `ppc — pp-suite contract tool
                                          the one decision that is waiting; --pay-in approves debt into the slice that pays it.
                                          --by defaults to the git user.name
     ppc show <id> | reread | standards [dir]
-                                         the card of what is being decided, in plain words (a standard by its name: security, ...)
+                                         the card of what is being decided, in plain words (a standard by its name: security, ...);
+                                         for a closed slice, also every file it changed, as links, and the command for the diff
     ppc show <slice> --files [dir]       every file that already exists in the slice's components, one per line, with its description
     ppc approve-slice <slice> --by <name> [dir]
                                          HUMAN ONLY: planned -> ready
@@ -157,7 +160,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc refactor [dir]                   green -> refactor
     ppc keep <slice> [dir]               keep the commits a closed slice's audit names under refs/pp/<slice>, for a branch that is squashed or rebased
     ppc finish <slice> --audit <file.json> [--budget-reason <text>] [--mutation-reason <text>] [dir]
-                                         close the slice; the diff size is measured from git.
+                                         close the slice; the diff size is measured from git, and the files it changed are printed as links.
                                          The reason flags record an exception: HUMAN ONLY
     ppc mutation (--files a,b | --slice <id>) [dir]
                                          run mutation testing and print the score and the surviving mutants
@@ -254,6 +257,14 @@ function report(findings) {
   const warnings = findings.length - errors;
   console.log(`${errors} error(s), ${warnings} warning(s)`);
   return { errors, warnings };
+}
+
+/** The files a closed slice changed, or null when it has no commits (a spike, a slice that is not closed) or this is not a git repository. */
+function changesOf(root, model, id) {
+  const commits = model.slices.find((s) => s.data.id === id)?.data.audit?.commits;
+  if (!commits?.length || !headSha(root)) return null;
+  const blueprint = model.blueprint?.data;
+  return changedFiles(root, commits, { generated: generatedGlobs(blueprint), tests: testGlobs(blueprint) });
 }
 
 function transition(run) {
@@ -401,7 +412,8 @@ switch (command) {
       for (const f of files) console.log(`${f.file}${f.description ? ` — ${f.description}` : ''}`);
       break;
     }
-    const decided = id ? renderDecision(model, id, { redFiles: redCommitFiles(root, id), auditInput: existsSync(join(root, AUDIT_INPUT)) }) : null;
+    const changes = changesOf(root, model, id);
+    const decided = id ? renderDecision(model, id, { changes: changes ? renderAllChanges(changes) : '', redFiles: redCommitFiles(root, id), auditInput: existsSync(join(root, AUDIT_INPUT)) }) : null;
     const onMap = decided && model.blueprint ? mapCardLine(root, model) : '';
     const card = decided && onMap ? `${decided}\n${onMap}\n` : decided;
     if (!card) {
@@ -686,6 +698,8 @@ switch (command) {
       // the slice is closed; with the map on, redraw it. A map that fails is a warning: it never reopens the slice.
       const root = dirAt(1);
       const model = loadProject(root);
+      const changes = changesOf(root, model, positionals[0]);
+      if (changes) console.log(`\n${renderChanges(positionals[0], changes)}\n`);
       const drawn = redrawAfterClose(root, model, validateModel(model));
       if (drawn.drawn) console.log(`Map updated: ${drawn.page}${drawn.opened ? ' (opened in the browser)' : ''}`);
       else if (drawn.error) console.error(`warning: the slice is closed, but the map was not redrawn:\n${drawn.error}`);

@@ -36,6 +36,7 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    - **`none`**: say what the headline says and stop.
 3. Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed
    (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice.
+   Give them the list of files `ppc finish` printed, with every link, if the message that closed the slice did not already.
    When `map` in `ppc next --json` is not null, give its link, `[map](<map.page>)`, so they can see the project and what the
    slice changed.
 4. The map, when `map` in `ppc next --json` is not null. None of this is a decision; do it without asking:

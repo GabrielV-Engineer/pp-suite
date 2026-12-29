@@ -161,6 +161,9 @@ a command to type in a terminal. Instead:
    it again. It either closes the slice or changes nothing.
 8. Delete `.sddpp/audit-input.json`. Do not commit yet: the debt decided in the next step goes in the same commit.
 9. Report to the person: what shipped, the measured size, the deviations, the debt paid and not paid, and the debt proposed.
+   Then give them the list of files `ppc finish` printed, in your message: they do not see the command's output. Copy it as it is,
+   with every link, count and `⚠`; you may put the words in their language, but do not drop, reorder or add files. If a test that
+   already existed was modified or deleted, say in one line why.
    If `ppc finish` printed `Map updated: <path>`, give them the link to it as `[map](<path>)`: the slice's files are lit up
    there as recent work. If it printed a warning that the map was not redrawn, say so; the slice is closed all the same.
    With the map on, also give names and descriptions to the files this slice added or changed: run `ppc map --describe`,

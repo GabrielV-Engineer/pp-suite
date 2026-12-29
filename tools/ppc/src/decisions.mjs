@@ -93,7 +93,7 @@ function maturityRows(model, s) {
   if (!lines.length) return [];
   return [row('Maturity', ''), ...lines, `      Code this slice adds must pass the ${needed} checklist (ppc maturity --component <id> --file <path>); existing fails are not this slice's work unless it pays their debt.`];
 }
-function sliceCard(model, entry, { redFiles, auditInput } = {}) {
+function sliceCard(model, entry, { redFiles, auditInput, changes } = {}) {
   const s = entry.data;
   const red = s.status === 'in_progress' && s.phase === 'red';
   const out = [`${s.id}  ${s.title}`, row('Kind', `${s.type}${s.mode ? `, ${s.mode} cycle` : ''}`)];
@@ -139,6 +139,7 @@ function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   } else {
     out.push(...readList([entry.file, s.status === 'in_progress' && auditInput ? AUDIT_INPUT : null]));
     if (s.status === 'planned') out.push('', `To approve it to start:  ppc approve ${s.id}`);
+    if (changes) out.push('', changes);
     // the glance (docs/standards.md, "Experience"): what a person looks at in a closed slice, and how to say they did
     if (s.status === 'done' && !s.glanced_by && glanceStandard(model)) {
       out.push('', 'Look at:', ...lookAt(model, s).map((l) => `  - ${l}`), '', `To say you looked:  ppc glance ${s.id}   (or --skip, if you will not)`);
