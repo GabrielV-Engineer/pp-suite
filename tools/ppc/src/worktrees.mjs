@@ -93,3 +93,27 @@ export function designElsewhere(root) {
   }
   return found;
 }
+
+/** The highest change request number in the other worktrees, or 0. The file name carries the id (T12). */
+export function lastRequestElsewhere(root) {
+  const numbers = otherWorktrees(root).flatMap(({ folder }) => {
+    try {
+      return readdirSync(join(folder, REQUESTS)).map((n) => Number(/^CR-(\d+)/.exec(n)?.[1] ?? 0));
+    } catch {
+      return []; // the folder was deleted without telling git, or has no requests
+    }
+  });
+  return Math.max(0, ...numbers);
+}
+
+/** The highest debt number of a component's code in the other worktrees, or 0. Read as text, so a register with conflict marks still counts. */
+export function lastDebtElsewhere(root, code) {
+  const numbers = otherWorktrees(root).flatMap(({ folder }) => {
+    try {
+      return [...readFileSync(join(folder, '.sddpp/debt.yaml'), 'utf8').matchAll(new RegExp(`^[\\s-]*id:\\s*["']?DEBT-${code}-(\\d+)`, 'gm'))].map((m) => Number(m[1]));
+    } catch {
+      return []; // the same, or no debt
+    }
+  });
+  return Math.max(0, ...numbers);
+}

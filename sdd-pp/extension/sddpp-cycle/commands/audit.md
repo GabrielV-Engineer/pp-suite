@@ -77,7 +77,8 @@ a command to type in a terminal. Instead:
    a double that was always ready.
 4. **Debt.** For every shortcut, compromise or known weakness you introduced or noticed, add an entry to
    the debt register `.sddpp/debt.yaml` (create it with `entries:` if it does not exist). Name the owning component in
-   `component:`, and use the next free id for it (`DEBT-<code>-NNN`, the code is in `.architect/blueprint.yaml`):
+   `component:`, and use the next free id for it (`DEBT-<code>-NNN`, the code is in `.architect/blueprint.yaml`; when
+   `ppc status` names the next free debt ids, use those: another worktree took the earlier ones):
 
    ```yaml
    - id: DEBT-BE-002

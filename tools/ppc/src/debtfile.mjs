@@ -2,15 +2,30 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Document, parseDocument } from 'yaml';
+import { lastDebtElsewhere, otherWorktrees } from './worktrees.mjs';
 
 export const DEBT_FILE = '.sddpp/debt.yaml';
 
-/** The next free debt id of a component: DEBT-<its code>-NNN. */
-export function nextDebtId(model, component) {
-  const code = model.blueprint.data.components.find((c) => c.id === component).code;
-  const existing = model.debt.flatMap((d) => d.data.entries).filter((e) => e.component === component);
-  const last = Math.max(0, ...existing.map((e) => Number(e.id.split('-')[2])));
+/** The debt id of a component after `floor` and after every one this register has: DEBT-<its code>-NNN. */
+function debtIdAfter(floor, model, { id: component, code }) {
+  const existing = model.debt.flatMap((d) => d.data?.entries ?? []).filter((e) => e?.component === component);
+  const last = Math.max(floor, ...existing.map((e) => Number(/-(\d+)$/.exec(e.id)?.[1] ?? 0)));
   return `DEBT-${code}-${String(last + 1).padStart(3, '0')}`;
+}
+
+/** The next free debt id of a component, counting the other worktrees of the clone: two chats do not take the same one. */
+export function nextDebtId(root, model, component) {
+  const c = model.blueprint.data.components.find((x) => x.id === component);
+  return debtIdAfter(lastDebtElsewhere(root, c.code), model, c);
+}
+
+/** The components whose next debt id is not the one this register suggests, because another worktree took it: [{ component, id }]. */
+export function debtIdsTaken(root, model) {
+  if (!otherWorktrees(root).length) return [];
+  return (model.blueprint?.data?.components ?? [])
+    .map((c) => ({ component: c.id, id: nextDebtId(root, model, c.id), alone: debtIdAfter(0, model, c) }))
+    .filter((x) => x.id !== x.alone)
+    .map(({ component, id }) => ({ component, id }));
 }
 
 /** Append one entry to the register, creating it if there is none, and return its id. */

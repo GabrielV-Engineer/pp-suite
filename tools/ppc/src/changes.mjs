@@ -4,7 +4,7 @@ import { stringify } from 'yaml';
 import { checkConstitution, hasConstitution } from './constitution.mjs';
 import { LifecycleError, editFrontmatter, loadValid, refreshActive, transact } from './lifecycle.mjs';
 import { STANDARDS } from './standards.mjs';
-import { designElsewhere } from './worktrees.mjs';
+import { designElsewhere, lastRequestElsewhere } from './worktrees.mjs';
 
 // The way a slice asks the design to change. SDD.PP never edits `.architect/`: a slice that finds the design wrong or
 // silent opens a change request; a person accepts or rejects it; Architect.PP revises the design and raises its
@@ -41,7 +41,7 @@ export function openChange(root, { slice, standard, design = false, title, probl
     for (const a of adrs) if (!model.adrs.some((x) => x.data.id === a)) fail(`the design has no decision ${a}`);
 
     const numbers = model.changeRequests.map((c) => Number(c.data.id.slice(3)));
-    const id = `CR-${String(Math.max(0, ...numbers) + 1).padStart(4, '0')}`;
+    const id = `CR-${String(Math.max(lastRequestElsewhere(root), ...numbers) + 1).padStart(4, '0')}`;
     const affects = { ...(components.length ? { components } : {}), ...(adrs.length ? { adrs } : {}), ...(qas.length ? { quality_attributes: qas } : {}), ...(budgets ? { budgets: true } : {}) };
     const front = stringify({ id, title: title.trim(), status: 'open', raised_by: slice ?? (standard !== undefined ? `standard:${standard}` : 'design'), blueprint_revision: bp.revision, affects }, { lineWidth: 0, flowCollectionPadding: false });
     const file = `${DIR}/${id}-${slug(title)}.md`;
