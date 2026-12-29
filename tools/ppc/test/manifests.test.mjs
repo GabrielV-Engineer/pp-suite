@@ -61,7 +61,7 @@ test('clarify writes answers only where the owner allows: planned slices directl
 });
 
 test('analyze looks for what the validator cannot: contradictions in prose, vague criteria, drift between slices and the design', () => {
-  const text = cycle('analyze');
+  const text = cycle('analyze') + readFileSync(join(SUITE, 'sdd-pp/practices/review.md'), 'utf8'); // the list is the review practice
   for (const phrase of [/non-goal/i, /contradict/i, /vague|ambig/i, /terminology|glossary|names/i, /does not repeat|already checks|do not repeat/i]) assert.match(text, phrase, String(phrase));
 });
 

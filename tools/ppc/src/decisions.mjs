@@ -11,6 +11,7 @@ import { MEASURED } from './maturity-detect.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
+import { ownPractices } from './practices.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
@@ -113,6 +114,9 @@ function sliceCard(model, entry, { redFiles, auditInput } = {}) {
   // the tools the person chose for the roles this slice calls for (docs/tools.md): where the work happens, so nobody has to remember
   const tooling = toolsFor(model, s);
   if (tooling.length) out.push(row('Tools', ''), ...tooling.map((a) => `      - ${a.id} ${a.text}`));
+  // how someone wants this work done, instead of pp-suite's default (docs/practices.md); the place only, since a card can be pasted anywhere
+  const practices = model.root ? ownPractices(model, s) : [];
+  if (practices.length) out.push(row('Practices', ''), ...practices.map((p) => `      - ${p.area} ${p.from === 'project' ? `(project): ${p.file}` : '(yours, on this machine)'}`));
   // Claude Code's own commands this slice runs, from the steps table (docs/how-it-works.md#steps)
   const steps = stepsFor(model, s);
   if (steps.length) out.push(row('Steps', ''), ...steps.map((x) => `      - ${x.command} (${x.phase}): ${x.why}`));

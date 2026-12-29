@@ -10,6 +10,11 @@ $ARGUMENTS
 
 ## Rules for this phase
 
+- **Practices.** Before you start, run `ppc practices --for red` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - **Check the components before writing code.** List the files you are about to change and run `ppc touches <id> <files>`.
   If it names a component the slice does not list, stop before writing code and put it to the person: `ppc ask <id>
   --add-component <component>` (see **When the person decides**). Adding a component is not a design change; a component
@@ -48,9 +53,8 @@ a command to type in a terminal. Instead:
    `.architect/blueprint.yaml` (components, quality attributes, non-goals) and
    `.architect/architecture.md` (boundary rules). Read existing code only to learn where tests belong and
    which names already exist.
-3. Write at least one test per acceptance criterion, named after it (`AC-1`, `AC-2`, ...). Test behavior
-   through the public interface (an HTTP endpoint, an exported function), never internals. Put tests and
-   their fixtures where a test path matches: `tests/`, `*.test.*`, `*.spec.*`, `test_*`.
+3. Write the tests the way the practices say, so that every acceptance criterion has one. Put tests and
+   their fixtures where a test path matches: `tests/`, `*.test.*`, `*.spec.*`, `test_*`, or a glob of `test_paths` in the blueprint.
    Test what the slice asks for and nothing from its **Out of scope**.
 4. Run the tests. They must **fail, and for the right reason**: the behavior does not exist yet, not a
    typo or a syntax error. Show the failing output.

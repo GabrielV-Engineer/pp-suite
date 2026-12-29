@@ -281,6 +281,10 @@ of the repository the project lives in, for every slice that has an audit:
   or a cache folder; `*` stays inside one folder and `**` crosses folders) are neither measured nor checked, and mutation testing
   leaves them out. **Only `production_lines` counts against the budget** (`max_slice_production_lines` in the
   blueprint): a slice may carry large tests, but then `test_lines` tells the reviewer how much there is to read;
+- a test file is one whose path has a well-known name (`tests/`, `*.test.*`, `*.spec.*`, `test_*` and the like) or matches a glob of
+  `test_paths` in the blueprint, for a project that names its tests another way (`e2e/**`, `**/*.feature`). The globs are added to the
+  fixed names, never in their place. `ppc` copies them to `active.json` when a slice starts, and again when a change request changes
+  them, so the guard locks the same files;
 - the first `red` commit is an ancestor of the first `green` commit (`C05`);
 - no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
   or not the audit lists the commit (`C06`, `C07`);

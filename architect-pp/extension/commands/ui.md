@@ -22,6 +22,11 @@ person can run it again at any time.
 
 ## Rules
 
+- **Practices.** Before you start, run `ppc practices --for design` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - Write only `.architect/ui.md` and files under `.architect/ui/`. Never write `approved_by`, `mockup_sha256` or
   `image_sha256`: the person approves a screen with `ppc approve SCR-NN`, through the panel.
 - **A project that has slices and no `ui.md` yet** (it adopts the interface document late): write `ui.md` and the mockups
@@ -41,7 +46,7 @@ person can run it again at any time.
 - **Redrawing to carry out a change request already applied needs no new one.** The change request that put the new elements in
   `ui.md` is the decision; the redraw only draws what it decided. Name that CR in the commit. A redraw that adds or changes
   anything the applied CR did not say is a new change, and goes through a change request as above.
-- Follow pp-suite's design guide: run `ppc contract` and read the file it names as `design guide`. If design skills are
+- What the frontend practice says is the design guide below: pp-suite's own unless someone wrote theirs. If design skills are
   installed (`ppc init` lists them under "Design skills"), use them as well and list them in `design_skills`.
 - Do not invent capabilities: a screen shows capabilities the design already has. Something the person wants that no
   capability covers is a change to the design, not a screen.

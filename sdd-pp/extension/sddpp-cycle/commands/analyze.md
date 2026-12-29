@@ -18,6 +18,11 @@ This step reads the design, the slices and the project rules **for meaning** and
 
 ## Rules
 
+- **Practices.** Before you start, run `ppc practices --for check` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - **Read-only.** Never edit, create or delete a file, never run `ppc approve-*`, `ppc decide-*` or `ppc change-request`
   on your own. You report; the person decides.
 - Do not repeat what the rules already check. Run `ppc validate .` first and quote its result in one line; if it has errors,
@@ -30,22 +35,8 @@ This step reads the design, the slices and the project rules **for meaning** and
 
 1. Run `ppc validate .` and `ppc overview`. Read `.architect/blueprint.yaml`, `.architect/architecture.md`, the decisions,
    `.architect/additions.yaml` if present, the project rules block in `CLAUDE.md`, and every slice in the focus.
-2. Look for, in this order:
-   - **Contradiction.** A slice, an acceptance criterion or a decision that implements a **non-goal**, contradicts a decision in
-     force, or names something the design removed (for example a quality target about a feature that was cut). Text in one
-     file that says the opposite of another.
-   - **Vague criteria.** An acceptance criterion or quality target with no value to check ("fast", "user-friendly", "valid",
-     "properly"), or one that two readers would test differently.
-   - **Coverage in meaning.** A capability whose description has a part no criterion verifies, or a criterion that checks
-     something no capability asks for.
-   - **Out of scope that does not hold.** A line that sends something to another slice ("later, in SL-003") when that slice
-     does not do it, or a slice that does what another says it leaves out.
-   - **Drift in names.** The same thing under two names across the design and the slices.
-   - **Size risk.** A slice whose behavior, criteria and components suggest it will not fit the production-code budget.
-   - **Fix slice without a reproduction.** A slice of type `fix` with no `## Reproduction` section, no severity, or steps that do
-     not match its `## Behavior`; a first criterion that no test could fail on. Say `not reproduced yet` is acceptable and
-     report it as such, not as missing.
-   - **Kept additions.** An addition a person kept that now conflicts with a target or a non-goal.
+2. Look for what the review practice lists, in its order (see **Practices**), and in any case for whatever contradicts a non-goal or a
+   decision in force.
 3. Assign each finding a severity: **CRITICAL** (contradicts a non-goal or a decision in force), **HIGH** (a criterion that
    cannot be tested, a capability part nobody verifies), **MEDIUM** (drift, an out-of-scope line that does not hold),
    **LOW** (wording).

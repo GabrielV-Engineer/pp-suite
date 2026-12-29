@@ -30,9 +30,10 @@ test('the template tells the agent to quote free text', () => {
 const SUITE = fileURLToPath(new URL('../../../', import.meta.url));
 const DECIDES = readFileSync(`${SUITE}sdd-pp/shared/when-the-person-decides.md`, 'utf8').trim();
 const CYCLE = (name) => `${SUITE}sdd-pp/extension/sddpp-cycle/commands/${name}.md`;
+const PRACTICE = (name) => `${SUITE}sdd-pp/practices/${name}.md`;
 const ARCHITECT = (name) => `${SUITE}architect-pp/extension/commands/${name}.md`;
 const MEETS_DECISIONS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience'].map(CYCLE), ARCHITECT('apply-change'), ARCHITECT('ui')];
-const ALL_SKILLS = [...['build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompt-audit', 'prompts', 'session-start'].map(CYCLE),
+const ALL_SKILLS = [...['practices', 'build', 'red', 'green', 'refactor', 'audit', 'slices', 'clarify', 'experience', 'analyze', 'converge', 'prompt-audit', 'prompts', 'session-start'].map(CYCLE),
   ...['handoff', 'apply-cuts', 'apply-change', 'ui'].map(ARCHITECT), `${SUITE}sdd-pp/skills/pp/SKILL.md`];
 
 test('every skill that can meet a decision says how to put it to the person, in the same words', () => {
@@ -106,7 +107,7 @@ test('/pp-build makes a fix slice start from a test seen failing, and says how i
 });
 
 test('/pp-check analyze reads fix slices for the same block', () => {
-  assert.match(text(CYCLE('analyze')), /\*\*Fix slice without a reproduction\.\*\*/);
+  assert.match(text(PRACTICE('review')), /\*\*Fix slice without a reproduction\.\*\*/);
 });
 
 // Decided 2026-11-19 (issues #3 and #4, delegated by the owner).
@@ -164,7 +165,8 @@ test('"When the person decides" gives the map beside the decision when the card 
 // reuse a helper instead of writing it again. The phases that write production code send it there before it writes a function.
 test('/pp-build and /pp-green send the agent to the existing files before it writes a function', () => {
   for (const phase of ['build', 'green']) {
-    const prompt = text(CYCLE(phase));
+    // the strategy is in the practice each phase reads (practices.test.mjs checks that it does)
+    const prompt = text(CYCLE(phase)) + text(PRACTICE('code'));
     assert.match(prompt, /\*\*Reuse before you write\.\*\*/, phase);
     assert.match(prompt, /"Existing files"/, phase);
     assert.match(prompt, /ppc show <id> --files/, phase);

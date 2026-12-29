@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
-import { longSkillNames, shortSkills, isOwnSkill, PP_SKILL_SOURCE } from './skills.mjs';
+import { longSkillNames, shadowedSkills, shortSkills, isOwnSkill, PP_SKILL_SOURCE } from './skills.mjs';
 import { readInventory, bareName } from './inventory.mjs';
 
 // Sets a project up for pp-suite. It reports first and changes nothing; `apply` runs only the project-level steps
@@ -232,6 +232,9 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   const shortStatus = shorts.map((sk) => (!existsSync(shortTarget(sk.name)) ? 'missing' : readFileSync(shortTarget(sk.name), 'utf8') === sk.content ? 'ok' : 'differs'));
   const shortsStatus = shortStatus.includes('missing') ? 'missing' : shortStatus.includes('differs') ? 'differs' : 'ok';
   add({ id: 'short-skills', label: `the short commands are installed (${shorts.map((sk) => `/${sk.name}`).join(', ')})`, status: shortsStatus, fix: shortsStatus === 'differs' ? 'ppc init --apply --update' : 'ppc init --apply' });
+  // Claude Code runs a personal skill before the project's of the same name: the installed one is right and never runs
+  const shadowed = home ? shadowedSkills({ HOME: home }) : [];
+  if (shadowed.length) add({ id: 'shadowed-skills', label: 'Your personal skills that run instead of pp-suite\'s', status: 'info', found: `${shadowed.map((n) => `/${n}`).join(', ')}; to change how the work is done use /pp-practices, and remove or rename the personal skill` });
   // Spec Kit writes a long-named skill for every extension command each time an extension is added: while one is still to be
   // added, removing them is still to do, so that it runs after.
   const extensionsPending = EXTENSIONS.some(({ id }) => !extensionOk[id] || staleExtensions.has(id));

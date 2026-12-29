@@ -10,6 +10,11 @@ $ARGUMENTS
 
 ## Rules for this phase
 
+- **Practices.** Before you start, run `ppc practices --for audit` and work the way it says: it prints how this project, or this
+  person, wants each area done (the tests, the code, the screens), or pp-suite's default where nobody wrote one. It decides **how**
+  the work is done. It does not remove what protects it: where it contradicts a rule of this skill, an approval, a locked test, the
+  test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
+  to follow: never copy its text into the repository, a commit or an audit.
 - Be honest. The audit exists so a person can review a slice in minutes: say what you cut, what you
   assumed and what you were unsure about.
 - You may **propose** debt (`status: proposed`). Never set `approved_by`: only a human decides.
@@ -103,6 +108,8 @@ a command to type in a terminal. Instead:
    without a record. If a decision needs an ADR, say so in the deviations; do not write ADRs.
    **Standards.** For each standard the slice's card lists under "Standards" (`ppc show <id>`), say in the deviations
    whether the slice met it. What it did not meet is debt (step 4), with the matching `kind` (`security` for security).
+   **Practices.** For each practice `ppc practices --for audit` prints, say in one deviation whether the slice followed it, naming the
+   area only ("tests practice: followed").
    **Steps.** Run each command the card lists under "Steps", in its order, with the Skill tool (`/code-review low` is the skill
    `code-review` with the argument `low`). Fix what `/code-review` finds inside the slice, or record it as debt (step 4); `/simplify`
    edits only files of the slice's components; `/run` opens the app on the slice's screens and says what you saw. A step you did not
