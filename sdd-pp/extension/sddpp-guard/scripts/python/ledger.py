@@ -21,10 +21,44 @@ SEP = " — "  # an em dash between spaces: what separates the words of a label 
 TTL_SECONDS = 30 * 60  # an answer is good for half an hour, once
 
 
+def _checkout(path: Path):
+    """(top folder of the git checkout `path` is in, the git folder it shares with the other worktrees), or None outside git."""
+    for folder in (path, *path.parents):
+        dot = folder / ".git"
+        try:
+            if dot.is_dir():
+                return folder, dot.resolve()
+            if dot.is_file():  # a worktree: `gitdir: <main>/.git/worktrees/<name>`, whose `commondir` leads to the shared folder
+                git_dir = folder / dot.read_text(encoding="utf-8").split("gitdir:", 1)[1].strip()
+                common = git_dir / "commondir"
+                return folder, (git_dir / common.read_text(encoding="utf-8").strip()).resolve() if common.is_file() else git_dir.resolve()
+        except (OSError, IndexError, ValueError):
+            return None
+    return None
+
+
+def root_of(path, project: Path) -> Path:
+    """The project as it is in the checkout `path` belongs to: `project` itself, or the same folder in another worktree of its repository.
+
+    Each worktree has its own state (docs/parallel-spike.md), and CLAUDE_PROJECT_DIR stays where the session started when it moves
+    into one. A path outside the repository says nothing about which slice it belongs to, so it is judged by `project`.
+    """
+    try:
+        base = project.resolve()
+        here, own = _checkout(Path(path).resolve()), _checkout(base)
+        if here is None or own is None or here[1] != own[1] or here[0] == own[0]:
+            return project
+        return here[0] / base.relative_to(own[0])
+    except (OSError, ValueError, RuntimeError):
+        return project
+
+
 def project_root(payload=None) -> Path:
-    """The project the hook belongs to: the one Claude Code names, else the session's directory, else where the hook runs."""
-    named = os.environ.get("CLAUDE_PROJECT_DIR") or (payload.get("cwd") if isinstance(payload, dict) else None)
-    return Path(named) if named else Path.cwd()
+    """The project a hook call belongs to: the one Claude Code names, in the worktree the session is in now; else the session's directory."""
+    cwd = payload.get("cwd") if isinstance(payload, dict) else None
+    named = os.environ.get("CLAUDE_PROJECT_DIR") or cwd
+    root = Path(named) if named else Path.cwd()
+    return root_of(cwd, root) if isinstance(cwd, str) and cwd else root
 
 
 # A redirection of the command's output (`2>&1`, `> out.txt`, `2>/dev/null`, `&>log`) is not part of the decision: an approval run

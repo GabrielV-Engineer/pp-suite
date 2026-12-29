@@ -13,6 +13,7 @@ one that looks for a way around (see docs/spike-findings.md). CI is the real che
 """
 import hashlib
 import json
+import os
 import re
 import shlex
 import sys
@@ -544,7 +545,7 @@ def _written_record(payload):
     return None
 
 
-def decide(payload, root: Path):
+def decide(payload, root: Path, approvals: bool = True):
     """Return (exit_code, message) for one PreToolUse payload; the code is ASK when the person should be asked."""
     # The proof that a person decided is theirs alone: the agent writes neither the ledger nor the answers to its own question.
     record = _written_record(payload)
@@ -557,7 +558,7 @@ def decide(payload, root: Path):
 
     # Approvals belong to a human, whatever the phase. A human has decided when they picked, in the question panel, the option that
     # names exactly this command (`/pp` asks it that way); that answer is used up by the approval it allows.
-    if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
+    if approvals and isinstance(payload, dict) and payload.get("tool_name") == "Bash":
         command = without_help_and_searches(without_inert_text((payload.get("tool_input") or {}).get("command", "")))
         if APPROVAL.search(command):
             needed = [inv for inv in ledger.invocations(command) if APPROVAL.search(inv)]
@@ -670,12 +671,48 @@ def decide(payload, root: Path):
     return 0, ""
 
 
+# What may be a path in a command line: anything between spaces, quotes and shell operators.
+WORD = re.compile(r"""[^\s"'`;&|<>()=]+""")
+
+
+def _roots(payload):
+    """The checkouts a tool call is judged by: the one each written file is in; for a command, the one it runs in and each one it names."""
+    root = ledger.project_root(payload)
+    args = payload.get("tool_input") if isinstance(payload, dict) else None
+    if not isinstance(args, dict):
+        return [root]
+    base = Path(payload["cwd"]) if isinstance(payload.get("cwd"), str) and payload["cwd"] else root
+    if payload.get("tool_name") in FILE_TOOLS:
+        return [ledger.root_of(base / _target(args), root)] if _target(args) else [root]
+    roots = [root]
+    if payload.get("tool_name") == "Bash":
+        for word in dict.fromkeys(WORD.findall(str(args.get("command", "")))):
+            if "/" in word or word == "..":
+                other = ledger.root_of(base / os.path.expanduser(word), root)
+                if other not in roots:
+                    roots.append(other)
+    return roots
+
+
+def judge(payload):
+    """`decide` for every checkout the call reaches: refused if one refuses. Only the first asks for the person's answer, which works once."""
+    first, *others = _roots(payload)
+    result = decide(payload, first)
+    for root in others:
+        if result[0] == 2:
+            break
+        code, message = decide(payload, root, approvals=False)
+        if code == 2:
+            result = code, message
+    return result
+
+
 def main() -> None:
     try:
         payload = json.load(sys.stdin)
     except (ValueError, OSError):
         payload = None
-    code, message = decide(payload, ledger.project_root(payload))
+    code, message = judge(payload)
     if code == ASK:
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": message}}))
         sys.exit(0)
