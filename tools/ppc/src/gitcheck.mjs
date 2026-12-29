@@ -136,26 +136,49 @@ const yamlAt = (root, rev, path) => {
 };
 const decided = (v) => typeof v === 'string' && v.trim() !== '';
 
-/** At `sha`, a person decided the revision `from` → higher: a change request opened at `from`, accepted or applied with its decided_by,
- * or a cut chosen in additions.yaml (decision: cut, decided_by) that this commit carried out (applied went true). */
-function revisionDecided(root, sha, from) {
-  let requests = [];
+/** The change requests at a commit, by id. */
+function requestsAt(root, rev) {
+  let names = [];
   try {
-    requests = git(root, ['ls-tree', '--name-only', '-z', `${sha}:.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
+    names = git(root, ['ls-tree', '--name-only', '-z', `${rev}:.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
   } catch {
     // no change requests at that commit
   }
-  for (const name of requests) {
-    const cr = frontOf(textAt(root, sha, `.sddpp/change-requests/${name}`))?.data;
-    if (cr && Number(cr.blueprint_revision) === from && ['accepted', 'applied'].includes(cr.status) && decided(cr.decided_by)) return true;
-  }
+  return new Map(names.map((name) => frontOf(textAt(root, rev, `.sddpp/change-requests/${name}`))?.data).filter(Boolean).map((cr) => [cr.id, cr]));
+}
+
+/** The requests that may stand behind the revision raised at `sha` from `from`: accepted or applied there with their decided_by, and opened at
+ * `from`, or at an earlier revision if nothing had applied them before this commit (two requests may be open at once). */
+function requestsBehind(root, sha, from) {
+  const before = requestsAt(root, `${sha}^`);
+  return [...requestsAt(root, sha).values()]
+    .filter((cr) => ['accepted', 'applied'].includes(cr.status) && decided(cr.decided_by) && cr.blueprint_revision != null)
+    .filter((cr) => Number(cr.blueprint_revision) === from || (Number(cr.blueprint_revision) < from && before.get(cr.id)?.status !== 'applied'))
+    .map((cr) => cr.id);
+}
+
+/** A person chose a cut in additions.yaml (decision: cut, decided_by) that this commit carried out (applied went true). */
+function cutCarriedOut(root, sha) {
   const before = new Map((yamlAt(root, `${sha}^`, '.architect/additions.yaml')?.additions ?? []).map((a) => [a?.id, a]));
   return (yamlAt(root, sha, '.architect/additions.yaml')?.additions ?? []).some((a) => a?.decision === 'cut' && decided(a.decided_by) && a.applied === true && before.get(a.id)?.applied !== true);
 }
 
+/** Give a raise one request of its own, moving earlier raises to another of theirs if that frees one. `taken`: request → the requests its raise could use. */
+function takeRequest(taken, options, tried = new Set()) {
+  for (const id of options) {
+    if (tried.has(id)) continue;
+    tried.add(id);
+    if (!taken.has(id) || takeRequest(taken, taken.get(id), tried)) {
+      taken.set(id, options);
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * C14: once a slice has started (the earliest `started_at`), each commit that changes the blueprint raises its revision, and a person
- * decided that revision (docs/enforcement.md, R1). Between slices the guard leaves the design open to the design phases, and this is what
+ * decided that revision (docs/enforcement.md, R1): each raise has a cut, or a change request that no other raise uses. Between slices the guard leaves the design open to the design phases, and this is what
  * keeps a budget, `generated_paths` or the default cycle from changing there unseen. Slices started before `started_at` existed: nothing.
  */
 export function blueprintChanges(model, root) {
@@ -164,13 +187,14 @@ export function blueprintChanges(model, root) {
   const first = starts.find((a) => starts.every((b) => isAncestor(root, a, b)));
   if (!first) return [];
   const out = [];
+  const taken = new Map();
   const commits = git(root, ['rev-list', '--reverse', '--first-parent', `${first}..HEAD`, '--', BLUEPRINT]).split('\n').filter(Boolean);
   for (const sha of commits) {
     const before = revisionAt(root, `${sha}^`);
     const after = revisionAt(root, sha);
     const short = sha.slice(0, 7);
     if (!(after > before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} changes the blueprint without raising its revision, after a slice has started; the design changes through a change request a person decides (ppc change-request, then /pp-change), which raises the revision` });
-    else if (!revisionDecided(root, sha, before)) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} raises the blueprint's revision from ${before} to ${after}, and no change request opened at revision ${before} was decided by a person (decided_by), nor a cut in additions.yaml; the design changes through a change request a person decides (ppc change-request, then /pp-change)` });
+    else if (!cutCarriedOut(root, sha) && !takeRequest(taken, requestsBehind(root, sha, before))) out.push({ rule: 'C14', severity: 'error', file: BLUEPRINT, message: `${short} raises the blueprint's revision from ${before} to ${after}, and no change request opened at revision ${before} or before, decided by a person (decided_by) and not used by another revision, stands behind it, nor a cut in additions.yaml; the design changes through a change request a person decides (ppc change-request, then /pp-change)` });
   }
   return out;
 }
