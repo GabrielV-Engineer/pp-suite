@@ -258,6 +258,21 @@ function testPathsChanged(root, from, to, generated = [], testPaths = []) {
   return raw.split('\0').filter(Boolean).filter((p) => !isBookkeeping(p) && !isGeneratedPath(p, generated) && isTestPath(p, testPaths));
 }
 
+/**
+ * Whether other slices account for all that happened to a file between two revisions: each commit that touched it, on any branch, is in
+ * `audited`, and no merge left it different from all its parents (an edit made inside the merge).
+ */
+function changedByOthers(root, from, to, path, audited) {
+  const commits = (...args) => git(root, ['rev-list', ...args]).split('\n').filter(Boolean);
+  const touched = commits('--full-history', '--no-merges', `${from}..${to}`, '--', `:(top,literal)${path}`);
+  if (!touched.length || touched.some((sha) => !audited.has(sha))) return false;
+  return commits('--merges', `${from}..${to}`).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(top,literal)${path}`]).trim());
+}
+
+/** The commits that the audits of the other closed slices list. */
+const auditedElsewhere = (model, root, id) => new Set(model.slices.filter((e) => e.data.id !== id && e.data.status === 'done' && e.data.audit)
+  .flatMap((e) => e.data.audit.commits.map((c) => resolve(root, String(c.sha)))).filter(Boolean));
+
 /** The `test` script of package.json at a revision; undefined when there is no readable package.json. */
 function testScriptAt(root, rev) {
   try {
@@ -377,7 +392,14 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const approvedAt = s.red_approved_at ? resolve(root, s.red_approved_at) : null;
     if (approvedAt) lastRed = approvedAt;
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
-      const changed = testPathsChanged(root, lastRed, tip, generated, testPaths).filter((p) => !reported.has(p));
+      let changed = testPathsChanged(root, lastRed, tip, generated, testPaths).filter((p) => !reported.has(p));
+      // Tests that came with the main branch were approved or audited in the slice that wrote them. The ones this slice wrote before its
+      // approval stay locked whoever changed them, so without `started_at`, which says where it began, nothing is let through.
+      if (changed.length && start && isAncestor(root, start, lastRed)) {
+        const audited = auditedElsewhere(model, root, s.id);
+        const own = new Set(testPathsChanged(root, start, lastRed, generated, testPaths).filter((p) => !changedByOthers(root, start, lastRed, p, audited)));
+        changed = changed.filter((p) => own.has(p) || !changedByOthers(root, lastRed, tip, p, audited));
+      }
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);
       const before = testScriptAt(root, lastRed);
       const after = testScriptAt(root, tip);

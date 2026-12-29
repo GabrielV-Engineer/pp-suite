@@ -214,7 +214,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C03` | error | A red commit touches production code. (`ppc check-git`) |
 | `C04` | error | The audit `production_lines` or `test_lines` do not match what the commits changed. (`ppc check-git`) |
 | `C05` | error | The red commit is not an ancestor of the green commit. (`ppc check-git`) |
-| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. (`ppc check-git`) |
+| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. A test that came in with another closed slice does not count: every commit that touched it is in that slice's audit, and no merge edited it. The tests this slice wrote before its approval always count, and so does everything in a slice with no `started_at`. (`ppc check-git`) |
 | `C07` | error | The test script in `package.json` changed between the approved red commit and the end of the slice. (`ppc check-git`) |
 | `C08` | error | A commit of a slice changes the design (`.architect/`), or the design changed while the slice was in progress (from `started_at` to its end) and no change request raised the blueprint's revision. The design is read-only for a build: open a change request. Naming `app.check` (`ppc app-check`) and a redraw that was due when the slice began are not changes. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |
@@ -287,7 +287,8 @@ of the repository the project lives in, for every slice that has an audit:
   them, so the guard locks the same files;
 - the first `red` commit is an ancestor of the first `green` commit (`C05`);
 - no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
-  or not the audit lists the commit (`C06`, `C07`);
+  or not the audit lists the commit (`C06`, `C07`); for the test files, what other closed slices' audits account for is left out, except on
+  the tests the slice itself had approved;
 - a listed commit changes nothing under `.architect/`, and the design at the end of the slice is the design at `started_at` unless a
   change request raised its revision (`C08`); no listed commit changes a file of a component the slice does not list (`C09`, when
   components declare `paths`);
