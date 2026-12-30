@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { matchesGlob } from './globs.mjs';
 import { modeOf, testPolicy, PAYERS, touchesDebt, testsOpen, redrawFirst } from './policy.mjs';
-import { STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
+import { ASKED, STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
 import { keyOf, ownerOf } from './maturity.mjs';
 import { RUBRIC_VERSION } from './maturity-rubric.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
@@ -551,7 +551,7 @@ export function validateModel(model, { now = new Date() } = {}) {
         if (seen.has(s.id)) error('T12', standardsFile, `standard ${s.id} is listed twice`);
         seen.add(s.id);
       }
-      const undecided = STANDARDS.filter((s) => !list.some((x) => x.id === s.id && x.decision !== 'pending')).map((s) => s.id);
+      const undecided = ASKED.filter((s) => !list.some((x) => x.id === s.id && x.decision !== 'pending')).map((s) => s.id);
       if (undecided.length) warn('S01', standardsFile, `undecided: ${undecided.join(', ')}; decide with \`ppc ask standards\` (later is a valid answer)`);
       const attributes = new Set(bp.quality_attributes.map((q) => q.attribute));
       for (const s of list) {

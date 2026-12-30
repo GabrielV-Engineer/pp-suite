@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { loadProject } from '../src/load.mjs';
 import { askFor, renderDecision } from '../src/decisions.mjs';
-import { STANDARDS } from '../src/standards.mjs';
+import { ASKED, STANDARDS } from '../src/standards.mjs';
 import { CLI, repo } from './helpers.mjs';
 
 const ppc = (dir, ...args) => spawnSync(process.execPath, [CLI, ...args, dir], { encoding: 'utf8' });
@@ -69,12 +69,12 @@ test('CLI: ppc standards prints them; decide-standard refuses unknown options an
   const { dir } = fresh(t);
   const shown = ppc(dir, 'standards');
   assert.equal(shown.status, 0);
-  assert.match(shown.stdout, new RegExp(`0 of ${STANDARDS.length} standards decided`));
+  assert.match(shown.stdout, new RegExp(`0 of ${ASKED.length} standards decided`));
   assert.equal(ppc(dir, 'decide-standard', 'git', '--adopt', 'trunk', '--squash').status, 2);
   const r = ppc(dir, 'decide-standard', 'git', '--adopt', 'branch-per-slice', '--by', 'owner');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /git: branch-per-slice/);
-  assert.match(ppc(dir, 'standards').stdout, new RegExp(`1 of ${STANDARDS.length} standards decided`));
+  assert.match(ppc(dir, 'standards').stdout, new RegExp(`1 of ${ASKED.length} standards decided`));
   const refused = ppc(dir, 'decide-standard', 'git', '--not-needed', '--reason', 'We never use it', '--by', 'owner');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /cannot be not needed/);

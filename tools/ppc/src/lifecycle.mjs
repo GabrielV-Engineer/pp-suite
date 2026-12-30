@@ -18,7 +18,7 @@ import { PACE_FILE, PACES, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
-import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, squashes } from './standards.mjs';
+import { ASKED, STANDARDS, PRODUCTION_COMMANDS, commandProblem, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
 export { PAYERS } from './policy.mjs';
@@ -909,7 +909,7 @@ export function glance(root, id, { by, skip = false, today = new Date().toISOStr
 
 // ── standards: security, observability, git, CI ──────────────────────────────────
 
-const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'decided_by', 'decided_on'];
+const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', ...PRODUCTION_COMMANDS.map((c) => c.field), 'decided_by', 'decided_on'];
 const answerOf = (item) => Object.fromEntries(ANSWER_FIELDS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
 
 /** The answer one call asks for, checked against what the contract allows; a refusal says why. */
@@ -962,17 +962,37 @@ function experienceExtras(before, { measure, tools, addTool, measureNone, reason
   return { ...(measure_command ? { measure_command, measure_on } : {}), ...(measure_declined ? { measure_declined } : {}), ...(allowed?.length ? { allowed_tools: allowed } : {}) };
 }
 
+/** The commands an adopted production answer ends up with: what is asked, else what the one before it had. */
+function productionCommands(before, asked, choice) {
+  const out = {};
+  for (const { flag, field } of PRODUCTION_COMMANDS) {
+    if (asked[flag] !== undefined) {
+      const problem = commandProblem(asked[flag]);
+      if (problem) fail(`--${flag}: ${problem}`);
+    }
+    const command = asked[flag]?.trim() ?? before?.[field];
+    if (command) out[field] = command;
+  }
+  if (choice === 'platform' && out.deploy_command) fail('with platform there is no --deploy: the platform deploys when the main branch changes. For a command of your own, adopt on-approval');
+  if (choice === 'on-approval' && !out.deploy_command) fail('on-approval needs --deploy "<command>": what puts a version in service when you pick it');
+  return out;
+}
+
 /**
  * HUMAN ONLY (the guard asks the person): decide one standard, or with `acceptRecommended` every undecided one as recommended from
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
+  const commands = { deploy, verify, rollback, ready };
+  const asksCommands = Object.values(commands).some((x) => x !== undefined);
   const extras = { measure, tools, addTool, measureNone, reason: answer.reason };
   const asksExtras = [measure, tools, addTool].some((x) => x !== undefined) || Boolean(measureNone);
   const asksAnswer = answer.adopt !== undefined || Boolean(answer.later) || Boolean(answer.notNeeded);
   if (asksExtras && id !== 'experience') fail(`only the experience standard has a measuring command and tools; ${id ?? 'every standard'} has neither`);
+  if (asksCommands && id !== 'production') fail(`only the production standard has commands to deploy, check and go back; ${id ?? 'every standard'} has none`);
+  if (asksCommands && asksAnswer && answer.adopt === undefined) fail('--deploy, --verify, --rollback and --ready go only with --adopt, or alone once production is adopted');
   return transact(root, () => {
     const model = loadProject(root);
     if (!model.blueprint) fail('there is no design yet (.architect/blueprint.yaml); the standards are decided after it');
@@ -991,7 +1011,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
       if (asksExtras) fail('--measure, --tools and --add-tool change one standard: name it, and do not use --accept-recommended');
       if (id) fail('name a standard, or use --accept-recommended, not both');
       const recommended = recommend(model.blueprint.data, model.facts ?? projectFacts(root));
-      for (const s of STANDARDS) {
+      for (const s of ASKED) {
         if (decided(s.id)) continue;
         const { why, ...plain } = recommended[s.id];
         answers[s.id] = plain;
@@ -1005,6 +1025,13 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         if (before?.decision !== 'adopt') fail(`${id} is not adopted: adopt a choice first (ppc decide-standard ${id} --adopt <choice>), then its command and its tools`);
         answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...experienceExtras(before, extras, today) };
         keepDay.add(id);
+      } else if (asksCommands && !asksAnswer) {
+        if (before?.decision !== 'adopt') fail(`${id} is not adopted: adopt a choice first (ppc ask ${id}), then its commands`);
+        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...productionCommands(before, commands, before.choice) };
+      } else if (id === 'production' && answer.adopt !== undefined) {
+        // a full answer: a command that is not given again is not carried over
+        const one = standardAnswer(id, answer);
+        answers[id] = { ...one, ...productionCommands(undefined, commands, one.choice) };
       } else {
         const one = standardAnswer(id, answer);
         answers[id] = one.decision === 'adopt' && id === 'experience' ? { ...one, ...experienceExtras(before?.decision === 'adopt' ? before : undefined, extras, today) } : one;

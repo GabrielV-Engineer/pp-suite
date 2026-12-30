@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { modeOf, testPolicy, screenApproved, redrawFirst, touchesDebt, PAYERS } from './policy.mjs';
 import { askFor } from './decisions.mjs';
-import { STANDARDS, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
+import { ASKED, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
 import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs';
 import { pendingGlances } from './glance.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
@@ -211,7 +211,7 @@ function stepsOf(model, subjects, errors, facts) {
   // Standards (docs/standards.md): undecided ones, and deferred ones whose trigger happened. Never a blocker: before planning they
   // are a step, and once slices exist they wait beside the work.
   const chosen = model.standards?.data?.standards ?? [];
-  const undecidedStandards = STANDARDS.filter((s) => !chosen.some((x) => x.id === s.id && x.decision !== 'pending'));
+  const undecidedStandards = ASKED.filter((s) => !chosen.some((x) => x.id === s.id && x.decision !== 'pending'));
   const decideStandards = { who: 'human', what: `Decide how this project handles ${undecidedStandards.map((s) => s.id).join(', ')} (\`ppc standards\` shows them and what is recommended); one answer can take every recommendation, and later is always an answer`, command: 'ppc decide-standard --accept-recommended', decision: { type: 'standards', id: 'standards' } };
   const dueAgain = chosen
     .filter((x) => x.decision === 'later' && triggerFired(x.trigger, model.blueprint?.data, model.facts ?? {}))

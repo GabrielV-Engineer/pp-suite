@@ -72,8 +72,44 @@ export const STANDARDS = [
       full: "Light, plus Claude Code's /simplify before the audit, which applies its cleanups inside the slice's components; costs more per slice",
     },
   },
+  {
+    // optional: a project that says nothing about it gets no warning, no question and no turn (docs/standards.md, "Production")
+    id: 'production',
+    title: 'Production',
+    product: false,
+    optional: true,
+    choices: {
+      platform: 'The hosting platform deploys when the main branch changes; pp-suite never deploys, and the command that checks, if there is one, says whether the version answers',
+      'on-approval': 'A person picks the deploy in the question panel, and only then the project\'s own command runs; going back works the same way',
+    },
+  },
 ];
 export const BY_ID = new Map(STANDARDS.map((s) => [s.id, s]));
+/** The ones every project is asked about; an optional one is decided only when somebody brings it up. */
+export const ASKED = STANDARDS.filter((s) => !s.optional);
+
+/** What the production standard carries: the project's own commands, each on one line. */
+export const PRODUCTION_COMMANDS = [
+  { flag: 'deploy', field: 'deploy_command', label: 'Deploys with', words: 'deploys' },
+  { flag: 'verify', field: 'verify_command', label: 'Checks with', words: 'checks that the version answers' },
+  { flag: 'rollback', field: 'rollback_command', label: 'Returns with', words: 'goes back to the previous version' },
+  { flag: 'ready', field: 'ready_command', label: 'Asks first', words: 'says whether the commit may be deployed' },
+];
+// A value written in the command, where the name of a variable ($DEPLOY_TOKEN) belongs. It catches the usual shapes, not every one.
+const SECRET = [
+  /(token|secret|passw(or)?d|api[_-]?key)\s*=\s*(?!["']?\$)\S/i,
+  /--?(token|secret|passw(or)?d|api-?key)\s+(?!["']?\$)[^\s-]/i,
+  /\bbearer\s+(?!["']?\$)\S/i,
+  /:\/\/[^\s/:@]+:(?!\$)[^\s/@]+@/,
+];
+/** Why a command cannot be recorded, or null. */
+export function commandProblem(text) {
+  const command = String(text).trim();
+  if (/[\r\n]/.test(command)) return 'the command is one line';
+  if (command.length < 3 || command.length > 300) return 'the command needs 3 to 300 characters';
+  if (SECRET.some((s) => s.test(command))) return 'it seems to carry a secret, and .sddpp/standards.yaml is in git: leave the value in the environment and name its variable';
+  return null;
+}
 export const CUSTOM = 'custom';
 
 export const TRIGGERS = {
@@ -86,8 +122,11 @@ export const TRIGGERS = {
 
 /** Whether `choice` is valid for the standard: one of its own, or custom. */
 export const validChoice = (id, choice) => choice === CUSTOM || Object.hasOwn(BY_ID.get(id)?.choices ?? {}, choice);
-/** Product standards may be not needed; every project uses git and runs its checks somewhere. */
-export const mayBeNotNeeded = (id) => BY_ID.get(id)?.product === true;
+/** Product standards and optional ones may be not needed; every project uses git and runs its checks somewhere. */
+export const mayBeNotNeeded = (id) => BY_ID.get(id)?.product === true || BY_ID.get(id)?.optional === true;
+
+// Hosting platforms that deploy by themselves when the main branch changes, by the file they read.
+const HOSTING_FILES = ['vercel.json', 'netlify.toml', 'render.yaml'];
 
 /** What the project's own files say, for the triggers and the recommendations. Reads git; never throws. */
 export function projectFacts(root) {
@@ -102,7 +141,8 @@ export function projectFacts(root) {
   const workflows = join(root, '.github/workflows');
   if (existsSync(workflows) && readdirSync(workflows).some((f) => /\.ya?ml$/.test(f))) ciConfig.push('.github/workflows');
   if (existsSync(join(root, '.gitlab-ci.yml'))) ciConfig.push('.gitlab-ci.yml');
-  return { gitRemote, ciConfig };
+  const hosting = HOSTING_FILES.filter((f) => existsSync(join(root, f)));
+  return { gitRemote, ciConfig, hosting };
 }
 
 const kinds = (bp) => new Set((bp?.components ?? []).map((c) => c.kind));
@@ -144,7 +184,11 @@ export function recommend(bp, facts = {}) {
   const codeReview = has.has('frontend') || has.has('backend') || has.has('library')
     ? { decision: 'adopt', choice: 'light', why: `The design has a ${named(['frontend', 'backend', 'library'])} component: code a person runs or calls, where a bug the tests miss reaches them` }
     : { decision: 'adopt', choice: 'none', why: 'The design has no frontend, backend or library component: the tests and ppc check-git are enough' };
-  return { security, observability, git, ci, experience, 'code-review': codeReview };
+  const hosting = facts.hosting ?? [];
+  const production = hosting.length
+    ? { decision: 'adopt', choice: 'platform', why: `The repository has ${hosting.join(' and ')}: that platform usually deploys when the main branch changes` }
+    : { decision: 'adopt', choice: 'on-approval', why: 'Nothing in the repository says that a platform deploys it: if it goes to production, the click is yours' };
+  return { security, observability, git, ci, experience, 'code-review': codeReview, production };
 }
 
 /** The git standard's choice when it asks for a branch per slice; null for trunk, a custom rule or no decision. */
@@ -191,12 +235,12 @@ const row = (label, text) => `    ${`${label}:`.padEnd(15)}${text}`;
 export function renderStandards(list = [], recommended = {}, { bp, facts, only } = {}) {
   const byId = new Map(list.map((s) => [s.id, s]));
   const out = [];
-  const undecided = STANDARDS.filter((s) => !byId.get(s.id) || byId.get(s.id).decision === 'pending');
-  if (!only) out.push(undecided.length ? `${STANDARDS.length - undecided.length} of ${STANDARDS.length} standards decided.` : 'Every standard is decided.', '');
+  const undecided = ASKED.filter((s) => !byId.get(s.id) || byId.get(s.id).decision === 'pending');
+  if (!only) out.push(undecided.length ? `${ASKED.length - undecided.length} of ${ASKED.length} standards decided.` : 'Every standard is decided.', '');
   for (const s of STANDARDS.filter((x) => !only || x.id === only)) {
     const own = byId.get(s.id);
     const decided = own && own.decision !== 'pending';
-    out.push(`  ${s.id}  ${s.title}`);
+    out.push(`  ${s.id}  ${s.title}${s.optional ? ' (optional: only for a project that is deployed)' : ''}`);
     if (decided) {
       out.push(row('Decided', `${describeAnswer(own)} (${own.decided_by}, ${own.decided_on})`));
       if (own.decision === 'adopt' && own.choice !== CUSTOM) out.push(row('Means', s.choices[own.choice]));
@@ -204,11 +248,17 @@ export function renderStandards(list = [], recommended = {}, { bp, facts, only }
         out.push(row('Measures with', own.measure_command ?? (own.measure_declined ? `nothing: the quality targets are not measured, by decision (${own.measure_declined})` : 'not declared: the quality targets are declared, not measured. To give a command:  ppc ask experience --measure "<command>"  (or decide that none does:  ppc ask experience --no-measure)')));
         out.push(row('Tools allowed', own.allowed_tools?.length ? own.allowed_tools.join(', ') : 'none authorized. To authorize some:  ppc ask experience --tools "<a,b>"'));
       }
+      if (s.id === 'production' && own.decision === 'adopt') {
+        for (const { field, label, flag } of PRODUCTION_COMMANDS) {
+          if (flag === 'deploy' && own.choice === 'platform') continue;
+          out.push(row(label, own[field] ?? `nothing. To give a command:  ppc ask production --${flag} "<command>"`));
+        }
+      }
       if (own.decision === 'later' && bp && triggerFired(own.trigger, bp, facts)) out.push(row('Ask again', `${TRIGGERS[own.trigger]} has happened`));
     }
     const r = recommended[s.id];
     if (r && !decided) out.push(row('Recommended', `${describeAnswer(r)} — ${r.why}`));
-    out.push(row('Choices', [...Object.keys(s.choices), CUSTOM].join(', ') + `; or later${s.product ? ', or not needed' : ''}`));
+    out.push(row('Choices', [...Object.keys(s.choices), CUSTOM].join(', ') + `; or later${mayBeNotNeeded(s.id) ? ', or not needed' : ''}`));
     out.push(`    To decide it in the panel:  ppc ask ${s.id}`, '');
   }
   if (!only && undecided.length) out.push('To take every recommendation for what is undecided:  ppc ask standards');

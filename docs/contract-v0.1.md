@@ -120,9 +120,12 @@ that component's code), and `also_affects` links the others. Status flow: `propo
 
 ## Standards (`.sddpp/standards.yaml`)
 
-How the project handles four things the design may say nothing about: `security`, `observability`, `git` and `ci`
+How the project handles what the design may say nothing about: `security`, `observability`, `git`, `ci`, `experience`, `code-review`
+and, only if a person brings it up, `production`
 (`standards.schema.json`; see [standards](standards.md)). Each is `adopt`ed with a choice (or `custom` with `details`),
-deferred (`later`) until a `trigger` happens, or `not_needed` with a `reason` (only security and observability). Only
+deferred (`later`) until a `trigger` happens, or `not_needed` with a `reason` (only the product standards and `production`). `production` also carries
+the project's commands, one line each and with no secret: `deploy_command` (required with `on-approval`, refused with `platform`),
+`verify_command`, `rollback_command` and `ready_command`. Only
 `ppc decide-standard` writes the file, and the guard keeps it from an agent: a person decides in the panel. A standard decided
 again keeps the earlier decision in `history`. Undecided standards are only warnings (`S01`): deciding them never holds the
 work up, and "later" is always an answer.
@@ -254,7 +257,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `X05` | error | An addition points at something that does not exist (a design id, another addition it overlaps, or the accepted change request that brought it back), or its id is duplicated. |
 | `R01` | error | A review is of a capability the design does not have. |
 | `R02` | error | A finding a review lists is not in the debt register, or that entry does not name this review as its origin. |
-| `S01` | warning | A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
+| `S01` | warning | A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. The optional `production` standard never causes it. |
 | `S02` | warning | A standard decided `later` has a trigger that has now happened (a remote, a CI configuration, a component of a kind), so it should be decided again. The question offers to wait for the next thing instead (`ci`: a CI configuration; `observability`, `security`: a component of another kind), so it is not asked at every run. |
 | `S03` | warning | Security, observability or experience is adopted and the design has no quality attribute of that kind (`security`, `operability`, `usability`); a change request puts it in the design. |
 | `S04` | warning | The experience standard is adopted, a slice closed against a performance or usability target, and no command that measures is declared: the targets are declared, not measured. A person can decide that none does (`measure_declined`), and `S04` stops. |

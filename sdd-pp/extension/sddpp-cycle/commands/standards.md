@@ -8,7 +8,7 @@ description: "STANDARDS: decide with the person how this project handles securit
 $ARGUMENTS
 ```
 
-A standard (`security`, `observability`, `git`, `ci`, `experience` or `code-review`) to decide or change. Empty means every standard still undecided.
+A standard (`security`, `observability`, `git`, `ci`, `experience`, `code-review` or `production`) to decide or change. Empty means every standard still undecided.
 
 ## What this step is
 
@@ -34,7 +34,12 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
 - **Code review runs Claude Code's own commands, and they cost tokens on every slice.** `light` runs `/code-review` at its low
   level before a feature or fix slice closes; `full` adds `/simplify` before the audit, which changes code. Say that cost
   when you recommend one; `none` is a fine answer for a small project whose tests are its review.
-- Only these six standards. Anything else the person wants recorded about how they work (a commit message style, a review
+- **Production is optional.** Bring it up only when the person asks about deploying, or names it. Before asking, read what the project
+  has (its `package.json` scripts, workflows, the platform's file, its README) and propose the commands that already exist; never invent
+  one. Without any command, run `ppc ask production`. With them, `ppc ask production --deploy "<command>" --verify "<command>" --rollback
+  "<command>"`, leaving out what the project does not have and `--deploy` when a platform deploys by itself. Say what each command does
+  before the panel. A command never carries a secret: it names a variable of the environment. Deciding this deploys nothing.
+- Only these seven standards. Anything else the person wants recorded about how they work (a commit message style, a review
   rule) goes in their own part of `CLAUDE.md`, outside the pp-suite block.
 
 ## Steps
