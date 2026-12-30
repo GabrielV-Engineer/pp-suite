@@ -1,17 +1,131 @@
 # How it works
 
-What this page describes exists and has tests. Each section says what has been seen in a real session and what has not;
-[the roadmap](../ROADMAP.md) has the status item by item. For a first session, read [how to use it](how-to-use.md); for every
-command, [commands](commands.md).
+An agent forgets, gets ahead of itself and says "done" too soon. pp-suite does not ask it to do better: it keeps what matters outside
+the conversation, in files, code and hooks.
 
-```
- IDEA ──► ARCHITECT.PP ────────────────► SDD.PP ───────────────────────────► CODE
-          interview, stack, rules        vertical slices, TDD, debt, audit
-               ▲                                   │
-               └────── change request ─────────────┘
+[How to use it](how-to-use.md) shows what you do. This page explains why it works that way, in the same order: each section answers the
+question a step leaves open.
+
+The second half, [in detail](#in-detail), is for whoever wants the mechanism, and says what has been seen in
+a real session and what has not. The examples come from the ticket shop of that guide. For every command, read [commands](commands.md);
+for the status item by item, [the roadmap](../ROADMAP.md).
+
+```mermaid
+flowchart TB
+    Y([You]) <-->|panel and chat| A[The agent<br/>skills say how to work]
+    A -->|asks what is next, closes slices| P[ppc<br/>code that checks and refuses]
+    A -->|every command and edit| H[Hooks<br/>stop what is not allowed]
+    P <--> F[(Files and git<br/>.architect and .sddpp)]
+    H -.->|let through what you chose| P
 ```
 
-## One loop, not a team of agents
+| Piece | Its job | Why it is not left to the agent's memory |
+|---|---|---|
+| **Files and git** | Hold the design, the slices, the debt and your decisions | A conversation ends; a file does not |
+| **`ppc`** | Says what comes next, and refuses what does not add up | Code gives the same answer every time |
+| **Hooks** | Stop an edit or an approval that is not the agent's to make | They run whether or not the agent remembers |
+| **Skills** | Say how each phase is done | Judgement is needed there, so it stays with the agent |
+
+---
+
+## Prepare and design
+
+### What it adds to your project
+
+*Behind [step 1](how-to-use.md#step-1-install-pp-suite).*
+
+| Folder or file | What it holds |
+|---|---|
+| `.architect/` | The design. It is empty until step 3 |
+| `.sddpp/` | Slices, debt, design changes, rules and practices |
+| `.claude/` | The `/pp` commands and the hooks |
+| `.specify/` | Spec Kit, which installs the extensions and runs most of the hooks |
+| A block in `CLAUDE.md` | The project's rules, which every session reads. It is written after the design exists |
+
+It is all text in your repository, so you can read it, review it and undo it with git. The project also notes
+[which version of pp-suite it uses](#which-ppc-a-project-runs), so an update never changes it by surprise.
+
+### What a design contains
+
+*Behind [step 2](how-to-use.md#step-2-tell-your-idea).*
+
+- **What it must do**, as capabilities: "choose tickets", "pay by card".
+- **What it will not do.** It is the part that saves the most work.
+- **Its parts**, and which may use which. In the shop the pages use the shop's logic, and only that logic uses the database.
+- **How good it has to be**, as targets that can be checked: "places sold beyond the concert's places: 0".
+- **The decisions**, each with its reason, so that nobody argues them again without knowing why.
+
+It does not contain code or a list of steps. Code in a plan has to be reviewed twice, and steps go out of date. The interview's file does
+have steps, and they are dropped when it becomes the design.
+
+### Why additions are flagged
+
+*Behind [step 3](how-to-use.md#step-3-keep-what-you-asked-for).*
+
+A useful extra and an unwanted one look the same inside a finished design. So each addition goes to its own list, `additions.yaml`, with
+its cost and how hard it would be to add later. The decision is yours because the agent cannot know what you would miss.
+
+### Why the screens come before the code
+
+*Behind [step 4](how-to-use.md#step-4-approve-the-screens).*
+
+Changing a drawing takes a sentence. Changing a built screen means changing its code and its tests too. The approval also gives everyone
+the same reference: a slice names the screens it builds, and at the close the agent opens the real app and compares it with the mockup.
+
+Each approval covers **one exact version** of the page. If the page changes, it is asked again.
+
+### What holds a rule up
+
+*Behind [step 5](how-to-use.md#step-5-choose-the-rules-and-the-tools).*
+
+Writing a rule down does not make it happen. pp-suite holds each one at one of three levels:
+
+| Level | What it does | Example |
+|---|---|---|
+| **A hook** | Refuses the action at that moment | The agent cannot edit a test you approved |
+| **A check in `ppc`** | Refuses to go on, or fails later in CI | A slice over its size limit does not close without your yes |
+| **Text** | The agent reads it and follows it | How test names are written |
+
+The first two do not depend on the agent's memory. The third does. [What enforces each rule](enforcement.md) lists them all, with the
+known ways around them.
+
+---
+
+## Build
+
+### Why vertical slices
+
+*Behind [step 6](how-to-use.md#step-6-split-it-into-slices).*
+
+A **vertical** slice crosses everything it needs, from the screen to the database. The other way is to build by layers: first all the
+database, then all the logic, then all the screens.
+
+| | By layers | By vertical slices |
+|---|---|---|
+| **When can you try it?** | At the end | After each slice |
+| **When does a design error show?** | When the layers meet | In the first slice that touches it |
+| **What do you review?** | Code nobody uses yet | Something that works |
+
+The first slice is the **skeleton**: almost no features, but every part connected. In the shop it was an empty page that read from a real
+database.
+
+The size limit protects your attention, not the computer's: it is about how much a person can review with care.
+
+```mermaid
+flowchart LR
+    P[Planned] -->|you approve| R[Ready]
+    R --> W[In progress:<br/>code and tests]
+    W --> C[Close:<br/>review, real app, size]
+    C -->|everything adds up| D[Done]
+    C -->|too big| Q{You decide}
+    Q -->|exception| D
+    Q -->|split or shorten| W
+    D --> E{You decide<br/>the debt}
+```
+
+### One loop, not a team of agents
+
+*Behind [step 7](how-to-use.md#step-7-build-the-first-one).*
 
 `/pp` is a single agent loop in your own Claude Code session. It reads what is next, does it, and reads again. No model
 decides who goes next: `ppc next` does, in plain code, from the files and the git history. There is no router and no
@@ -32,99 +146,115 @@ overload, work in parallel or a check from the outside justifies it. That guide 
 and its figures are anecdotes without a published method. pp-suite is built the same way; **we have not measured that one loop
 does better than several agents**.
 
-Two choices follow the same idea. A slice divides the work by **what the project does** (a capability, end to end), not by
-layer or by team; the layered build plan of The Architect is dropped for that reason. And the one place a second agent is used
-is a check from the outside: `/pp-experience delegate` hands a review of the finished work to a fresh subagent, because a
+The one place a second agent is used is a check from the outside: `/pp-experience delegate` hands a review of the finished work to a fresh subagent, because a
 session that did not build it reads it as a stranger would. That prompt is written and has not been run on a real project yet.
 
-## A worked example
+### The difference between a bug and a debt
 
-The repository has a fictional project, `examples/todo-app`, planned but not built. These are real outputs, run from the
-root of this repository. The first thing `ppc next` says is to write the project rules, because the example has no `CLAUDE.md`.
+*Behind [step 8](how-to-use.md#step-8-close-it-and-decide-the-debt).*
 
-```
-$ node tools/ppc/bin/ppc.mjs next examples/todo-app
-SL-001 "Deployable end-to-end skeleton" is approved and ready.
+| | Bug | Technical debt |
+|---|---|---|
+| **What it is** | It does not do what it should today | It works today and will cost you later |
+| **How it shows up** | Someone sees it | The agent finds it while it closes a slice |
+| **How it is handled** | A `fix` slice that starts from a test | An entry with its cost and the moment it falls due |
+| **What you decide** | When it is fixed | Pay it, live with it or drop it |
 
-Next:
-  [agent] CLAUDE.md has no project rules block: write it
-      ppc constitution
-  [anyone] Start it (red phase)
-      ppc start SL-001
+An agent can leave debt without saying so, and you find it months later. Here the agent has to write it down before the slice can close, and
+only you can say it does not matter.
 
-Also waiting for a person:
-  [human] Decide on proposed debt DEBT-BE-001: The task list is returned in full, without pagination
-      ppc approve DEBT-BE-001
+### Firm, not frozen
 
-1 thing waits for your look (1 tool decision); none holds the work up. See them, oldest first:
-      ppc inbox
+*Behind [step 9](how-to-use.md#step-9-change-the-design).*
 
-Design changes:
-  [human] Decide on change request CR-0001: Define the maximum title length (raised by SL-004)
-      ppc decide-change CR-0001 --accept|--reject
+A design nobody respects is useless, and one that cannot change is a trap. So it can change at any time, but **never in silence**:
 
-Blocked:
-  SL-002 waits for SL-001
-  SL-003 waits for SL-002
-  ...
-```
-
-Each line says whose turn it is: `[agent]` and `[anyone]` are steps `/pp` runs by itself; `[human]` is a decision that is
-yours. `ppc overview` shows where the project stands:
-
-```
-$ node tools/ppc/bin/ppc.mjs overview examples/todo-app
-Todo App (blueprint revision 1)
-
-8 slices · planned 7 · ready 1 · in progress 0 · done 0
-
-Capabilities:
-  CAP-001 Create and list tasks (must): 0/2 done
-  CAP-002 Complete tasks (must): 0/1 done
-  ...
-Technical debt by component:
-  frontend: proposed 0 · open 0 · scheduled 1 · paid 0
-  backend: proposed 1 · open 0 · scheduled 0 · paid 0
-  ...
-Contract: 0 error(s), 0 warning(s)
+```mermaid
+flowchart LR
+    S[Someone sees<br/>a problem] --> CR[Change request:<br/>problem and proposal]
+    CR --> Y{You decide}
+    Y -->|yes| N[New revision<br/>of the design]
+    N --> RR[You confirm that the<br/>planned slices still fit]
+    RR --> G[The work goes on]
+    Y -->|no| G
+    Y -->|not yet| K[It stays in the list]
 ```
 
-When a decision is yours, `/pp` turns it into a question in the panel. This is what `ppc ask DEBT-BE-001` builds for the debt
-above: the question ends with **why** it matters now, and every option says what happens if you pick it.
+The record answers, months later, the question "why is it like this?". While a slice is being
+built, a hook refuses edits to the design until you accept a change request.
 
-> What do we do with DEBT-BE-001 "The task list is returned in full, without pagination"? Why: Waiting costs low: QA-001 assumes
-> at most 1000 tasks, which a full response handles comfortably. It falls due: When the stored task count passes 1000, or p95
-> latency of create-then-list exceeds 200 ms.
+---
 
-| Option | What happens |
-|---|---|
-| Pay it later (`ppc approve DEBT-BE-001`) | Open debt: it stays on the list, to be scheduled and paid |
-| Live with it (`... --accept "accepted in the panel"`) | Accepted for good: it is recorded and will not be paid |
-| Drop it (`... --drop --reason "dropped in the panel"`) | Discarded: it was not a real debt |
-| Not yet | Nothing is decided; it waits for you |
+## Live with it
 
-The option you pick carries the exact command; a hook lets that one command through, once ([what counts as a person
-deciding](#what-counts-as-a-person-deciding)). The card of a slice, `ppc show SL-001`, says in plain words what it does, what
-it does **not** do, and how it will be checked:
+### Where the state lives
 
-```
-SL-001  Deployable end-to-end skeleton
-  Kind:            skeleton
-  Does:            The thinnest path that touches every layer: the frontend asks the backend for its health, and the
-                   backend asks the database. [...]
-  Does not:
-      - Any task behavior. This slice only proves the layers are wired together.
-      - Authentication, styling and error pages.
-  Checked by:
-      - AC-1: Given the system is running, when the health endpoint is requested, then it answers 200 and reports the database as reachable.
-      - AC-2: Given a change is pushed, when CI runs, then it executes the unit tests, the architecture tests and `ppc validate`.
+*Behind [step 10](how-to-use.md#step-10-come-back-after-a-pause).*
+
+```mermaid
+flowchart TB
+    subgraph G[In git: it survives everything]
+      A[.architect<br/>the design, the screens, the decisions]
+      S[.sddpp<br/>slices, audits, debt, changes, rules]
+      C[Commits<br/>the code and who approved what]
+    end
+    subgraph M[Only on your machine]
+      U[Screenshots of the real app]
+      L[The log of your panel answers]
+    end
+    subgraph X[Lost with /clear]
+      H[What was only said in the chat]
+    end
 ```
 
-(The card was shortened here; `ppc show` also lists the standards and the steps that apply.)
+`ppc next` reads the first group and works out the next step. It does not ask the agent, so a new session, a different day or a restarted
+computer give the same answer.
+
+### Why the test comes first
+
+*Behind [step 11](how-to-use.md#step-11-fix-a-bug).*
+
+A test written after a fix may pass for the wrong reason. A test that **fails first** shows that it really sees the bug, and it stays in the
+project: if a later session breaks the same thing, the test says so.
+
+`ppc` checks in git that the test was committed before the code. That it failed, and how, is something the agent does and writes down; no
+check proves it.
+
+A `fix` slice has a `## Reproduction` section with the severity, who saw it and the steps, and it has no design phase unless the design never
+said what should happen.
+
+### One session, one state
+
+*Behind [step 13](how-to-use.md#step-13-build-two-slices-at-once).*
+
+Each folder (a git worktree) has its own slice in progress and its own locks. What the two share is git, so pp-suite looks at the other
+folders to keep them apart: it does not offer a slice that is open or closed in another one, and it does not give the same number to two
+design changes.
+
+It does not join the work for you. Before the audit, the agent brings in the main branch and runs all the tests again, because **git compares
+lines, not behavior**: two changes can fit together line by line and still break each other.
+
+Not solved yet: a design change made in one folder while a slice is open in the other. The confirmation that the slices still fit is also
+written in the file of the slice that is open, and the two versions collide. What was tried and what is pending is in the
+[plan for parallel work](parallel-plan.md).
+
+### What the release check does not know
+
+*Behind [step 14](how-to-use.md#step-14-ask-if-it-can-go-live).*
+
+`ppc release-check` reads your project's files and git. It cannot see a server, a backup or a law. It also says when something was **never
+measured** instead of taking it as good: the shop had six quality targets and no command that measured them.
+
+The maturity grade comes from a model that reviews the code against a [checklist](maturity.md), so it is an opinion with criteria, not a
+proof.
+
+---
+
+## In detail
 
 ## You type `/pp`
 
-This section is the engine. The person types one thing in the chat, `/pp`, and the assistant goes on by itself until the next
+The person types one thing in the chat, `/pp`, and the assistant goes on by itself until the next
 decision is the person's. `/pp` reads `ppc next --json` and, by what is next: runs the skill of the agent's step (`/pp-build`,
 `/pp-audit`, `/pp-change`, ...) or a plain `ppc` command and reads `ppc next` again; for a decision, it shows it in plain words with the
 files to read as links (`ppc show`), says in one line per option what happens if it is picked, asks it in the question panel
@@ -210,8 +340,8 @@ Status: the recorder, the guard and `ppc ask` are tested, including that the lab
 guard accepts, and the recorder and guard were run through Spec Kit's real event dispatcher. In the first real project the owner
 clicked through the whole flow: six panel answers in its ledger were consumed by the exact command they named, with no second prompt
 (slice approvals and debt decisions; [report](first-real-project-report.md)). Not tried: pressing No on Claude Code's own
-confirmation, the bypass mode, and `/pp` going on by itself in an interactive session (checked only without interaction, where the
-panel is not available and it asked in the chat). It is a guard rail for an agent that cooperates, not a security
+confirmation, and the bypass mode. `/pp` going on by itself in an interactive session was seen on 2026-12-29, building the ticket
+shop of [how to use it](how-to-use.md) in auto mode: it went from one decision to the next and stopped when each slice closed. It is a guard rail for an agent that cooperates, not a security
 boundary: while a slice is in progress the guard refuses edits to `.claude/settings.json` and to the installed hooks, but between
 slices, or with a write the guard does not recognise, an agent could register a hook that writes the ledger.
 
@@ -228,23 +358,9 @@ about the additions counts as permission, so the guard lets the assistant run th
 for what the person said. Nothing checks that it was said, and nothing in `additions.yaml` records whether the person or the
 assistant typed it. Writing a decision into the file by hand stays blocked.
 
-## Per project
-
-| Step | You | The AI |
-|---|---|---|
-| **1. Design** (The Architect) | Answer the interview, confirm the architecture | Proposes stack, data model, API, what is out of scope, risks |
-| **2. Hand-off** (`/pp-design`) | Review `.architect/`; decide each addition the tool made (`ppc decide-addition`) | Converts the blueprint to the contract, drops its step plan, flags additions; `ppc constitution` then writes the project rules into `CLAUDE.md` |
-| **2b. Interface** (`/pp-design ui`, when the design has a frontend) | Answer a short interview (tone, density, sizes, accessibility, a reference); **approve each screen's mockup** (`ppc approve SCR-NN`). Run it again whenever you want to change the interface; once slices exist, the change goes through a change request | Writes `.architect/ui.md` (screens tied to capabilities, navigation, flows, states, visual system, contrast of every pair, sizes) and one HTML mockup per screen, following pp-suite's design guide and any design skills you have installed; offers three capture tools if none is installed |
-| **3. Slices** (`/pp-plan`) | **Approve the list** of slices before it is written, then approve each slice to start (`ppc approve-slice`) | Splits the design into thin vertical slices that fit the production-code budget, each with its "out of scope" |
-| **4. Build** (per slice, `/pp-build`) | Nothing (optionally, read the tests) | Tests and code together in one session, small commits; a slice on the interface names its `screens` and is built to their approved mockups. The strict cycle (red tests you approve, then locked green) is an option per slice |
-| **5. Close** (`/pp-audit`) | Review the audit and, for a slice with screens, the screenshots of the real app next to the mockups; decide the proposed debt and which slice pays it (`ppc approve DEBT-… --pay-in SL-…`) | Opens the real app for a slice with screens (`ui_check`), records debt and deviations, and says for each debt the slice was to pay whether it paid it; `ppc finish` measures the size from git |
-| **6. Design changes** | Decide (`ppc decide-change`) | If a slice finds the design wrong, it opens a change request; Architect.PP revises the design |
-
-Three optional reviews, all by a model: `/pp-check clarify` (what is unclear before building), `/pp-check analyze` (read-only: contradictions and vague criteria the rules cannot see) and `/pp-check converge` (read-only, before the audit: did the code do only what the slice promised). A fourth, only when the person asks or after Claude Code moves to a new model: `/pp-check prompt-audit` runs `/claude-api prompt-audit` on the project's own `CLAUDE.md`, skills and agents (never on what pp-suite writes there, which is regenerated) and changes only the lines the person approves.
-
-Before each task the agent offers to prepare its prompts (`/pp-build prompts`): the limits of that slice, from the design.
-
 ## Two cycles: light and strict
+
+*Behind [step 12](how-to-use.md#step-12-work-your-way).*
 
 A work slice follows one of two cycles. The blueprint's `default_mode` sets it (absent means strict, so projects
 written before the light mode behave as they did), and a slice can set its own `mode`. `ppc start` records the mode it
@@ -292,25 +408,20 @@ How a phase does its work is not fixed in the skills: each one runs `ppc practic
 project's own way, else the person's, else pp-suite's default. A person changes one by saying so in the chat. What protects the work (the
 approvals, the locked tests, the test policy) stays in the skills and in `ppc`. See [practices](practices.md).
 
-## Where things live
+## Optional reviews
 
-Everything is files in the repository, so a session can end and the next one picks up from `ppc next`
-and the slice files. See [contract-v0.1.md](contract-v0.1.md) for the layout.
+All of them are done by a model:
+
+- `/pp-check clarify`: what is unclear, before building.
+- `/pp-check analyze` (read-only): contradictions and vague criteria that the rules cannot see.
+- `/pp-check converge` (read-only, before the audit): whether the code did only what the slice promised.
+- `/pp-check prompt-audit`: only when the person asks, or after Claude Code moves to a new model. It runs `/claude-api prompt-audit` on the
+  project's own `CLAUDE.md`, skills and agents, never on what pp-suite writes there, and changes only the lines the person approves.
+
+Before each task the agent offers to prepare its prompts (`/pp-build prompts`): the limits of that slice, from the design.
 
 ## Other kinds of work
 
-- **Existing project:** `/architect-brownfield` maps the repo first; slices start with characterization
-  tests of the current behavior.
-- **A bug:** a `fix` slice that starts from a test reproducing it; no design phase. Its `## Reproduction` section holds the severity
-  (`critical`, `high`, `medium`, `low`), who or what saw it and the steps (or `not reproduced yet`); `/pp-build` writes the test first
-  and watches it fail, commits it on its own before any production code, and says in the audit how it failed; `/pp-check analyze` reads for
-  the section. The order of the commits is checked (`C13`, in the light cycle); that the test failed, and the rest, are instructions to
-  the agent.
-- **Exploring an idea:** a `spike`: time-boxed, no TDD, thrown away; only its `outcome` is kept.
-
-## What enforces what
-
-Each rule is held at one of three levels: a **hook** that refuses the tool call (a guard rail for an agent that cooperates), a
-**check** in `ppc` that refuses a transition or fails in CI (the real check, read from files and git), or only the **text** of a
-skill. [What enforces each rule](enforcement.md) lists every rule with its level, what holds it, the test that proves it, and the
-bypasses that are still open.
+- **An existing project:** `/architect-brownfield` maps the repository first, and slices start with tests of the current behavior. pp-suite
+  has not been tried on one.
+- **An idea to explore:** a `spike`: time-boxed, no TDD, thrown away; only its `outcome` is kept.
