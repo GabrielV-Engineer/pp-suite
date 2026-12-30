@@ -54,12 +54,14 @@
         "decision": { "enum": ["pending", "keep", "cut"] },
         "decided_by": { "type": "string", "minLength": 1 },
         "reason": { "type": "string", "minLength": 5, "description": "Why a person kept it." },
-        "applied": { "type": "boolean", "description": "A cut has been carried out in the design." }
+        "applied": { "type": "boolean", "description": "A cut has been carried out in the design." },
+        "restored_by": { "type": "string", "pattern": "^CR-\\d{4}$", "description": "The change request a person accepted that brings an applied cut back into the design. The cut stays on record as decided." }
       },
       "allOf": [
         { "if": { "properties": { "decision": { "enum": ["keep", "cut"] } }, "required": ["decision"] }, "then": { "required": ["decided_by"] } },
         { "if": { "properties": { "decision": { "const": "keep" } }, "required": ["decision"] }, "then": { "required": ["reason"] } },
-        { "if": { "properties": { "decision": { "const": "cut" } }, "required": ["decision"] }, "then": { "required": ["non_goal"] } }
+        { "if": { "properties": { "decision": { "const": "cut" } }, "required": ["decision"] }, "then": { "required": ["non_goal"] } },
+        { "if": { "required": ["restored_by"] }, "then": { "required": ["applied"], "properties": { "decision": { "const": "cut" }, "applied": { "const": true } } } }
       ]
     }
   }
