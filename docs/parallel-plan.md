@@ -253,7 +253,8 @@ chats by hand in another one. PAR-12 came from the second trial and the rest fro
 - **PAR-14:** one slice brought the main branch in twice, the second time after the other had closed with a design change and a new map, with no conflict. So **no agent has yet had to settle one**
   in `map.md`.
 - **PAR-15:** no refusal in 86 calls.
-- Found on the way, not planned yet: `ppc finish` counts the lines `/pp-change` adds to the design as production code, and `ppc standards experience` reads the word as a folder.
+- Found on the way, and fixed after it: `ppc finish` counted a log in Markdown as production code (one chat blamed the lines of the design, which were never counted), and
+  `ppc standards experience` read the word as a folder.
 
 ## Not now
 
