@@ -38,11 +38,15 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-04 | necessary | A strict slice that brings in the main branch, or has another slice merged under it, can no longer close: `C06` blames it for the other slice's tests, and `ppc stop` refuses too | [gitcheck.mjs:232](../tools/ppc/src/gitcheck.mjs#L232); lab, both ways | `C06` leaves out tests that came from another closed slice | M | — | done | [#49](https://github.com/GabrielV-Engineer/pp-suite/pull/49) |
 | PAR-05 | necessary | Two worktrees make the same `CR-` or `DEBT-` id. The two `CR-` files merge without a conflict; `T12` then stops everything until someone renumbers by hand | [changes.mjs:42](../tools/ppc/src/changes.mjs#L42), [debtfile.mjs:9](../tools/ppc/src/debtfile.mjs#L9), [audit.md:80](../sdd-pp/extension/sddpp-cycle/commands/audit.md#L80); lab | The next free id counts every worktree of the clone | S | PAR-02 (the helper) | done | [#47](https://github.com/GabrielV-Engineer/pp-suite/pull/47) |
 | PAR-06 | necessary | Two design changes decided from the same revision end in a `C14` error in the history, and `ppc start` refuses every slice. **Also with one chat** | [gitcheck.mjs:161](../tools/ppc/src/gitcheck.mjs#L161); lab, one chat and two | `C14` accepts a request opened at an earlier revision; `apply-change` refuses a revision another worktree already took | S | second half: PAR-02 | done | [#46](https://github.com/GabrielV-Engineer/pp-suite/pull/46) |
-| PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | decided | |
-| PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | decided | |
-| PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | decided | |
+| PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | in progress | |
+| PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | in progress | |
+| PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | in progress | |
 | PAR-10 | improvement | The person picks the parallel slice and makes the worktree by hand (C in the spike) | The spike's sessions | Leave it by hand; `claude --worktree` makes the folder | M | PAR-02 | dropped | |
 | PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | dropped | |
+| PAR-12 | necessary | `ppc reread --all`, which `ppc next` proposes after a design change, rewrites the file of a slice in progress in another worktree: bringing the main branch in then conflicts in that file | Seen in a trial with real chats; reproduced on the example | `reread --all` and `next` leave out a slice in progress in another worktree; it is reread in its own folder | S | PAR-02 (the helper) | done | [#51](https://github.com/GabrielV-Engineer/pp-suite/pull/51) |
+| PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | done | [#50](https://github.com/GabrielV-Engineer/pp-suite/pull/50) |
+| PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | done | [#52](https://github.com/GabrielV-Engineer/pp-suite/pull/52) |
+| PAR-15 | improvement | The guard refuses commands that write nothing: `git stash list` or `show` and a `grep` for `>>>` next to `active.json`, and reading ppc's guide for the map descriptions | Trial: four refusals in 168 calls | Those three are read as what they are; a script that carries the text `ppc reread` is still stopped, and the refusal says how to write it | S | — | in progress | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -205,6 +209,10 @@ a design raised on a branch no worktree has checked out: there, `C14` still repo
 
 ## Improvements
 
+**Written on 2026-12-29** as a page of its own, [several chats at once](parallel-chats.md), because the README session still had `docs/how-to-use.md` in hand. Left for
+that session, with the owner's approval: a link from the README, and one from the tutorial's step on two slices, whose advice never to change the design with two slices
+open is older than PAR-12.
+
 **PAR-07, what the page would say.** It belongs in `docs/how-to-use.md`, which another session is editing, with a link from `README.md` and `README.es.md`
 if the owner approves the text. **None of the three was touched here.**
 
@@ -222,6 +230,21 @@ if the owner approves the text. **None of the three was touched here.**
 
 **PAR-10 and PAR-11.** About 350 lines by the spike's guess, for steps that take two git commands. Dropped on 2026-12-29. Reopen them if, after some weeks of real use, the person
 reports that choosing the slice or joining it is what stops them.
+
+## What the trial with real chats showed
+
+On 2026-12-29, three chats (Claude Sonnet 5.6, `claude -p`) built three light slices of a real project at once, each in its own worktree, while the owner tried two
+chats by hand in another one. PAR-12 came from the second trial and the rest from the first.
+
+- **PAR-12.** One chat applied a design change and the person signed `ppc reread --all`, as `ppc next` proposed. The other chat, with a slice in progress, brought the main branch in and
+  met a conflict in that slice's file. Nothing was lost, and the agent stopped, but git's own advice there is `git reset --hard`, which would drop the start of the slice. On the
+  example, the same change without that slice in the reread came in with no conflict. So the design can change with several slices open; each one is reread in its own folder.
+- **PAR-13.** The hooks need the standard library only, so the machine's `python3` runs them from any folder. `"onFailure": "block"` in a hook would stop every call when the guard
+  cannot start; it was left out, because it would also stop the commands that repair it.
+- **PAR-14.** `map.md` changed in every worktree without anyone asking, because the redraw at the session start wrote it too; that redraw now draws the page only. Two slices
+  that close still change its line of counts, so `/pp-audit` settles a conflict in that file alone with `ppc map`, and stops for any other. No agent has followed the new text yet.
+- **PAR-15.** Replaying the 168 calls of the trial's sessions through the new guard: three of the four refused now pass, and nothing that passed is refused by the change. The fourth, a Python script whose
+  text named `ppc reread`, stays stopped, because the guard cannot tell a script that mentions a command from one that runs it.
 
 ## Not now
 
@@ -280,3 +303,7 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-03 built: a change of the text of `/pp-audit`, with a test that closes two slices in that order. Not merged, and no agent has followed it yet |
 | 2026-12-29 | PAR-04 built, tests first and attacked: the owner asked for it before the trial. Not merged, and not seen in a real session |
 | 2026-12-29 | PAR-01 to PAR-06 merged, in the order #43 to #49. Next: the trial with real chats, which nothing here replaces |
+| 2026-12-29 | Trial with real chats, in two projects. PAR-12, PAR-13 and PAR-14 came out of it, and the owner asked for all three |
+| 2026-12-29 | PAR-12, PAR-13 and PAR-14 built, tests first and attacked. Not seen in a real session yet |
+| 2026-12-29 | PAR-12, PAR-13 and PAR-14 merged (#50 to #52). PAR-15 built, tests first and attacked; the attack also found that `git diff --output` could empty a locked test, now closed |
+| 2026-12-29 | PAR-07, PAR-08 and PAR-09 written as [one page](parallel-chats.md), with what the trial added: ignored files a new folder lacks, and changing the design with slices open |

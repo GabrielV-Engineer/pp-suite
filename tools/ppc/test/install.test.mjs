@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -869,4 +869,59 @@ test('plan: captures ignored but already in git are said, with the command that 
   assert.equal(spawnSync('sh', ['-c', command], { cwd: dir }).status, 0);
   assert.ok(existsSync(join(dir, '.sddpp/ui-checks/SL-001/SCR-01.png')), 'the file stays on disk');
   assert.equal(spawnSync('git', ['ls-files', '.sddpp/ui-checks'], { cwd: dir, encoding: 'utf8' }).stdout, '');
+});
+
+// ── the hooks do not depend on the project's .venv (docs/parallel-plan.md, PAR-13) ─────
+// Spec Kit writes `.venv/bin/python` when the project has one. git does not copy it to a new worktree, and the path is relative, so from a
+// subfolder it is not found either: the hook cannot start, Claude Code goes on with the call, and the guard is off without a word.
+const venvSettings = (python = '.venv/bin/python') => JSON.stringify({
+  permissions: { allow: ['Bash(ls:*)'] },
+  hooks: {
+    PreToolUse: [
+      { matcher: '*', hooks: [{ type: 'command', command: `${python} "\${CLAUDE_PROJECT_DIR}/.specify/events.py" speckit.sddpp-guard.pre-tool pre_tool_use 60`, timeout: 65, __speckit_event__: true }] },
+      { matcher: 'Bash', hooks: [{ type: 'command', command: '.venv/bin/python tools/own_hook.py' }] },
+    ],
+    SessionStart: [{ matcher: '*', hooks: [{ type: 'command', command: `${python} "\${CLAUDE_PROJECT_DIR}/.specify/events.py" speckit.sddpp-cycle.session-start session_start 60`, timeout: 65, __speckit_event__: true }] }],
+  },
+}, null, 2);
+const commands = (text) => Object.values(JSON.parse(text).hooks).flat().flatMap((e) => e.hooks).map((h) => h.command);
+
+test('withPortableHooks: our hooks run with the machine\'s Python, and nothing else changes', () => {
+  const before = venvSettings();
+  const after = withPortableHooks(before);
+  assert.deepEqual(commands(after).map((c) => c.split(' ')[0]), ['python3', '.venv/bin/python', 'python3']);
+  assert.equal(after.replaceAll('"python3 ', '".venv/bin/python ').trim(), before, 'a hook of the project, the tags and the permissions stay');
+  assert.equal(withPortableHooks(after), after, 'a second run changes nothing');
+  assert.deepEqual(commands(withPortableHooks(venvSettings('.venv/Scripts/python.exe'))).map((c) => c.split(' ')[0]), ['python', '.venv/bin/python', 'python']);
+  assert.equal(withPortableHooks(JSON.stringify(SPECKIT_SETTINGS)), JSON.stringify(SPECKIT_SETTINGS));
+  assert.equal(withPortableHooks(''), '');
+  fails(() => withPortableHooks('{ "hooks": '), /settings\.json.*not valid JSON/);
+});
+
+test('init: a guard that runs with the .venv is reported, and --apply changes it even with nothing else to do', (t) => {
+  const dir = project(t, { specify: true });
+  const settings = join(dir, '.claude/settings.json');
+  writeFileSync(settings, venvSettings());
+  const p = plan(dir, env(machine(installed)));
+  assert.equal(check(p, 'hook-python').status, 'differs');
+  assert.match(check(p, 'hook-python').label, /worktree/);
+  assert.equal(p.steps.find((s) => s.id === 'hook-python').done, false);
+  writeFileSync(settings, withPortableHooks(venvSettings()));
+  const q = plan(dir, env(machine(installed)));
+  assert.equal(check(q, 'hook-python').status, 'ok');
+  assert.equal(q.steps.find((s) => s.id === 'hook-python').done, true);
+});
+
+test('apply: in a project with a .venv, what Spec Kit writes during the install is changed in the same run', (t) => {
+  const fresh = project(t);
+  mkdirSync(join(fresh, '.venv/bin'), { recursive: true });
+  const run = (command) => {
+    if (command.join(' ').includes('extension add')) {
+      mkdirSync(join(fresh, '.claude'), { recursive: true });
+      writeFileSync(join(fresh, '.claude/settings.json'), venvSettings());
+    }
+    return { status: 0, stderr: '' };
+  };
+  apply(fresh, env(machine()), { run });
+  assert.ok(!commands(readFileSync(join(fresh, '.claude/settings.json'), 'utf8')).some((c) => /^\.venv.*sddpp/.test(c)));
 });

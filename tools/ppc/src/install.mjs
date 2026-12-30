@@ -82,6 +82,23 @@ export function withCompactHook(text) {
   return `${JSON.stringify({ ...data, hooks }, null, 2)}\n`;
 }
 
+const VENV_PYTHON = /^\.venv\/(bin\/python|Scripts\/python\.exe)(?= .* speckit\.sddpp-)/;
+
+/**
+ * The settings with pp-suite's hooks run by the machine's Python. Spec Kit writes `.venv/bin/python` when the project has one, a relative path to
+ * a folder git does not copy: in a new worktree, or in a session that moved to a subfolder, the hook cannot start, and Claude Code goes on
+ * with the call as if there were no guard. The scripts need the standard library only. Each command is changed in place, as text.
+ */
+export function withPortableHooks(text) {
+  if (!String(text ?? '').trim()) return text;
+  try {
+    JSON.parse(text);
+  } catch {
+    fail('.claude/settings.json is not valid JSON; fix it by hand first, since the hooks in it cannot be read');
+  }
+  return text.replace(/"(?:[^"\\]|\\.)*"/g, (string) => `"${string.slice(1).replace(VENV_PYTHON, (_, exe) => (exe.startsWith('bin') ? 'python3' : 'python'))}`);
+}
+
 const ANSWER_SCRIPTS =['.specify/extensions/sddpp-guard/scripts/python/record_answer.py', '.specify/extensions/sddpp-guard/scripts/python/ledger.py'];
 const ANSWER_HOOK_NAME = 'speckit.sddpp-guard.record-answer';
 // `/pp`: the one command a person types. It is not a Spec Kit command, so it is written into the project directly.
@@ -234,6 +251,14 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   const compactHook = settingsText.includes(COMPACT_HOOK_COMMAND.replaceAll('"', '\\"')) || settingsText.includes(COMPACT_HOOK_COMMAND);
   add({ id: 'compact-hook', label: 'the compaction hook is registered (tells a compaction summary to keep the slice in progress)', status: compactHook && existsSync(join(root, COMPACT_SCRIPT)) ? 'ok' : 'missing', fix: 'ppc init --apply --update' });
 
+  let venvHooks = false;
+  try {
+    venvHooks = withPortableHooks(settingsText) !== settingsText;
+  } catch {
+    // not JSON: the step that writes it says so
+  }
+  add({ id: 'hook-python', label: 'the hooks run with the machine\'s Python, so the guard also works in a new worktree and from a subfolder', status: venvHooks ? 'differs' : 'ok', ...(venvHooks ? { found: "the project's .venv, which is not there: the guard does not start, and nothing says so", fix: 'ppc init --apply' } : {}) });
+
   const ppSource = readFileSync(join(suite, PP_SKILL_SOURCE), 'utf8');
   const ppTarget = join(root, PP_SKILL_TARGET);
   const ppThere = existsSync(ppTarget);
@@ -275,6 +300,8 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     ...shorts.map((sk, i) => ({ id: `short-${sk.name}`, title: `Install /${sk.name}`, target: shortTarget(sk.name), content: sk.content, mode: 0o644, done: shortStatus[i] === 'ok' || (shortStatus[i] === 'differs' && !update) })),
     // merged when it runs, not when planned: the extension steps above write Spec Kit's hooks into the same file
     { id: 'compact-hook', title: 'Register the compaction hook in .claude/settings.json (Spec Kit cannot: it has no compaction event)', target: settingsPath, merge: withCompactHook, mode: 0o644, done: compactHook },
+    // Spec Kit writes the .venv path in the extension steps, when the project has one
+    { id: 'hook-python', title: "Run pp-suite's hooks with the machine's Python, not the project's .venv", target: settingsPath, merge: withPortableHooks, mode: 0o644, done: !venvHooks && !(extensionsPending && existsSync(join(root, '.venv'))) },
   ];
   // `.sddpp/uses.jsonl` names the skills and MCP servers that were used (docs/tools.md); a server's name can say something about its owner
   // and the repository may be public, so it stays out of git. Written as a diff the person reviews, like everything `init` does.

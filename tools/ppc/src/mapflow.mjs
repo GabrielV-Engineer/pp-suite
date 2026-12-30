@@ -85,7 +85,7 @@ const CLI = fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url));
 const MARK_LIFETIME_MS = 10 * 60 * 1000;
 
 /**
- * Start `ppc map --html` in the background, unless a run started in the last ten minutes has not finished (a drawing removes the
+ * Start `ppc map --html --page-only` in the background (the page, not the map.md that git tracks), unless a run started in the last ten minutes has not finished (a drawing removes the
  * mark when it ends, whether it worked or not). Returns whether it started one. `spawnFn` is for the tests.
  */
 export function startRedraw(root, { spawnFn = spawnDetached } = {}) {
@@ -102,7 +102,7 @@ export function startRedraw(root, { spawnFn = spawnDetached } = {}) {
   }
   mkdirSync(dirname(mark), { recursive: true });
   writeFileSync(mark, `${process.pid}\n`);
-  spawnFn(process.execPath, [CLI, 'map', '--html', root]);
+  spawnFn(process.execPath, [CLI, 'map', '--html', '--page-only', root]);
   return true;
 }
 

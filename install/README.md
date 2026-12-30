@@ -18,7 +18,8 @@ What `--apply` does, in order, skipping what is already done (the last step writ
 --non-interactive --integration claude`; `specify extension add <path> --dev` for `architect-pp`, `sddpp-guard` and `sddpp-cycle`;
 the removal of the ten Spec Kit skills this flow does not use (`specify`, `plan`, `tasks`, `implement`, `clarify`, `analyze`, `checklist`, `constitution`, `converge`, `taskstoissues`; the change shows in git, and the reasons are in [speckit-skills-review](../docs/speckit-skills-review.md)); and, only with `--shim`, a two-line shell script that runs this
 checkout of ppc. The compaction hook (`PreCompact`) is written by `ppc init` itself, merged into `.claude/settings.json` when the step
-runs, since Spec Kit has no compaction event; a settings file that is not valid JSON is refused, not overwritten. When the project's
+runs, since Spec Kit has no compaction event; a settings file that is not valid JSON is refused, not overwritten. Spec Kit writes the other hooks with the project's `.venv/bin/python` when there is one; `ppc init` changes them
+to `python3`, because git does not copy `.venv` to a new worktree and the relative path is not found from a subfolder: the hook would not start, and Claude Code goes on without it. When the project's
 CI standard is `github` (`.sddpp/standards.yaml`), it writes `.github/workflows/pp.yml` once: the workflow checks out the project
 with its whole history and pp-suite at the commit `ppc init` ran from (so that commit must be on GitHub), and runs
 `ppc validate .` and `ppc check-git .`. A workflow that exists is never overwritten; GitLab is not written.

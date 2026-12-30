@@ -12,7 +12,7 @@ import { generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
-import { slicesElsewhere } from './worktrees.mjs';
+import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
@@ -368,7 +368,7 @@ export function decideAddition(root, id, { decision, by, reason, acceptRecommend
 /**
  * HUMAN ONLY: say that the person read what changed in the design since the slices were planned. A change request raises the design
  * revision; nothing may update `blueprint_revision` of a slice but the reader saying they read it. `ids` names slices, `all` takes
- * every unfinished slice that is behind. Signs what it changes (who, when, which revision), and check-git's C15 asks for that signature.
+ * every unfinished slice that is behind, except those open or closed in another worktree, which are reread there. Signs what it changes (who, when, which revision), and check-git's C15 asks for that signature.
  */
 export function reread(root, { ids = [], all = false, by } = {}) {
   if (!by || !by.trim()) fail('no name to record: set one with `git config user.name "<your name>"` or pass --by <name>');
@@ -376,10 +376,12 @@ export function reread(root, { ids = [], all = false, by } = {}) {
   return transact(root, () => {
     const model = loadValid(root);
     const revision = model.blueprint.data.revision;
-    const behind = model.slices.filter((s) => !['done', 'dropped'].includes(s.data.status) && s.data.blueprint_revision < revision);
+    const { here: behind, elsewhere } = behindDesign(model);
+    const apart = `${whereabouts(elsewhere)}: read it there, once this design is brought in`;
     let chosen;
     if (all) {
       chosen = behind;
+      if (!chosen.length && elsewhere.length) fail(`nothing to read here: ${apart}`);
       if (!chosen.length) fail(`nothing to read: no unfinished slice is behind the design (revision ${revision})`);
     } else {
       if (!ids.length) fail(behind.length ? `say which: ${behind.map((s) => s.data.id).join(', ')}, or --all` : 'say which slices, or --all; none is behind the design right now');
@@ -387,6 +389,8 @@ export function reread(root, { ids = [], all = false, by } = {}) {
         const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
         if (['done', 'dropped'].includes(entry.data.status)) fail(`${id} is ${entry.data.status}: there is nothing left to plan against the design`);
         if (entry.data.blueprint_revision >= revision) fail(`${id} is already at the current revision (${revision})`);
+        const other = elsewhere.find((e) => e.slice === id);
+        if (other) fail(`${whereabouts([other])}: read it there, once this design is brought in; from here the two folders would change the same file`);
         return entry;
       });
     }
@@ -399,7 +403,7 @@ export function reread(root, { ids = [], all = false, by } = {}) {
       });
     }
     ensureValid(root);
-    return { revision, reread: chosen.map((s) => s.data.id) };
+    return { revision, reread: chosen.map((s) => s.data.id), ...(all && elsewhere.length ? { elsewhere } : {}) };
   });
 }
 
