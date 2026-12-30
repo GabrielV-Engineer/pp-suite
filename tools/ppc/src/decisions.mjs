@@ -655,9 +655,11 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
   }
   const change = model.changeRequests.find((c) => c.data.id === id)?.data;
   if (change?.status === 'open') {
+    // only a slice in progress is waiting for the answer; between slices nothing is paused
+    const building = model.slices.some((s) => s.data.status === 'in_progress');
     return { questions: [{ question: `${id} "${change.title}": change the design as proposed?`, header: 'Change', multiSelect: false, options: [
-      choose('Yes, accept it', `ppc decide-change ${id} --accept`, 'The design is revised as proposed, then the paused slice continues'),
-      choose('No, reject it', `ppc decide-change ${id} --reject --reason "${REJECT_REASON}"`, 'The design stays as it is; the slice goes on without the change'),
+      choose('Yes, accept it', `ppc decide-change ${id} --accept`, `The design is revised as proposed${building ? ', then the paused slice continues' : ''}`),
+      choose('No, reject it', `ppc decide-change ${id} --reject --reason "${REJECT_REASON}"`, `The design stays as it is${building ? '; the slice goes on without the change' : ''}`),
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
