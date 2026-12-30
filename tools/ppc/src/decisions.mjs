@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { payProblem, screenApproved, redrawFirst } from './policy.mjs';
+import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
@@ -585,7 +586,18 @@ export function askFor(model, id, options = {}) {
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
 }
 
+/** The panel question that starts a deploy or goes back. The deploy names its commit, so what runs is what the person read about. */
+function askRelease(model, id) {
+  const { problem, question, commit } = id === 'deploy' ? deployQuestion(model.root, model) : rollbackQuestion(model.root, model);
+  if (problem) throw new DecisionError(problem);
+  const yes = id === 'deploy'
+    ? choose('Yes, deploy it', `ppc deploy ${short(commit)}`, 'It runs now, and how it ends is recorded with your name')
+    : choose('Yes, go back', 'ppc rollback', 'It runs now, and how it ends is recorded with your name');
+  return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
+}
+
 function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, deploy, verify, rollback, ready } = {}) {
+  if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
   if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready });
