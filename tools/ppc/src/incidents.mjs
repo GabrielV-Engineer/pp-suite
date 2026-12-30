@@ -241,8 +241,8 @@ export function incidentsFact(root, model, now = Date.now()) {
   const look = lastLook(root);
   const why = look === null ? 'nobody has looked at the errors in service yet'
     : last && Date.parse(last.at) > look ? 'a version went into service after the last look at the errors'
-    : last && look - Date.parse(last.at) < SOON * MINUTE && now - Date.parse(last.at) >= SOON * MINUTE ? 'the only look at the errors of the version in service was in its first minutes'
-    : now - look > DAY ? 'the last look at the errors in service was more than 24 hours ago' : null;
+    : now - look > DAY ? 'the last look at the errors in service was more than 24 hours ago'
+    : last && look - Date.parse(last.at) < SOON * MINUTE && now - Date.parse(last.at) >= SOON * MINUTE ? 'the only look at the errors of the version in service was in its first minutes' : null;
   return why ? { incidents: { command: '/pp-incidents', why } } : {};
 }
 
