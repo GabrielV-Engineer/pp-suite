@@ -19,7 +19,7 @@ Follow it in order the first time; later, jump to the step you need.
 | **Prepare** | [1. Install pp-suite](#step-1-install-pp-suite) |
 | **Design** | [2. Tell your idea](#step-2-tell-your-idea) · [3. Keep what you asked for](#step-3-keep-what-you-asked-for) · [4. Approve the screens](#step-4-approve-the-screens) · [5. Choose the rules and the tools](#step-5-choose-the-rules-and-the-tools) |
 | **Build** | [6. Split it into slices](#step-6-split-it-into-slices) · [7. Build the first one](#step-7-build-the-first-one) · [8. Close it and decide the debt](#step-8-close-it-and-decide-the-debt) · [9. Change the design](#step-9-change-the-design) |
-| **Live with it** | [10. Come back after a pause](#step-10-come-back-after-a-pause) · [11. Fix a bug](#step-11-fix-a-bug) · [12. Work your way](#step-12-work-your-way) · [13. Build two slices at once](#step-13-build-two-slices-at-once) · [14. Ask if it can go live](#step-14-ask-if-it-can-go-live) |
+| **Live with it** | [10. Come back after a pause](#step-10-come-back-after-a-pause) · [11. Fix a bug](#step-11-fix-a-bug) · [12. Work your way](#step-12-work-your-way) · [13. Build several slices at once](#step-13-build-several-slices-at-once) · [14. Ask if it can go live](#step-14-ask-if-it-can-go-live) |
 | **When you need it** | [What to say, and when](#what-to-say-and-when) · [When something gets stuck](#when-something-gets-stuck) · [Commands at a glance](#commands-at-a-glance) · [Costs and limits](#costs-and-limits) |
 
 ```mermaid
@@ -252,7 +252,8 @@ own work.
   <img src="images/how-size.png" width="760" alt="A panel says the slice can close only with an exception to the size budget, gives the reason and asks whether to record it.">
 </p>
 
-Each slice has a limit of 200 lines of production code, so that you can review it. Going over is not forbidden, but it needs your yes.
+Each slice has a limit of 200 lines of production code, so that you can review it. Tests and
+documentation do not count. Going over is not forbidden, but it needs your yes.
 
 **What to choose.** Accept if the slice is one single thing and splitting it would leave halves that do nothing. Say no if the reason
 mixes two features. In the shop, 3 of 12 slices went over.
@@ -419,43 +420,69 @@ locked.
 
 **Underneath:** [two cycles](how-it-works.md#two-cycles-light-and-strict) and [practices](how-it-works.md#practices)
 
-### Step 13. Build two slices at once
+### Step 13. Build several slices at once
 
-**What happens.** Two chats work at the same time, each in its own folder. You create the folder and join the work; pp-suite keeps
-the two from building the same slice. If one slice at a time is enough for you, skip this step.
+**What happens.** Two or three chats work at the same time, each in its own folder. You create the folders and join the work; pp-suite
+keeps two chats from building the same slice. If one slice at a time is enough for you, skip this step.
 
-**What you do.** Choose two slices that touch different parts. The shop used SL-008 (messages in the form) and SL-011 (the door
-list). Make a second folder with git, and install the project's dependencies in it. Git does not copy ignored files such as `.env`:
-copy them by hand if you have any.
+**What you do.** Choose slices that touch different parts, and commit what is pending: a new folder starts from a commit. Start with
+two, because every chat stops to ask you things. `ppc next` lists what is ready.
 
-```bash
-git worktree add ../ticket-shop-door-list -b door-list
-cd ../ticket-shop-door-list && npm ci
-```
-
-Open Claude Code in each folder and name the slice: `/pp SL-008` in one, `/pp SL-011` in the other.
-
-When the second slice closes, join it from the first folder, run the tests and remove the extra folder:
+**1. Make a folder for each slice.** Keep the first folder on the main branch and build in the others, so that each slice can receive what
+another one finished:
 
 ```bash
-git merge door-list
-npm test
-git worktree remove ../ticket-shop-door-list
+git worktree add ../ticket-shop-SL-008 -b slice/SL-008 main
+git worktree add ../ticket-shop-SL-011 -b slice/SL-011 main
 ```
 
-**What to expect.** Before it closes, a slice brings in what the other finished. In the shop git found no conflict in the code, and
-**two tests still broke**: one slice had changed a function the other one used. The agent fixed its test setup and showed it to
-the owner.
+**2. Bring what git leaves out.** Tests can fail in a new folder for this reason alone:
 
-**If the design changes meanwhile.** Change it in one folder only. The slice open in the other folder receives the change when it brings the
-main branch in, and you confirm it there. If the change touches what that slice is building, close the slice first. The shop met a
-conflict here, in the record of the second slice; pp-suite has since been changed to avoid it.
+| Missing | What to do |
+|---|---|
+| Dependencies (`node_modules`, `.venv`) | Install them in the new folder, for example with `npm ci` |
+| `.env` and other ignored settings | Copy them |
+| Large ignored files, such as models or test data | Link them: `ln -s <first folder>/data/models data/models`. If `git status` shows the link, remove it before the slice closes |
 
-Before you remove the folder, look at the screenshots of that slice: they are not in git, and they go with it.
+**3. Open one chat in each folder,** each in its own window, and name the slice: `/pp SL-008` in one, `/pp SL-011` in the other. Two chats
+in one window share a folder, and the second one would find the first one's slice.
+
+**4. Join each slice as soon as it closes,** from the first folder. The next one to close then brings it in and tests with it:
+
+```bash
+git merge --no-ff slice/SL-008
+ppc check-git
+```
+
+If your project joins through pull requests, open one for the branch instead.
+
+**5. Remove its folder.** Look at the screenshots of the real app first, in `.sddpp/ui-checks/`: they are not in git, and they go with the
+folder without a warning.
+
+```bash
+git worktree remove ../ticket-shop-SL-008
+git branch -d slice/SL-008
+```
+
+**What to expect.** Before it closes, a slice brings in what the others finished and runs all the tests. If git finds a conflict, the
+agent settles it only in the generated map (`.sddpp/map/map.md`). For any other file it stops and tells you.
+
+The shop built SL-008 (messages in the form) and SL-011 (the door list) together, with one extra folder instead of two. Git found no conflict
+in the code, and **two tests still broke**: one slice had changed a function the other one used. The agent fixed its test setup and showed
+it to the owner.
+
+**What the folders share.** The ports, a local database, the clipboard and the screen are the same for all of them. So is `git stash`: a chat
+can see and drop what another one saved.
+
+**If the design changes meanwhile.** Change it in one folder only, and commit it to the main branch. A slice open in another folder receives
+the change when it brings the main branch in, and you confirm it there. If the change touches what that slice is building, close the slice
+first. The shop met a conflict here; pp-suite was changed, and a later trial with two real chats showed the fix working.
 
 **How you know it went well.** All the tests pass on the main branch, and `ppc check-git` reports 0 errors.
 
-**The whole recipe,** with what git leaves out and how to work with three chats: [several chats at once](parallel-chats.md).
+**With `claude --worktree`.** It also makes the folder, but it starts from the branch on the remote. If you have closed slices you have not
+pushed, use the command above, or set `worktree.baseRef` to `head` in Claude Code's settings. A `.worktreeinclude` file copies ignored
+files for you, but only into the folders Claude Code makes.
 
 **Underneath:** [one session, one state](how-it-works.md#one-session-one-state)
 
@@ -592,6 +619,7 @@ You do not need to say whether it is a bug, a design change or a new slice. That
 | **It asks you to type a command starting with `!`** | It is not allowed to do that step itself | Ask what the command does, then type it |
 | **You answered, and it asks again** | Only a clear choice counts as an approval. In the shop, `/pp` typed into a panel was not taken as a yes | Pick an option |
 | **A step does not move for several minutes** | A tool is probably waiting. In the shop, a screenshot tool looked for a browser that was not installed | Press `Esc`, say what you saw and suggest another way |
+| **The guard does not start in a new folder.** Nothing on the screen says so | The project was set up before 2026-12-29 and has a `.venv`, which git does not copy | In the first folder, run `ppc init --update --apply` and commit the result |
 | **A tool cannot run** | It needs something you do not have. The security review skill needs a remote repository, for example | Read what the agent did instead: it says so at the close |
 | **You are lost** | It happens | `ppc next` |
 

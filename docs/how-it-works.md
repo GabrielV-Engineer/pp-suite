@@ -86,7 +86,8 @@ Writing a rule down does not make it happen. pp-suite holds each one at one of t
 | **A check in `ppc`** | Refuses to go on, or fails later in CI | A slice over its size limit does not close without your yes |
 | **Text** | The agent reads it and follows it | How test names are written |
 
-The first two do not depend on the agent's memory. The third does. [What enforces each rule](enforcement.md) lists them all, with the
+The first two do not depend on the agent's memory. The third does. If a hook cannot start, Claude Code goes on without it; `ppc init`
+reports the known case, a hook that depends on the project's `.venv`. [What enforces each rule](enforcement.md) lists them all, with the
 known ways around them.
 
 ---
@@ -109,7 +110,8 @@ database, then all the logic, then all the screens.
 The first slice is the **skeleton**: almost no features, but every part connected. In the shop it was an empty page that read from a real
 database.
 
-The size limit protects your attention, not the computer's: it is about how much a person can review with care.
+The size limit protects your attention, not the computer's: it is about how much a person can review with care. Tests and documentation do
+not count. A document counts only when the design says a component owns it, such as a prompt the product ships.
 
 ```mermaid
 flowchart LR
@@ -225,19 +227,22 @@ said what should happen.
 
 ### One session, one state
 
-*Behind [step 13](how-to-use.md#step-13-build-two-slices-at-once).*
+*Behind [step 13](how-to-use.md#step-13-build-several-slices-at-once).*
 
 Each folder (a git worktree) has its own slice in progress and its own locks. What the two share is git, so pp-suite looks at the other
 folders to keep them apart: it does not offer a slice that is open or closed in another one, and it does not give the same number to two
-design changes.
+design changes or two debts. This works between folders on the same computer, not between two clones.
 
 It does not join the work for you. Before the audit, the agent brings in the main branch and runs all the tests again, because **git compares
 lines, not behavior**: two changes can fit together line by line and still break each other.
 
 A design change crosses folders the same way, through git. The confirmation that a slice still fits is written in that slice's own file, so
 `ppc reread` leaves out a slice that is open in another folder: it is confirmed there. In the shop both folders wrote that file, and the two
-versions collided. The fix has tests and has not been seen in a real session yet. What was tried, and what came out of it, is in the
-[plan for parallel work](parallel-plan.md).
+versions collided, so `ppc` was changed.
+
+**What was tried.** On 2026-12-29 three chats, and later two, built five light slices of a real project, and all five closed. The second
+trial showed that fix working. Not tried: strict slices with real chats, more than three chats, and two people. What went wrong, and what
+changed because of it, is in the [plan for parallel work](parallel-plan.md#what-the-trial-with-real-chats-showed).
 
 ### What the release check does not know
 

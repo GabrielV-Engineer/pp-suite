@@ -32,7 +32,7 @@ Kit's, so that someone who knows Spec Kit or OpenSpec finds their way:
 paid for by every later slice; the rest run at the session's effort. Claude Code applies a skill's `effort` when the model invokes it
 (2.1.295); it does not apply a skill's `model`, so none is set. Whether high effort makes these better is not measured.
 
-To build two or three slices at the same time, each chat in its own folder: [several chats at once](parallel-chats.md).
+To build two or three slices at the same time, each chat in its own folder: [step 13 of how to use it](how-to-use.md#step-13-build-several-slices-at-once).
 
 ## The `ppc` command line
 

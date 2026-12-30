@@ -163,7 +163,8 @@ So, can the ticket shop go live? Its features are finished, but not everything i
 - **Your level of rigor.** Tests and code together for most work, or strict TDD, with the tests you approved locked, for the risky
   parts.
 - **Your pace.** Go one slice per session, starting each chat clean, or build two at once, each in its own chat and git worktree.
-  Working in parallel is still manual: you create the worktree and join the branches ([what we tried](docs/parallel-spike.md)).
+  Working in parallel is still manual: you create the worktree and join the branches
+  ([how to do it](docs/how-to-use.md#step-13-build-several-slices-at-once)).
 
 ## Which one should you choose?
 

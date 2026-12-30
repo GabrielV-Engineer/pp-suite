@@ -168,7 +168,7 @@ Entonces, ¿puede abrir la tienda de entradas? Sus funciones están terminadas, 
   delicado.
 - **Tu ritmo.** Ve rebanada por rebanada, con un chat limpio en cada una, o construye dos a la vez, cada una en su chat y su
   worktree de git. El trabajo en paralelo todavía es manual: tú creas el worktree y unes las ramas
-  ([lo que probamos](docs/parallel-spike.md)).
+  ([cómo se hace](docs/how-to-use.md#step-13-build-several-slices-at-once)).
 
 ## ¿Cuál te conviene?
 

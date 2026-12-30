@@ -209,9 +209,8 @@ a design raised on a branch no worktree has checked out: there, `C14` still repo
 
 ## Improvements
 
-**Written on 2026-12-29** as a page of its own, [several chats at once](parallel-chats.md), because the README session still had `docs/how-to-use.md` in hand. Left for
-that session, with the owner's approval: a link from the README, and one from the tutorial's step on two slices, whose advice never to change the design with two slices
-open is older than PAR-12.
+**Written on 2026-12-29** as a page of its own, because the README session still had `docs/how-to-use.md` in hand. That session then moved it into the
+tutorial, as [step 13](how-to-use.md#step-13-build-several-slices-at-once), and removed the page, so that the recipe is in one place. The README links to that step.
 
 **PAR-07, what the page would say.** It belongs in `docs/how-to-use.md`, which another session is editing, with a link from `README.md` and `README.es.md`
 if the owner approves the text. **None of the three was touched here.**
@@ -316,5 +315,5 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | Trial with real chats, in two projects. PAR-12, PAR-13 and PAR-14 came out of it, and the owner asked for all three |
 | 2026-12-29 | PAR-12, PAR-13 and PAR-14 built, tests first and attacked. Not seen in a real session yet |
 | 2026-12-29 | PAR-12, PAR-13 and PAR-14 merged (#50 to #52). PAR-15 built, tests first and attacked; the attack also found that `git diff --output` could empty a locked test, now closed |
-| 2026-12-29 | PAR-07, PAR-08 and PAR-09 written as [one page](parallel-chats.md), with what the trial added: ignored files a new folder lacks, and changing the design with slices open |
+| 2026-12-29 | PAR-07, PAR-08 and PAR-09 written as one page, now [step 13 of the tutorial](how-to-use.md#step-13-build-several-slices-at-once), with what the trial added: ignored files a new folder lacks, and changing the design with slices open |
 | 2026-12-29 | PAR-07 to PAR-09 and PAR-15 merged (#53, #54). A second trial with two real chats: both slices closed, no conflict and no refusal |
