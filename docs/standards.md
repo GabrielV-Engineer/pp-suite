@@ -150,6 +150,19 @@ clone; squashed, 10 (`C01`), and 0 once `refs/pp` is pushed and fetched. **Not s
 repository stood in for them), the collapsed files in a real pull request, and whether an agent keeps to one commit for the records in a real
 session.
 
+### A pull request per slice
+
+Added 2026-12-30, from the [operations pilot](operations.md). With `branch-per-slice-pr`, `/pp-pr` opens the pull request **as a draft before
+the slice closes**: it waits for CI, fixes what is red in the code (three tries, never the test), and only then the slice is closed, so
+those fixes are in the audit. After the close it puts the audit in the description and asks you whether to merge. If the session ends
+in the middle, `/pp` goes back to it: the audit runs `/pp-pr` again, and `ppc next` names it while a closed slice's branch is checked out.
+
+Choosing this answer is what lets the agent push the slice's branch and open the draft without asking each time. Merging is always yours.
+
+It needs `gh` on GitHub or `glab` on GitLab, and works while a session is open. Claude Code's `/steward` cannot take its place: it
+does not start in a project with the guard's hook. **Not seen:** `/pp-pr` itself in a real session (the pilot did its steps by hand), and
+GitLab.
+
 ## Not built yet
 
 - Running the GitLab pipeline on GitLab. `ppc init` writes the workflow once, `.github/workflows/pp.yml` for `github` and

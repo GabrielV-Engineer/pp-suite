@@ -311,6 +311,27 @@ function commitsBySlice(root) {
   return bySlice;
 }
 
+/**
+ * C16: the history says a slice was closed (`chore(SL-…): close slice`) and its record says it was not: `ppc finish` refused, or never ran.
+ * Read against the record as it is now, so closing the slice settles it without rewriting history.
+ */
+function falseCloses(model, root) {
+  let log;
+  try {
+    log = git(root, ['log', '--format=%h%x01%s', 'HEAD']);
+  } catch {
+    return []; // no repository, or no commit yet
+  }
+  const said = new Map(); // slice id to the newest commit that says it is closed
+  for (const line of log.split('\n')) {
+    const [sha, subject] = line.split('\x01');
+    const id = /^chore\((SL-\d+)\): close slice$/.exec(subject ?? '')?.[1];
+    if (id && !said.has(id)) said.set(id, sha);
+  }
+  return model.slices.filter(({ data: s }) => said.has(s.id) && !['done', 'dropped'].includes(s.status)).map(({ file, data: s }) => ({ rule: 'C16', severity: 'error', file,
+    message: `${s.id}: ${said.get(s.id)} says the slice is closed, but its status is ${s.status}: close it with ppc finish and commit the record again` }));
+}
+
 export function checkGit(model, root, { tips = new Map() } = {}) {
   const out = [];
   const add = (rule, file, message, severity = 'error') => out.push({ rule, severity, file, message });
@@ -421,5 +442,6 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
   }
   out.push(...blueprintChanges(model, root));
   out.push(...unsignedRereads(model, root));
+  out.push(...falseCloses(model, root));
   return out;
 }

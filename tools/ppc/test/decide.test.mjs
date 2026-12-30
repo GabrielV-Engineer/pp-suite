@@ -517,3 +517,11 @@ test('CLI: ppc show links the audit input only when it is there', (t) => {
   r.write({ '.sddpp/audit-input.json': '{}\n' });
   assert.match(show(), /\[\.sddpp\/audit-input\.json\]\(\.sddpp\/audit-input\.json\)/);
 });
+
+test('ask: a change request speaks of the slice that waits only when one is in progress', (t) => {
+  const r = repo(t);
+  const says = () => askFor(loadProject(r.dir), 'CR-0001').questions[0].options.map((o) => o.description).slice(0, 2);
+  assert.deepEqual(says(), ['The design is revised as proposed', 'The design stays as it is'], 'nothing is being built');
+  start(r.dir, 'SL-001');
+  assert.deepEqual(says(), ['The design is revised as proposed, then the paused slice continues', 'The design stays as it is; the slice goes on without the change']);
+});

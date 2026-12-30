@@ -373,8 +373,8 @@ the chat was cleared, and the promise went with it. If something is pending, ask
 | The code does not do what the design says | To plan the fix |
 | The design never said what should happen | First to change the design, then to plan the fix |
 
-This was the second case. It took four clicks: accept the change, confirm that the other slices still fit, write the fix and start it. The
-fix was 6 lines.
+This was the second case. It took four clicks: accept the change, confirm that the other slices still fit, write the fix and start it.
+Since then, a single fix is written without asking, so it takes three. The fix was 6 lines.
 
 **How you know it went well.** Git shows two commits: first a test that fails because of the bug, then the code that makes it pass.
 
@@ -505,8 +505,8 @@ ppc release-check
   <img src="images/how-release-check.png" width="760" alt="The output of ppc release-check: features, bugs, debt, tests and contract pass; code maturity is still to settle.">
 </p>
 
-**What to choose.** Settle every ✗, or decide knowingly to go on without it. Then read "Worth a look". Debt you left for "before the site
-is online" is only counted there, so read the open entries in `.sddpp/debt.yaml`.
+**What to choose.** Settle every ✗, or decide knowingly to go on without it. Then read "Worth a look". It names the debt you left open and
+when it falls due: `DEBT-WEB-004` says "before the site is put online", so this is its moment.
 
 **How you know it went well.** There is nothing left to settle, and you have checked by yourself the last list: backups, servers,
 permissions, real load and legal duties. pp-suite does not look at those.

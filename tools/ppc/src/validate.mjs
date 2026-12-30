@@ -63,6 +63,7 @@ export const RULES = {
   C15: 'A commit moves an existing slice to a newer design revision without the signature ppc reread writes.',
   C14: 'After a slice has started, a commit changes the blueprint without raising its revision, or raises it with no change request or cut a person decided.',
   C13: 'A light-cycle fix slice changes production code before a commit of its own that adds the test reproducing the bug.',
+  C16: 'A commit says a slice is closed (chore(SL-…): close slice) and the slice is not done.',
   A01: 'An ADR lacks a required section.',
   W01: 'A work slice does not state what it leaves out of scope.',
   W02: 'Evidence has expired and must be re-checked.',

@@ -95,6 +95,20 @@ test('debt: a high cost of waiting holds it up until it is paid or a person acce
   assert.ok(p.facts().warnings.some((w) => /1 medium/.test(w)));
 });
 
+test('debt: each entry with a lower cost of waiting is named with when it falls due, the dearer first', (t) => {
+  const p = finished(t);
+  const list = p.model.debt[0].data.entries;
+  const base = { ...list[0] };
+  const entry = (n, level, over) => ({ ...base, id: `DEBT-BE-${100 + n}`, status: 'open', paid_by: undefined, trigger: `Before event ${n}.`, cost_of_delay: { level, rationale: 'x' }, ...over });
+  const named = () => p.facts().warnings.filter((w) => /DEBT-BE-/.test(w));
+  list.push(entry(1, 'low'), entry(2, 'medium', { status: 'scheduled', paid_by: 'SL-004' }), entry(3, 'low', { status: 'paid' }));
+  assert.deepEqual(named(), ['DEBT-BE-102 (medium, SL-004 pays it), due: Before event 2.', 'DEBT-BE-101 (low), due: Before event 1.']);
+  assert.deepEqual(blocking(p.facts()), [], 'naming it does not hold anything up');
+  for (let n = 4; n <= 8; n++) list.push(entry(n, 'low'));
+  assert.equal(named().length, 5);
+  assert.ok(p.facts().warnings.some((w) => /and 2 more.*\.sddpp\/debt\.yaml/.test(w)));
+});
+
 test('tests: a suite that failed at the last close holds it up; an older failure does not', (t) => {
   const p = finished(t);
   p.close('SL-007', { suite: { command: 'npm test', failed: 2 } });

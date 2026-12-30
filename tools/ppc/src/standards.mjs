@@ -36,7 +36,7 @@ export const STANDARDS = [
     choices: {
       trunk: 'Commit straight to the main branch',
       'branch-per-slice': 'One branch per slice (slice/<id>), merged with a merge commit, so git log --first-parent on the main branch reads one line per slice; never squashed, so ppc check-git still finds each commit',
-      'branch-per-slice-pr': 'One branch per slice, merged with a merge commit through a pull request whose description is the slice\'s audit; never squashed',
+      'branch-per-slice-pr': 'One branch per slice, merged with a merge commit through a pull request whose description is the slice\'s audit; never squashed. The agent pushes the branch and opens the request as a draft before the slice closes, so its CI is green first; merging it is always the person\'s',
       'branch-per-slice-squash': 'One branch per slice, squashed into one commit on the main branch; ppc finish keeps the audited commits under refs/pp/<id>, which has to be pushed for ppc check-git to find them',
     },
   },
@@ -163,6 +163,7 @@ export function branchAtStart(list, id, current) {
 /** Where the audited commits of a slice are kept when its branch does not reach the main branch as it is. */
 export const KEEP_REFS = 'refs/pp';
 export const keepRef = (id) => `${KEEP_REFS}/${id}`;
+export const byPullRequest = (list) => branchChoice(list) === 'branch-per-slice-pr';
 export const squashes = (list) => branchChoice(list) === 'branch-per-slice-squash';
 
 /** What `ppc finish` says about bringing the slice to the main branch, or undefined without a branch per slice. */
@@ -172,7 +173,7 @@ export function mergeAtFinish(list, { id, title }) {
   // the title goes into a shell command between double quotes
   const subject = `merge(${id}): ${String(title ?? '').replace(/["`$\\!]/g, '').replace(/\s+/g, ' ').trim()}`;
   if (choice === 'branch-per-slice-squash') return `After that commit: git push origin ${sliceBranch(id)} ${keepRef(id)}, and a pull request squashed under the title "${subject}" (a title such as build(${id}) would name code the audit does not list, C10). Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
-  if (choice === 'branch-per-slice-pr') return `After that commit: a pull request from ${sliceBranch(id)}, titled "${subject}", with the slice's audit as its description, merged with a merge commit. Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
+  if (choice === 'branch-per-slice-pr') return `After that commit: push it and run /pp-pr ${id}, which puts the slice's audit in the pull request from ${sliceBranch(id)}, titled "${subject}" (it opens the request if there is none), and asks the person whether to merge it with a merge commit. Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
   return `After that commit, on the main branch: git merge --no-ff ${sliceBranch(id)} -m "${subject}"`;
 }
 

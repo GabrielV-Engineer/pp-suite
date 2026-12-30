@@ -13,7 +13,7 @@ Optional: capability ids to plan (for example `CAP-002,CAP-003`). Empty means ev
 Or debt ids (`DEBT-UI-026,DEBT-MCP-002`), which `ppc next` asks for when open debt has no slice still to be built that touches its
 component (a review's findings, for example): plan one `fix` slice for the entries that belong together (a `refactor` slice may not
 change tests or behavior), on the component that owns them, with the entries' own words as its `## Behavior` and `## Reproduction`.
-Show the person the list as for any slice; once the slices are written, put each entry to them with `ppc ask DEBT-… --pay-in <slice>`.
+Show it to the person as step 3 says for one `fix` slice; once it is written, put each entry to them with `ppc ask DEBT-… --pay-in <slice>`.
 
 ## What this step is
 
@@ -114,6 +114,9 @@ a command to type in a terminal. Instead:
    row against the rules above: a capability's first slice reaches all its components or is a spike, and every dependency
    has a reason. Say what you left out and why. Ask whether to write them. Planning is where scope is set, so this is a
    decision for a person.
+   **One `fix` slice alone needs no question here.** Show its row and what it leaves out, write it, and go on to the question
+   that approves it (step 7): that one already decides the same thing, and asking twice makes the person read it twice. If they
+   want to change something there, rewrite the file and ask again.
 4. When they agree, write each slice file with the frontmatter that `slice.schema.json` defines (`id`, `title`, `type`,
    `status: planned`, `blueprint_revision` = the blueprint's current `revision`, `capability`, `quality_attributes`,
    `components`, `depends_on`, `acceptance`, and `screens` when it touches the interface), then `## Behavior` (two to
