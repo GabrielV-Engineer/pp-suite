@@ -62,6 +62,30 @@ By code, not by the model:
 
 An error on another line of a known one is shown as new, with what it looks like: hiding it could hide another fault.
 
+## Which version brought it
+
+`sentry issue list` does not say in which versions an error was seen. For the errors that are not decided, `ppc` asks the same command line for it
+(`sentry issue tags <issue> release`), only when the registered command is a plain `sentry issue list` with no pipe or variable, and for the 20 most frequent.
+Sentry gives nine versions at most; `ppc` does not call an error fixed because a cut list lacks the version. A version is known when it holds a commit
+or a tag of git: `4846982`, `shop@4846982`, `shop@1.4.0`.
+
+When no version is known, `ppc` compares the time it began with the times of the releases, and says that it is by the time. It is a hint and not a proof.
+
+## Stop it first
+
+If an error came with the version in service and there is an earlier one, `ppc` says that going back would take it out, before anybody looks for the cause.
+Going back is your click, as always. After it, `ppc incidents` says:
+
+- **not seen since going back, 12 min ago**, or **still seen after going back**. An error shows only when somebody uses that page: few minutes prove little.
+  In the first five, `ppc` says that it is too soon to tell: Sentry took up to 13 seconds to show an error that had just been repeated.
+- **NOT LISTED ANY MORE**: what was listed in the last day and is not now, such as an alert that stopped. It is left out while something cannot be seen,
+  because an alert with no data did not stop.
+
+## One incident, several signals
+
+The alert "the order page is slow" and the error behind it can be one incident. `ppc` only says that they began within 30 minutes of each other. Claude looks for
+what joins them and proposes one entry (`ppc incidents --record INC-… --with INC-…`); the question names both, and you decide. From then on, both follow that decision.
+
 ## What you decide
 
 | Answer | What happens |
@@ -84,9 +108,10 @@ What is urgent for you is the `incidents` [practice](practices.md).
   number or a long code. It does not recognise a name.
 - An error whose line moves gets another `ref` if the project puts the line in it.
 - One alert rule is one incident. If you live with it and later it fires for another page, it still reads as known: how many series fire is shown.
-- With Sentry the version is not in the list, so an error is not tied to a version or a slice yet.
+- Signals can be joined only when the incident is recorded, not later.
 - The day of the last look is kept in git's folder, on each machine.
 
 **Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
 `gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). So was Sentry: `sentry` 4.9.0 against a trial project with invented errors, in the states new, regressed and archived, a list that was cut, a project that
-does not exist and nobody signed in. Escalating was not seen, and that account could also write: reading with `--read-only` is not tried. No session has used either.
+does not exist and nobody signed in. Its versions too: a new error tied to the version and slice that brought it, before and after going back (the releases
+were written by hand in a copy, and nothing was deployed). Escalating was not seen, and that account could also write: reading with `--read-only` is not tried. No session has used either.

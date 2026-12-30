@@ -31,7 +31,7 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
 - **Look only.** Never change data, settings or files in service, and never fix code here: that is the slice's work.
 - **The person decides each one.** Do not decide that an error is not worth telling: say it at the end, in a line.
 - **`ppc` says what is new.** Do not call an error new, known or back against what it printed. If you think two are the same fault, say why and let
-  the person choose.
+  the person choose. What it says "by the time" is a coincidence of dates, not a proof: say it as that.
 
 ## Steps
 
@@ -45,17 +45,22 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
      and does not change from day to day, and run `ppc incidents --from <file>`. If there is neither, say so and offer to plan a slice that adds the command.
    - It could not read them: say that nobody knows whether there are errors, which is not the same as none, and why.
    - It prints `CANNOT BE SEEN`: tell the person that first, with what each line needs to be fixed. Never end by saying that all is well while it is there.
+   - It prints `NOT LISTED ANY MORE`: those stopped being listed. Say it in a line; it does not say why they stopped.
 2. **Nothing to decide** (no error, or only known and fixed ones): say it in one line, with how many are known and any known one that the tool says is
    escalating, and stop.
-3. **Understand each one to decide**, the ones that came back first. Read the code its `ref` names and what the slices it came with changed. Find who meets
+3. **Stop the harm first.** Before looking for any cause, see which are urgent by the practice. If `ppc` says that one came with the version in service and that
+   going back would take it out, put `ppc ask rollback` to the person now, with what is known and what going back does not undo (the database). If they go
+   back, run `ppc incidents` again: it says whether each was seen since. An error shows only when somebody uses that page, so a few quiet minutes prove
+   little: say how long it was, and look again after five. An alert that stopped is in `NOT LISTED ANY MORE`. If it is still seen, say so at once:
+   that version was not the cause. The fault still needs its fix, so go on.
+4. **Understand each one to decide**, the ones that came back first. Read the code its `ref` names and what the slices it came with changed. Find who meets
    it and how, by reading and by reproducing it here with invented data, never in service. Two or three minutes each: enough to say what it is, not to fix
-   it. If two have one cause, say so. If you do not find the cause, say that.
-4. **If one is urgent** by the practice, stop here first. If it came with the version in service and going back would remove it, put `ppc ask rollback` to the person
-   before anything else, saying what going back does not undo.
+   it. If you do not find the cause, say that.
+   `began at about the same time` is a hint that an alert and an error are one incident: look for what joins them (the same page, the same cause) before you say so.
 5. **Tell the person**, the most serious first, in their language: what a person meets, how many times and since which version and slice, how sure you are of the cause,
    and what you recommend. Known ones, in one line together. If the source only sees errors, say that a wrong result with no error would not be here.
-6. **One decision each.** For each one: `ppc incidents --record <INC-…> --component <id> --title "<what a person meets>" --cost <low|medium|high> --why "<why>"`, then
-   `ppc ask DEBT-…` and that question with the AskUserQuestion tool, as printed. Run exactly the command they picked. More than four: ask about the four most serious
+6. **One decision each.** For each one: `ppc incidents --record <INC-…> --component <id> --title "<what a person meets>" --cost <low|medium|high> --why "<why>"`, with
+   `--with <INC-…>` for the other signals of the same incident (the question names them, so the person can say that they are not), then `ppc ask DEBT-…` and that question with the AskUserQuestion tool, as printed. Run exactly the command they picked. More than four: ask about the four most serious
    and say how many are left. For one that looks like a known entry on another line, ask first whether it is the same.
    - **Fix it:** go to step 7. - **Live with it** or **It is not a fault:** it is not brought up again. - **Not yet:** it waits in `/pp`.
 7. **What is to be fixed** goes to `/pp-plan DEBT-…`, with all the ids chosen: a `fix` slice whose first test fails the way service does. One cause, one slice.

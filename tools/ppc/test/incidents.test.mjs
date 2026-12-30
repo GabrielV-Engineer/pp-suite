@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProject } from '../src/load.mjs';
 import { validateModel } from '../src/validate.mjs';
 import { decideStandard } from '../src/lifecycle.mjs';
-import { deploy } from '../src/deploy.mjs';
+import { deploy, rollback } from '../src/deploy.mjs';
 import { askFor } from '../src/decisions.mjs';
 import { appendDebt, nextDebtId } from '../src/debtfile.mjs';
 import { incidents, incidentsFact, recordIncident, renderIncidents } from '../src/incidents.mjs';
@@ -297,7 +297,7 @@ test('an alert that fires after its fix went into service is back; before that, 
   p.alerts(grafana(rule()));
   let e = p.look().entries[0];
   assert.deepEqual([e.state, e.fix_in_service], ['fixed', false]);
-  assert.match(renderIncidents(p.look()), /not in service yet/);
+  assert.match(renderIncidents(p.look()), /the fix is not in service/);
   p.go();
   p.alerts(grafana(rule()));
   e = p.look().entries[0];
@@ -323,9 +323,248 @@ test('next: a project with only an alerts command is asked to look too', (t) => 
   assert.equal(p.next().incidents.command, '/pp-incidents');
 });
 
+// ── which version brought it, one incident from several signals, and whether it stopped (docs/incidents.md) ──
+
+const FAKE = `#!/bin/sh
+echo "$*" >> calls.log
+case "$2" in list) cat errors.json;; tags) cat "tags-\${3##*/}.json";; esac
+`;
+/** The project with a stand-in for Sentry's command line: `tags` says in which versions an issue was seen. */
+function tagged(t, { close = true } = {}) {
+  const p = project(t);
+  p.write({ 'ops/sentry': FAKE, '.gitignore': 'errors.json\nalerts.json\ntags-*.json\ncalls.log\n' });
+  chmodSync(join(p.dir, 'ops/sentry'), 0o755);
+  decideStandard(p.dir, 'production', { errors: './ops/sentry issue list acme/shop --fresh --json', alerts: 'cat alerts.json', rollback: 'true', by: 'Ana' });
+  p.commit('sentry', {});
+  const alerts = (list) => writeFileSync(join(p.dir, 'alerts.json'), JSON.stringify(list));
+  alerts([]);
+  if (close) p.close(0);
+  const versions = (id, names, more = {}) => writeFileSync(join(p.dir, `tags-${id}.json`), JSON.stringify({ key: 'release', uniqueValues: names.length, topValues: names.map((value) => ({ value, count: 1 })), ...more }));
+  const calls = () => readFileSync(join(p.dir, 'calls.log'), 'utf8').split('\n').filter((x) => / tags /.test(x));
+  const back = () => rollback(p.dir, { by: 'Ana', quiet: true });
+  return { ...p, alerts, versions, calls, back };
+}
+
+test('sentry: the version is asked for what is not decided, and gives the slice that brought it', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.close(1);
+  const two = p.go();
+  p.entry('sentry:K-1', { status: 'open' });
+  p.say(sentry(issue(), issue({ shortId: 'K-1' }), issue({ shortId: 'A-1', status: 'ignored' })));
+  p.versions('SHOP-1A', [`shop@${two}`]);
+  const found = p.look();
+  const e = found.entries.find((x) => x.ref === 'sentry:SHOP-1A');
+  assert.deepEqual([e.state, e.in_service, e.since, e.slices], ['new', true, two, [p.slices[1].id]]);
+  assert.deepEqual(p.calls(), ['issue tags acme/SHOP-1A release --fresh --json'], 'neither the known one nor the archived one');
+  assert.deepEqual(found.blind, []);
+  p.entry('sentry:SHOP-1A', { status: 'proposed' });
+  assert.deepEqual([p.state('sentry:SHOP-1A').state, p.state('sentry:SHOP-1A').since], ['waiting', two], 'nobody has decided it yet');
+});
+
+test('sentry: a version is a commit or a tag of git, whatever is written around it, and never a branch', (t) => {
+  const p = tagged(t);
+  const one = p.go();
+  p.git('tag', 'v1.4.0');
+  p.say(sentry(issue()));
+  for (const name of [one, one.slice(0, 12), `shop@${one}`, `shop@1.4.0+${one.slice(0, 10)}`, 'shop@1.4.0', 'v1.4.0']) {
+    p.versions('SHOP-1A', [name]);
+    assert.equal(p.state('sentry:SHOP-1A').since, one, name);
+  }
+  p.versions('SHOP-1A', ['shop@main', 'shop@9.9.9']);
+  const e = p.state('sentry:SHOP-1A');
+  assert.deepEqual([e.since, e.other_versions], [null, 2]);
+  assert.match(renderIncidents(p.look()), /2 versions that git does not know/);
+});
+
+test('sentry: a version that cannot be read is told, and the error is still there', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.say(sentry(issue()));
+  const found = p.look();
+  assert.equal(found.to_decide.length, 1);
+  assert.match(found.blind[0], /versions of 1 error/);
+});
+
+test('sentry: only its own plain command is used to ask for versions', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.say(sentry(issue()));
+  for (const errors of ['cat errors.json', './ops/sentry issue list acme/shop --fresh --json | cat', 'X=1 ./ops/sentry issue list acme/shop --fresh --json']) {
+    decideStandard(p.dir, 'production', { errors, by: 'Ana' });
+    p.look();
+  }
+  assert.deepEqual(p.calls(), []);
+});
+
+test('sentry: a short id that is not one never reaches a command', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.say(sentry(issue({ shortId: 'A;touch pwned' }), issue({ shortId: '--help' })));
+  assert.equal(p.look().to_decide.length, 2);
+  assert.equal(p.calls().length, 0);
+});
+
+test('sentry: seen after the fix is back; a cut list of versions does not pass for fixed', (t) => {
+  const p = tagged(t);
+  const one = p.go();
+  p.entry('sentry:SHOP-1A', { status: 'paid', paid_by: p.slices[1].id });
+  p.close(1);
+  const two = p.go();
+  p.say(sentry(issue({ lastSeen: ago(-1) })));
+  p.versions('SHOP-1A', [one]);
+  assert.equal(p.state('sentry:SHOP-1A').state, 'fixed', 'an old version still in use');
+  p.versions('SHOP-1A', [one, two]);
+  assert.deepEqual([p.state('sentry:SHOP-1A').state, p.state('sentry:SHOP-1A').since], ['back', two]);
+  p.versions('SHOP-1A', [one], { uniqueValues: 12 });
+  assert.equal(p.state('sentry:SHOP-1A').state, 'back', 'it was seen after the fix went in, and not every version is listed');
+});
+
+test('without a version, the time says after which deploy it began, and says that it is the time', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.close(1);
+  const two = p.go();
+  p.alerts(grafana(rule({ alerts: [{ labels: {}, state: 'Alerting', activeAt: ago(-3), value: '3' }] })));
+  const e = p.state('grafana:slow');
+  assert.deepEqual([e.since, e.began.commit, e.began.slices], [null, two, [p.slices[1].id]]);
+  assert.match(renderIncidents(p.look()), /began \d+ min after .* went into service.*by the time/);
+  p.alerts(grafana(rule({ alerts: [{ labels: {}, state: 'Alerting', activeAt: ago(600), value: '3' }] })));
+  assert.equal(p.state('grafana:slow').began, undefined, 'before any version on record');
+});
+
+test('what came with the version in service says that going back would take it out; what was there before does not', (t) => {
+  const p = tagged(t);
+  const one = p.go();
+  p.say(sentry(issue()));
+  p.versions('SHOP-1A', [one]);
+  assert.equal(p.state('sentry:SHOP-1A').undo, undefined, 'there is nothing to go back to');
+  p.close(1);
+  const two = p.go();
+  assert.equal(p.state('sentry:SHOP-1A').undo, undefined, 'the version before had it too');
+  p.versions('SHOP-1A', [two]);
+  assert.equal(p.state('sentry:SHOP-1A').undo, one);
+  assert.match(renderIncidents(p.look()), /came with the version in service[\s\S]*ppc ask rollback/);
+  p.back();
+  assert.equal(p.state('sentry:SHOP-1A').undo, undefined, 'already gone back');
+});
+
+test('after going back it says whether the error was seen again, and does not call silence a cure', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.close(1);
+  const two = p.go();
+  p.say(sentry(issue({ lastSeen: new Date().toISOString() })));
+  p.versions('SHOP-1A', [two]);
+  p.look();
+  const done = p.back();
+  assert.match(done.text, /ppc incidents/);
+  let e = p.state('sentry:SHOP-1A');
+  assert.equal(e.quiet.kind, 'rollback');
+  // Sentry took 7 to 13 seconds to show an error that had just been repeated
+  assert.match(renderIncidents(p.look()), /not seen since going back.*too soon to tell/);
+  const later = renderIncidents(incidents(p.dir, loadProject(p.dir), { now: Date.now() + 6 * 60_000 }));
+  assert.match(later, /not seen since going back to \w+, 6 min ago/);
+  assert.doesNotMatch(later, /too soon/);
+  assert.doesNotMatch(renderIncidents(p.look()), /not seen in the version/, 'the same thing is not said twice');
+  p.say(sentry(issue({ lastSeen: ago(-1) })));
+  e = p.state('sentry:SHOP-1A');
+  assert.equal(e.quiet, undefined);
+  assert.match(renderIncidents(p.look()), /still seen after going back/);
+});
+
+test('what was listed and is not any more is told for a day, unless something cannot be seen', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.alerts(grafana(rule()));
+  p.look();
+  p.alerts(grafana(rule({ state: 'inactive', health: 'nodata', alerts: [] })));
+  assert.deepEqual(p.look().gone, [], 'a rule with no data did not stop');
+  p.alerts(grafana(rule({ state: 'inactive', alerts: [] })));
+  for (let i = 0; i < 2; i += 1) assert.deepEqual(p.look().gone.map((e) => e.ref), ['grafana:slow'], 'and not only the first time');
+  assert.match(renderIncidents(p.look()), /NOT LISTED ANY MORE[\s\S]*grafana:slow/);
+  p.write({ 'other.json': '[]' });
+  assert.deepEqual(incidents(p.dir, loadProject(p.dir), { from: '[]' }).gone, [], 'another source says nothing of these');
+  assert.deepEqual(incidents(p.dir, loadProject(p.dir), { now: Date.now() + 25 * 3600 * 1000 }).gone, []);
+});
+
+test('a fix that was taken out by going back did not fail', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.entry('grafana:slow', { status: 'paid', paid_by: p.slices[1].id });
+  p.close(1);
+  p.go();
+  p.back();
+  p.alerts(grafana(rule({ alerts: [{ labels: {}, state: 'Alerting', activeAt: ago(-3), value: '3' }] })));
+  const e = p.state('grafana:slow');
+  assert.deepEqual([e.state, e.fix_in_service], ['fixed', false]);
+});
+
+test('an alert and an error that began together say so, and nothing joins them by itself', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.say(sentry(issue()));
+  p.versions('SHOP-1A', []);
+  p.alerts(grafana(rule()));
+  assert.deepEqual(p.state('grafana:slow').near, [p.state('sentry:SHOP-1A').id]);
+  assert.match(renderIncidents(p.look()), /began at about the same time as INC-/);
+  assert.equal(p.look().to_decide.length, 2);
+  p.say(sentry(issue({ firstSeen: ago(500) })));
+  assert.equal(p.state('grafana:slow').near, undefined);
+});
+
+test('record --with: one incident from several signals, that the person sees before deciding', (t) => {
+  const p = tagged(t, { close: false });
+  p.go();
+  p.say(sentry(issue()));
+  p.versions('SHOP-1A', []);
+  p.alerts(grafana(rule()));
+  const [error, alert] = [p.state('sentry:SHOP-1A').id, p.state('grafana:slow').id];
+  const fields = { component: 'backend', title: 'The order page fails for some buyers', cost: 'high', why: 'They paid and see an error page.' };
+  assert.throws(() => recordIncident(p.dir, error, { ...fields, with: 'INC-00000000' }), /INC-00000000 is not among/);
+  assert.throws(() => recordIncident(p.dir, error, { ...fields, with: error }), /itself/);
+  const { debt } = recordIncident(p.dir, error, { ...fields, with: alert });
+  const e = loadProject(p.dir).debt.flatMap((d) => d.data.entries).find((x) => x.id === debt);
+  assert.deepEqual(e.origin, { type: 'incident', ref: 'sentry:SHOP-1A', also: ['grafana:slow'] });
+  assert.deepEqual(p.look().entries.map((x) => [x.state, x.debt]), [['waiting', debt], ['waiting', debt]]);
+  assert.match(askFor(loadProject(p.dir), debt).questions[0].question, /sentry:SHOP-1A.*grafana:slow.*one incident/);
+  assert.deepEqual(validateModel(loadProject(p.dir)).filter((f) => f.level === 'error'), []);
+  p.alerts(grafana(rule({ uid: 'marta@example.com' })));
+  p.say(sentry(issue({ shortId: 'SHOP-2' })));
+  assert.throws(() => recordIncident(p.dir, p.state('sentry:SHOP-2').id, { ...fields, with: p.state('grafana:marta@example.com').id }), /personal/);
+  p.entry('grafana:slow', { status: 'open' });
+  assert.match(validateModel(loadProject(p.dir)).find((f) => f.rule === 'T09').message, /same incident/);
+});
+
+test('T09: only an incident is seen by several signals', (t) => {
+  const p = project(t);
+  p.entry(REF, { status: 'open', origin: { type: 'audit', ref: 'x', also: ['y'] } });
+  assert.match(validateModel(loadProject(p.dir)).find((f) => f.rule === 'T09').message, /also/);
+});
+
+test('what going back would take out is told first, before what came back and is quiet', (t) => {
+  // seen with real errors: it was third, under two that nobody had met since the deploy
+  const p = tagged(t);
+  p.go();
+  p.close(1);
+  const two = p.go();
+  p.say(sentry(issue({ shortId: 'OLD-1', substatus: 'regressed', count: '90' }), issue({ lastSeen: ago(-1), firstSeen: ago(-1) })));
+  p.versions('OLD-1', []);
+  p.versions('SHOP-1A', [two]);
+  assert.deepEqual(p.look().entries.map((e) => e.ref), ['sentry:SHOP-1A', 'sentry:OLD-1']);
+});
+
+test('a version that git does not know is not replaced by a guess from the time', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.say(sentry(issue({ firstSeen: ago(-1), lastSeen: ago(-1) })));
+  p.versions('SHOP-1A', ['shop@9.9.9']);
+  assert.equal(p.state('sentry:SHOP-1A').began, undefined);
+});
+
 test('/pp-incidents keeps the limits', () => {
   const text = shortSkills(SUITE).find((s) => s.name === 'pp-incidents').content;
-  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/]) assert.match(text, words);
+  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/, /--with/, /NOT LISTED/, /began/]) assert.match(text, words);
   assert.match(readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8'), /`incidents`[\s\S]*\/pp-incidents/);
   assert.match(shortSkills(SUITE).find((s) => s.name === 'pp-release').content, /ppc incidents/);
 });

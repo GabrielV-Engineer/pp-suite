@@ -186,7 +186,7 @@ export function rollback(root, { by, quiet = false } = {}) {
   const commit = target(releaseState(root, model))?.commit ?? null;
   const done = attempt(root, own, { kind: 'rollback', commit, command: own.rollback_command, by: by.trim(), quiet });
   const text = done.ok
-    ? [commit ? `Back to ${short(commit)} (${done.tag}).` : `Gone back (${done.tag}). The records do not say to which version: look at what the command printed.`, ...(done.checked ? [] : [notChecked]), 'It does not undo a change to the database.']
+    ? [commit ? `Back to ${short(commit)} (${done.tag}).` : `Gone back (${done.tag}). The records do not say to which version: look at what the command printed.`, ...(done.checked ? [] : [notChecked]), 'It does not undo a change to the database.', ...(own.errors_command || own.alerts_command ? ['See whether what was failing stopped: ppc incidents'] : [])]
     : [`Going back ${done.result === 'failed' ? 'failed' : 'ended, but the check failed'} (${done.tag}). See to the service by hand.`];
   return { ...done, commit, text: text.join('\n') };
 }

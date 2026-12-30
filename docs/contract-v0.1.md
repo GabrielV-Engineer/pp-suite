@@ -116,7 +116,7 @@ that component's code), and `also_affects` links the others. Status flow: `propo
 - `accepted` needs `accepted_reason`; `scheduled` and `paid` need `paid_by` (a refactor, fix or feature slice that
   touches the debt's component and lists the debt in `pays`; a fix slice pays with a change of behavior, often born from a change
   request; a feature slice pays it as part of its own work, and its audit says whether it did). `dropped` may carry `dropped_reason` (optional, at least 10 characters), the person's reason for discarding it.
-- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component). An `incident` is an error in service; its `ref` is the error as the source names it, and only one entry about it may be unsettled (`T09`).
+- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component). An `incident` is an error in service; its `ref` is the error as the source names it, and only one entry about it may be unsettled (`T09`). `also` (optional) lists the other signals of the same incident, and the same rule covers them.
 
 ## Standards (`.sddpp/standards.yaml`)
 

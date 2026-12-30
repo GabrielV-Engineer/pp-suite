@@ -692,7 +692,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     ] }] };
   }
   if (debt?.status === 'proposed' && debt.origin?.type === 'incident') {
-    return { questions: [{ question: `${id} "${debt.title}" fails in service. What do we do?`, header: 'Incident', multiSelect: false, options: [
+    return { questions: [{ question: `${id} "${debt.title}" fails in service.${debt.origin.also?.length ? ` ${[debt.origin.ref, ...debt.origin.also].join(' and ')} are taken as one incident.` : ''} What do we do?`, header: 'Incident', multiSelect: false, options: [
       choose('Fix it', `ppc approve ${id}`, 'A fix slice is planned for it, with a test that reproduces it first; nothing is deployed without you'),
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'It is recorded with its reason, and it is not brought up again'),
       choose('It is not a fault', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Recorded as dropped, and it is not brought up again'),

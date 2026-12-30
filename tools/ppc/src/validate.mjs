@@ -425,9 +425,11 @@ export function validateModel(model, { now = new Date() } = {}) {
       if (!new RegExp(`^DEBT-${comp.code}-\\d{3,}$`).test(e.id)) error('T09', df.file, `${e.id} must use prefix DEBT-${comp.code}-, the code of its component ${comp.id}`);
       if (!originOk[e.origin.type](e.origin.ref)) error('T09', df.file, `${e.id} has unknown ${e.origin.type} origin "${e.origin.ref}"`);
       if (e.origin.type === 'incident' && ['proposed', 'open', 'scheduled'].includes(e.status)) {
-        if (unsettled.has(e.origin.ref)) error('T09', df.file, `${e.id} is about the same incident as ${unsettled.get(e.origin.ref)}, which is not settled`);
-        else unsettled.set(e.origin.ref, e.id);
+        const same = [e.origin.ref, ...(e.origin.also ?? [])].map((ref) => unsettled.get(ref)).find(Boolean);
+        if (same) error('T09', df.file, `${e.id} is about the same incident as ${same}, which is not settled`);
+        else for (const ref of [e.origin.ref, ...(e.origin.also ?? [])]) unsettled.set(ref, e.id);
       }
+      if (e.origin.also && e.origin.type !== 'incident') error('T09', df.file, `${e.id} has "also" in an origin that is not an incident`);
       for (const other of e.also_affects ?? []) if (!comps.has(other) || other === comp.id) error('T09', df.file, `${e.id} also_affects invalid component ${other}`);
       if (e.paid_by) {
         const payer = sliceById.get(e.paid_by)?.data;
