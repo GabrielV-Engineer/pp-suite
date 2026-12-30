@@ -17,7 +17,7 @@ pp-suite's answer is to put each rule at the lowest level that can hold it, and 
 
 | Level | What holds the rule | How strong |
 |---|---|---|
-| **Hook** | The guard (`sdd-pp/extension/sddpp-guard`), a `PreToolUse` hook, refuses the tool call while it is being made | A guard rail: it reads text, so it stops an agent that cooperates, not one that hunts for a way around ([lock-adversarial](lock-adversarial.md)) |
+| **Hook** | The guard (`sdd-pp/extension/sddpp-guard`), a `PreToolUse` hook, refuses the tool call while it is being made | A guard rail: it reads text, so it stops an agent that cooperates, not one that hunts for a way around ([lock-adversarial](lock-adversarial.md)). When it cannot start, Claude Code goes on with the call: `ppc init` checks that it does not depend on the project's `.venv` |
 | **Check** | `ppc` refuses: a transition (`ppc finish`, `ppc start`, ...) exits non-zero, or `ppc validate` / `ppc check-git` fails in CI | The real check for anything committed: it reads files and git history, which a disguised command does not change |
 | **Text** | A skill, the `CLAUDE.md` block or a `ppc prompt` file asks for it | As strong as the agent's obedience. A rule that stays here and matters has a [pressure test](pressure-tests.md), or says it has none |
 
