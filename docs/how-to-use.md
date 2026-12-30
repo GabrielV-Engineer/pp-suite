@@ -122,7 +122,10 @@ for you.
 </p>
 
 **What to choose.** Ask of each one: *would I miss it?* The shop kept the limit of 10 tickets per order. It cut the Cancel button,
-because held places free themselves after 30 minutes. One sentence settles all eight:
+because held places free themselves after 30 minutes. A cut is not forever: ask for it later as a design change
+([step 9](#step-9-change-the-design)).
+
+One sentence settles all eight:
 
 ```
 accept, and keep ADD-001
