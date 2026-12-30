@@ -234,8 +234,9 @@ design changes.
 It does not join the work for you. Before the audit, the agent brings in the main branch and runs all the tests again, because **git compares
 lines, not behavior**: two changes can fit together line by line and still break each other.
 
-Not solved yet: a design change made in one folder while a slice is open in the other. The confirmation that the slices still fit is also
-written in the file of the slice that is open, and the two versions collide. What was tried and what is pending is in the
+A design change crosses folders the same way, through git. The confirmation that a slice still fits is written in that slice's own file, so
+`ppc reread` leaves out a slice that is open in another folder: it is confirmed there. In the shop both folders wrote that file, and the two
+versions collided. The fix has tests and has not been seen in a real session yet. What was tried, and what came out of it, is in the
 [plan for parallel work](parallel-plan.md).
 
 ### What the release check does not know

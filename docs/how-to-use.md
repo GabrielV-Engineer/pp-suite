@@ -447,13 +447,15 @@ git worktree remove ../ticket-shop-door-list
 **two tests still broke**: one slice had changed a function the other one used. The agent fixed its test setup and showed it to
 the owner.
 
-**What to avoid.** Do not change the design while two slices are open. The shop did, and the record of the second slice ended in a
-conflict that the agent was not allowed to repair, because it holds an approval. It printed one git command for the owner to run.
-Close one slice first, then change the design.
+**If the design changes meanwhile.** Change it in one folder only. The slice open in the other folder receives the change when it brings the
+main branch in, and you confirm it there. If the change touches what that slice is building, close the slice first. The shop met a
+conflict here, in the record of the second slice; pp-suite has since been changed to avoid it.
 
 Before you remove the folder, look at the screenshots of that slice: they are not in git, and they go with it.
 
 **How you know it went well.** All the tests pass on the main branch, and `ppc check-git` reports 0 errors.
+
+**The whole recipe,** with what git leaves out and how to work with three chats: [several chats at once](parallel-chats.md).
 
 **Underneath:** [one session, one state](how-it-works.md#one-session-one-state)
 
