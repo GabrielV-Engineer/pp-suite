@@ -351,7 +351,7 @@ test('decide-addition: the batch refuses what it cannot do, and then changes not
 });
 
 test('decide-addition: an overlapping pair may be split in the batch, because both are named in the same command', (t) => {
-  // psyBook: the owner cut the focus rules and kept the contrast target, two additions that overlap
+  // The first real project: the owner cut the focus rules and kept the contrast target, two additions that overlap
   const { dir } = setup(t, mixed());
   const result = batch(dir, { cut: ['ADD-003'], keep: ['ADD-004'], reason: 'Contrast is cheap and the palette needs it' });
   assert.equal(result.decided['ADD-003'], 'cut');

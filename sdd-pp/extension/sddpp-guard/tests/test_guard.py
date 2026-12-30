@@ -435,7 +435,7 @@ class GuardTest(unittest.TestCase):
         code, message = guard.decide(payload("Bash", command="ppc widen SL-015 --component pipeline"), root)
         self.assertEqual(code, 2)
         self.assertIn("human", message)
-        self.assertEqual(guard.decide(payload("Bash", command="ppc touches SL-015 src/psybook/pipeline/run.py"), root)[0], 0)
+        self.assertEqual(guard.decide(payload("Bash", command="ppc touches SL-015 src/app/pipeline/run.py"), root)[0], 0)
 
     def test_the_agent_cannot_record_an_exception_through_ppc_finish_either(self):
         root = self.project({"slice": "SL-002", "phase": "green"})

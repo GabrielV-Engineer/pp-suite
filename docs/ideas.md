@@ -1,10 +1,11 @@
 # Where the ideas come from
 
 What pp-suite takes from each idea or source, and no more than that. The tools it is built on (Claude Code, The Architect, Spec
-Kit, plain Node and git) are in the [README](../README.md#built-on).
+Kit, plain Node and git) are in the [README](../README.md#learn-more).
 
 Quotes are from the pages linked; a page can change. A source is advice or a finding, not proof that pp-suite works: what was
-measured here is in the [README](../README.md#how-it-was-tested-honestly).
+measured here is in the reports: [experiment 1](experiment-report.md), [experiment 2](experiment-report-2.md),
+[pressure tests](pressure-tests.md) and the [first real project](first-real-project-report.md).
 
 | Idea | What pp-suite takes from it |
 |---|---|
