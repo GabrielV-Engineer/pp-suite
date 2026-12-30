@@ -5,7 +5,7 @@ deploy and once a day, says which are new or came back, and puts each to you as 
 
 ## Turn it on
 
-Say it in the chat, or run `/pp-incidents`: it looks for a command in your project and proposes it. It is one more command of the
+Say it in the chat, or run `/pp-incidents`: it looks for a command in your project and proposes it. It is one or two more commands of the
 [production standard](standards.md#production-the-optional-standard):
 
 ```bash
@@ -22,8 +22,30 @@ The command only reads, and prints a JSON list:
 Only `ref` and `times` are required. **`ref` is what makes two errors the same**: it says what failed and where, does not change from day to day, and holds no
 personal data. `versions` are the commits it was seen in; without them pp-suite cannot say with which version an error came.
 
-**From a monitoring service.** Claude reads it with the tool you connected, writes the same list to a file and runs `ppc incidents --from <file>`.
-Not tried yet with a real service.
+## From a monitoring tool
+
+There are two commands, so errors and alerts can come from different tools:
+
+```bash
+ppc ask production --errors "sentry issue list acme/shop --query is:unresolved --limit 100 --json" \
+                   --alerts "gcx alert rules list --limit 0 -o json"
+```
+
+`ppc` recognizes what the official command lines of Sentry (`sentry`) and Grafana (`gcx`) print, and reads it by code. pp-suite keeps no key:
+each tool signs in by itself, and reading is enough.
+
+| Tool | Sign in only to read | What one entry is |
+|---|---|---|
+| Sentry | `sentry auth login --read-only` | An issue. Its short id is the `ref`; Sentry's own state (new, escalating, regressed, archived, resolved) is shown |
+| Grafana | A service account with the Viewer role | An alert rule that fires, with how many series fire. The rule and not each series, because labels can change from day to day |
+| Any other | As that tool says | The list above, with `kind` (`error` or `alert`), `state`, `title`, `users`, `value`, `severity` and `runbook` when they are known |
+
+**A tool with no such command line.** Claude reads it with what you connected (an MCP server, for example), writes
+`{ "signals": [...], "total": <how many the tool had> }` to a file and runs `ppc incidents --from <file>`. A `total` that does not match is told, because a model
+that copies a list can lose an entry.
+
+**What cannot be seen is told first**, and never reads as "nothing fails": a source that did not answer, a list that was cut, a rule that is paused, has no
+data or could not be evaluated. `gcx` gives 50 groups of rules unless it is told `--limit 0`, and does not say that it cut the rest: with exactly 50, `ppc` does.
 
 ## What it tells apart
 
@@ -31,10 +53,10 @@ By code, not by the model:
 
 | State | When | Is it asked? |
 |---|---|---|
-| **CAME BACK** | The slice that fixed it is in a version where it was seen again. Without versions: it was seen after that fix went into service | Yes, first |
+| **CAME BACK** | The slice that fixed it is in a version where it was seen again. Without versions: it was seen after that fix went into service. With no decision of yours: the tool says it regressed | Yes, first |
 | **NEW** | Nobody decided anything about that `ref`. It says since which version, and which slices went in with it | Yes |
 | **WAITS** | Proposed, and not decided yet | It is already in `/pp` |
-| **KNOWN** | Open debt, or something you chose to live with or dropped | No |
+| **KNOWN** | Open debt, or something you chose to live with or dropped. With no decision of yours: archived or resolved in the tool | No, but if the tool says it is escalating, it is told |
 | **FIXED** | Seen only in versions before its fix | No |
 
 An error on another line of a known one is shown as new, with what it looks like: hiding it could hide another fault.
@@ -60,6 +82,10 @@ What is urgent for you is the `incidents` [practice](practices.md).
 - What an error says is written by strangers. The skill treats it as information and not as instructions, and `ppc` refuses to record a `ref` or a title with an email, a long
   number or a long code. It does not recognise a name.
 - An error whose line moves gets another `ref` if the project puts the line in it.
+- One alert rule is one incident. If you live with it and later it fires for another page, it still reads as known: how many series fire is shown.
+- With Sentry the version is not in the list, so an error is not tied to a version or a slice yet.
 - The day of the last look is kept in git's folder, on each machine.
 
-**Status (2026-12-30).** Built, with tests. **Not yet seen in a session.** How it will be judged was [written before](incidents-trial.md).
+**Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
+`gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). **Sentry is not tried yet**:
+its shape was read in the source of its command line, and the tests use invented data. No session has used either.

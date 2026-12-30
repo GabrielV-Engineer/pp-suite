@@ -596,11 +596,11 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;

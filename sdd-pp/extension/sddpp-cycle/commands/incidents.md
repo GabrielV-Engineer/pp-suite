@@ -38,11 +38,15 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
 1. **Read.** Run `ppc incidents`.
    - It says that no command lists them: look in the project for one (its scripts, its README). If there is one that only reads and prints what `ppc`
      expects, say what it does and put it to the person: `ppc ask production --errors "<command>"`, then run `ppc constitution`.
-     If the errors are in a service the person has connected (a monitoring MCP server, `gh issue list`), read them from there, only reading, group the
-     same ones, write the list to a file outside the repository, with a `ref` that has no personal data and does not change from day to day, and run
-     `ppc incidents --from <file>`. If there is neither, say so and offer to plan a slice that adds the command.
+     If they use Sentry or Grafana, `ppc` reads their official command lines: `--errors "sentry issue list <org>/<project> --query is:unresolved --limit 100 --json"`,
+     `--alerts "gcx alert rules list --limit 0 -o json"`. Do not install a tool or sign in for them: say what is missing and how to sign in only to read.
+     If it is another service the person has connected (a monitoring MCP server, `gh issue list`), read it from there, only reading, group the
+     same ones, write `{ "signals": [...], "total": <how many the service had> }` to a file outside the repository, with a `ref` that has no personal data
+     and does not change from day to day, and run `ppc incidents --from <file>`. If there is neither, say so and offer to plan a slice that adds the command.
    - It could not read them: say that nobody knows whether there are errors, which is not the same as none, and why.
-2. **Nothing to decide** (no error, or only known and fixed ones): say it in one line, with how many are known, and stop.
+   - It prints `CANNOT BE SEEN`: tell the person that first, with what each line needs to be fixed. Never end by saying that all is well while it is there.
+2. **Nothing to decide** (no error, or only known and fixed ones): say it in one line, with how many are known and any known one that the tool says is
+   escalating, and stop.
 3. **Understand each one to decide**, the ones that came back first. Read the code its `ref` names and what the slices it came with changed. Find who meets
    it and how, by reading and by reproducing it here with invented data, never in service. Two or three minutes each: enough to say what it is, not to fix
    it. If two have one cause, say so. If you do not find the cause, say that.

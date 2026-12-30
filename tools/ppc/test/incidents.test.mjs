@@ -10,7 +10,7 @@ import { decideStandard } from '../src/lifecycle.mjs';
 import { deploy } from '../src/deploy.mjs';
 import { askFor } from '../src/decisions.mjs';
 import { appendDebt, nextDebtId } from '../src/debtfile.mjs';
-import { incidents, incidentsFact, readErrors, recordIncident, renderIncidents } from '../src/incidents.mjs';
+import { incidents, incidentsFact, recordIncident, renderIncidents } from '../src/incidents.mjs';
 import { nextJson, nextSteps } from '../src/next.mjs';
 import { gitSubjects, nextFacts } from '../src/session.mjs';
 import { shortSkills } from '../src/skills.mjs';
@@ -137,7 +137,6 @@ test('no errors and not being able to read them are different answers', (t) => {
   }
   const off = project(t, { errors: false });
   assert.throws(() => off.look(), /ppc ask production --errors/);
-  assert.deepEqual(readErrors('[{"ref":"a","times":1}]').length, 1);
 });
 
 test('the output of a command that fails is not repeated: it may hold a secret or somebody\'s data', (t) => {
@@ -215,9 +214,118 @@ test('the panel question and the command it carries record what lists the errors
   assert.match(run('incidents').stdout, /No error/);
 });
 
+// ── a monitoring tool (docs/incidents.md, "From a monitoring tool") ──
+
+const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const issue = (over = {}) => ({ shortId: 'SHOP-1A', title: 'TypeError: x is undefined', count: '7', userCount: 3, firstSeen: ago(5), lastSeen: ago(0), status: 'unresolved', substatus: 'new', permalink: 'https://acme.sentry.io/issues/1/', ...over });
+const sentry = (...data) => ({ data, hasMore: false });
+const rule = (over = {}) => ({ state: 'firing', name: 'Order page is slow', uid: 'slow', health: 'ok', type: 'alerting', labels: {}, annotations: {}, alerts: [{ labels: { route: '/orders' }, state: 'Alerting', activeAt: ago(5), value: '3.2' }], ...over });
+const grafana = (...rules) => [{ name: 'shop', file: 'Shop', rules }];
+/** The project with a second command, that prints `alerts.json`. */
+function watched(t, { close = true } = {}) {
+  const p = project(t);
+  decideStandard(p.dir, 'production', { alerts: 'cat alerts.json', by: 'Ana' });
+  p.commit('alerts', { '.gitignore': 'errors.json\nalerts.json\n' });
+  // a slice closed the short way here is enough to read, and not to write: recording checks the whole project
+  if (close) p.close(0);
+  p.go();
+  const alerts = (list) => writeFileSync(join(p.dir, 'alerts.json'), typeof list === 'string' ? list : JSON.stringify(list));
+  alerts([]);
+  return { ...p, alerts };
+}
+
+test('errors and alerts are read by their own commands and told together', (t) => {
+  const p = watched(t);
+  p.say(sentry(issue()));
+  p.alerts(grafana(rule()));
+  const found = p.look();
+  assert.deepEqual(found.to_decide.map((e) => [e.ref, e.kind, e.state]).sort(), [['grafana:slow', 'alert', 'new'], ['sentry:SHOP-1A', 'error', 'new']]);
+  assert.deepEqual(found.blind, []);
+  const text = renderIncidents(found);
+  assert.match(text, /Order page is slow[\s\S]*firing/);
+  assert.match(text, /3 people/);
+  assert.match(text, /Sentry says new/);
+});
+
+test('one source that cannot be read does not hide the other, and the day does not count as looked at', (t) => {
+  const p = watched(t);
+  p.say(sentry(issue()));
+  p.alerts('oops');
+  const found = p.look();
+  assert.deepEqual(found.to_decide.map((e) => e.ref), ['sentry:SHOP-1A']);
+  assert.match(found.blind[0], /alerts/);
+  assert.equal(p.next().incidents.command, '/pp-incidents', 'it still has to be looked at');
+  p.say('oops');
+  assert.throws(() => p.look(), /could not be read/);
+});
+
+test('with something out of sight it never says that nothing fails', (t) => {
+  const p = watched(t);
+  p.alerts(grafana(rule({ state: 'inactive', health: 'nodata', alerts: [] })));
+  const text = renderIncidents(p.look());
+  assert.match(text, /CANNOT BE SEEN[\s\S]*Order page is slow[\s\S]*no data/);
+  assert.doesNotMatch(text, /No error|Nothing new to decide/);
+  p.entry(REF, { status: 'open' });
+  p.say([seen(REF, [])]);
+  assert.doesNotMatch(renderIncidents(p.look()), /Nothing new to decide/, 'nor with a known one beside it');
+  assert.equal(p.next().incidents, null, 'the source was read: the rule is told, not asked again on every /pp');
+});
+
+test('what the tool says counts where pp-suite has no decision of its own', (t) => {
+  const p = watched(t, { close: false });
+  p.say(sentry(issue({ substatus: 'regressed' }), issue({ shortId: 'A-1', status: 'ignored' }), issue({ shortId: 'R-1', status: 'resolved' }), issue({ shortId: 'O-1', substatus: 'ongoing' })));
+  const states = Object.fromEntries(p.look().entries.map((e) => [e.ref, e.state]));
+  assert.deepEqual(states, { 'sentry:SHOP-1A': 'back', 'sentry:A-1': 'known', 'sentry:R-1': 'known', 'sentry:O-1': 'new' });
+  assert.match(renderIncidents(p.look()), /archived in Sentry/);
+  const done = recordIncident(p.dir, p.state('sentry:SHOP-1A').id, { component: 'backend', title: 'The order page fails for some buyers', cost: 'high', why: 'They paid and see an error page.' });
+  assert.match(done.debt, /^DEBT-/);
+  assert.throws(() => recordIncident(p.dir, p.state('sentry:A-1').id, {}), /archived in Sentry/);
+});
+
+test('a person\'s decision holds, and one that gets worse in the tool says so', (t) => {
+  const p = watched(t);
+  p.entry('sentry:SHOP-1A', { status: 'accepted', accepted_reason: 'It is rare enough.' });
+  p.say(sentry(issue({ substatus: 'escalating' })));
+  assert.equal(p.look().entries[0].state, 'known');
+  assert.match(renderIncidents(p.look()), /Sentry says escalating/);
+});
+
+test('an alert that fires after its fix went into service is back; before that, its fix is not there yet', (t) => {
+  const p = watched(t);
+  p.entry('grafana:slow', { status: 'paid', paid_by: p.slices[1].id });
+  p.close(1);
+  p.alerts(grafana(rule()));
+  let e = p.look().entries[0];
+  assert.deepEqual([e.state, e.fix_in_service], ['fixed', false]);
+  assert.match(renderIncidents(p.look()), /not in service yet/);
+  p.go();
+  p.alerts(grafana(rule()));
+  e = p.look().entries[0];
+  assert.deepEqual([e.state, e.never_stopped], ['back', true]);
+  assert.match(renderIncidents(p.look()), /since before the fix/);
+});
+
+test('record: an alert is told as one, and the text of the tool stays out of the register', (t) => {
+  const p = watched(t, { close: false });
+  p.alerts(grafana(rule({ name: 'Slow for marta@example.com' })));
+  const { id } = p.look().entries[0];
+  const { debt } = recordIncident(p.dir, id, { component: 'backend', title: 'The order page takes too long', cost: 'medium', why: 'People wait and some leave.' });
+  const e = loadProject(p.dir).debt.flatMap((d) => d.data.entries).find((x) => x.id === debt);
+  assert.match(e.description, /^Firing in service since /);
+  assert.doesNotMatch(readFileSync(join(p.dir, '.sddpp/debt.yaml'), 'utf8'), /marta/);
+});
+
+test('next: a project with only an alerts command is asked to look too', (t) => {
+  const p = project(t, { errors: false });
+  decideStandard(p.dir, 'production', { alerts: 'cat errors.json', by: 'Ana' });
+  p.close(0);
+  p.go();
+  assert.equal(p.next().incidents.command, '/pp-incidents');
+});
+
 test('/pp-incidents keeps the limits', () => {
   const text = shortSkills(SUITE).find((s) => s.name === 'pp-incidents').content;
-  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/]) assert.match(text, words);
+  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/]) assert.match(text, words);
   assert.match(readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8'), /`incidents`[\s\S]*\/pp-incidents/);
   assert.match(shortSkills(SUITE).find((s) => s.name === 'pp-release').content, /ppc incidents/);
 });

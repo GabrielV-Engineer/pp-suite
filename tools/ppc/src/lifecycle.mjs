@@ -993,16 +993,16 @@ function productionCommands(before, asked, choice) {
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
-  const commands = { deploy, verify, rollback, ready, errors };
+  const commands = { deploy, verify, rollback, ready, errors, alerts };
   const asksCommands = Object.values(commands).some((x) => x !== undefined);
   const extras = { measure, tools, addTool, measureNone, reason: answer.reason };
   const asksExtras = [measure, tools, addTool].some((x) => x !== undefined) || Boolean(measureNone);
   const asksAnswer = answer.adopt !== undefined || Boolean(answer.later) || Boolean(answer.notNeeded);
   if (asksExtras && id !== 'experience') fail(`only the experience standard has a measuring command and tools; ${id ?? 'every standard'} has neither`);
   if (asksCommands && id !== 'production') fail(`only the production standard has commands to deploy, check and go back; ${id ?? 'every standard'} has none`);
-  if (asksCommands && asksAnswer && answer.adopt === undefined) fail('--deploy, --verify, --rollback, --ready and --errors go only with --adopt, or alone once production is adopted');
+  if (asksCommands && asksAnswer && answer.adopt === undefined) fail('--deploy, --verify, --rollback, --ready, --errors and --alerts go only with --adopt, or alone once production is adopted');
   return transact(root, () => {
     const model = loadProject(root);
     if (!model.blueprint) fail('there is no design yet (.architect/blueprint.yaml); the standards are decided after it');

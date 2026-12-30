@@ -125,7 +125,7 @@ and, only if a person brings it up, `production`
 (`standards.schema.json`; see [standards](standards.md)). Each is `adopt`ed with a choice (or `custom` with `details`),
 deferred (`later`) until a `trigger` happens, or `not_needed` with a `reason` (only the product standards and `production`). `production` also carries
 the project's commands, one line each and with no secret: `deploy_command` (required with `on-approval`, refused with `platform`),
-`verify_command`, `rollback_command`, `ready_command` and `errors_command`. Only
+`verify_command`, `rollback_command`, `ready_command`, `errors_command` and `alerts_command`. Only
 `ppc decide-standard` writes the file, and the guard keeps it from an agent: a person decides in the panel. A standard decided
 again keeps the earlier decision in `history`. Undecided standards are only warnings (`S01`): deciding them never holds the
 work up, and "later" is always an answer.
