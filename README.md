@@ -53,7 +53,7 @@ that a mistyped address still printed the whole code. The agent wrote it down, a
 **Back after two weeks?** `ppc next` says what comes next and whose turn it is, from your files and git, not from the chat:
 
 <p align="center">
-  <img src="docs/images/ppc-next.png" width="720" alt="The output of ppc next in a terminal: the next step, whose turn it is and the exact command.">
+  <img src="docs/images/how-next.png" width="760" alt="The output of ppc next in a terminal: the next step, whose turn it is, the exact command and which slices are blocked.">
 </p>
 
 *Real screenshots of a fictional project; the owner's part was played for the demo.*
@@ -149,7 +149,7 @@ to look for yourself:
 So, can the ticket shop go live? Its features are finished, but not everything is settled:
 
 <p align="center">
-  <img src="docs/images/ppc-release-check.png" width="720" alt="The output of ppc release-check in a terminal: features, bugs, tests and contract pass; code maturity and technical debt hold up the release.">
+  <img src="docs/images/how-release-check.png" width="760" alt="The output of ppc release-check in a terminal: features, bugs, technical debt, tests and contract pass; code maturity is still to settle.">
 </p>
 
 ## Make it yours

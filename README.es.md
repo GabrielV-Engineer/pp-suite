@@ -54,7 +54,7 @@ rebanada lo arregló.
 **¿Vuelves después de dos semanas?** `ppc next` dice qué sigue y a quién le toca, a partir de tus archivos y de git, no del chat:
 
 <p align="center">
-  <img src="docs/images/ppc-next.png" width="720" alt="La salida de ppc next en una terminal: el siguiente paso, a quién le toca y el comando exacto.">
+  <img src="docs/images/how-next.png" width="760" alt="La salida de ppc next en una terminal: el siguiente paso, a quién le toca, el comando exacto y qué rebanadas están bloqueadas.">
 </p>
 
 *Capturas reales de un proyecto ficticio; el papel del dueño se interpretó para la demo.*
@@ -153,7 +153,7 @@ mirar por tu cuenta:
 Entonces, ¿puede abrir la tienda de entradas? Sus funciones están terminadas, pero no todo está resuelto:
 
 <p align="center">
-  <img src="docs/images/ppc-release-check.png" width="720" alt="La salida de ppc release-check en una terminal: funciones, bugs, tests y contrato pasan; la madurez del código y la deuda técnica frenan el lanzamiento.">
+  <img src="docs/images/how-release-check.png" width="760" alt="La salida de ppc release-check en una terminal: funciones, bugs, deuda técnica, tests y contrato pasan; queda por resolver la madurez del código.">
 </p>
 
 ## Hazlo tuyo
