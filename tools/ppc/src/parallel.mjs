@@ -10,8 +10,8 @@ import { currentBranch } from './gitcheck.mjs';
 import { LifecycleError, loadValid } from './lifecycle.mjs';
 import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
 import { redrawFirst } from './policy.mjs';
-import { sliceBranch } from './standards.mjs';
-import { folderRecord, otherWorktrees, slicesElsewhere, writeFolderRecord } from './worktrees.mjs';
+import { howJoined, sliceBranch } from './standards.mjs';
+import { folderRecord, mainBranch, otherWorktrees, slicesElsewhere, writeFolderRecord } from './worktrees.mjs';
 
 const fail = (message) => {
   throw new LifecycleError(message);
@@ -19,19 +19,6 @@ const fail = (message) => {
 /** More than three at once were never tried with real chats. */
 export const MOST = 3;
 const STEP_MINUTES = 15;
-
-/** The branch every slice starts from and is joined to, or null when git does not say which it is. */
-export function mainBranch(root) {
-  const ask = (...args) => {
-    try {
-      return git(root, args).trim();
-    } catch {
-      return '';
-    }
-  };
-  const remote = ask('symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
-  return [remote, 'main', 'master'].find((b) => b && ask('rev-parse', '--verify', '--quiet', `refs/heads/${b}`)) ?? null;
-}
 
 const waitsFor = (s, byId) => (s.depends_on ?? []).filter((d) => byId.get(d)?.status !== 'done');
 const common = (a, b) => (a.components ?? []).filter((c) => (b.components ?? []).includes(c));
@@ -43,10 +30,18 @@ function openSlices(model) {
   return [...here, ...others].sort((a, b) => a.slice.localeCompare(b.slice));
 }
 
+/** The slices closed in a folder of their own that `ppc parallel finish` would take. With a pull request, only once it is merged. */
+function toFinish(model, elsewhere) {
+  const here = howJoined(model.standards?.data?.standards) === 'here';
+  const closed = [...elsewhere].filter(([id, w]) => w.status === 'done' && w.removable && (currentBranch(w.folder) === sliceBranch(id) || folderRecord(w.folder)?.slice === id)).map(([id]) => id);
+  return closed.filter((id) => here || model.slices.find((s) => s.data.id === id)?.data.status === 'done').sort();
+}
+
 /**
  * What can be built side by side now: `open`, the slices under way; `group`, up to three with those, that wait for nothing and share no
  * component with each other or with an open one; `shared`, the rest that wait for nothing, each with what it shares and with whom. Sharing a
- * component is a hint and not a proof (docs/parallel-spike.md), so the person may still choose those.
+ * component is a hint and not a proof (docs/parallel-spike.md), so the person may still choose those. `finish`: closed in a folder of their own, to join
+ * or, when the main branch has them, to clear up.
  */
 export function propose(model) {
   const slices = model.slices.map((s) => s.data);
@@ -61,16 +56,20 @@ export function propose(model) {
     if (together.length) shared.push({ slice: s.id, with: together });
     else if (open.length + group.length < MOST) group.push(s.id);
   }
-  return { open, group, shared };
+  return { open, group, shared, finish: toFinish(model, elsewhere) };
 }
 
 /** The proposal, as `ppc next` carries it: only when it says something a single chat does not already have. */
-export const worthSaying = (p) => (p.group.length && (p.open.length || p.group.length > 1) ? { group: p.group, command: `ppc parallel start ${p.group.join(' ')}` } : undefined);
+export function worthSaying(p) {
+  const start = p.group.length && (p.open.length || p.group.length > 1) ? { group: p.group, command: `ppc parallel start ${p.group.join(' ')}` } : undefined;
+  return start || p.finish.length ? { ...start, ...(p.finish.length ? { finish: p.finish } : {}) } : undefined;
+}
 
 export function renderProposal(model, p, pace) {
   const title = (id) => model.slices.find((s) => s.data.id === id)?.data.title ?? '';
   const out = [];
   if (p.open.length) out.push('Under way:', ...p.open.map((o) => `  ${o.slice} "${title(o.slice)}": ${o.status === 'prepared' ? (o.ready ? 'its folder is ready' : 'its folder is not finished') : 'in progress'}, in ${o.folder}`), '');
+  if (p.finish.length) out.push('Closed in a folder of its own:', ...p.finish.map((id) => `  ${id} "${title(id)}"${pace === 'manual' ? '' : `: ppc parallel finish ${id}`}`), '');
   if (p.group.length) out.push(p.open.length || p.group.length > 1 ? 'Can go side by side, with no component in common:' : 'Can start now:', ...p.group.map((id) => `  ${id} "${title(id)}"`), '');
   if (p.shared.length) out.push('Wait for nothing, but share a component, so joining them is more likely to conflict:', ...p.shared.map((s) => `  ${s.slice} "${title(s.slice)}": ${s.with.map((w) => `${w.components.join(', ')} with ${w.slice}`).join('; ')}`), '');
   if (!p.group.length && !p.shared.length) out.push('No other slice can start now.', '');
@@ -83,7 +82,7 @@ export function renderProposal(model, p, pace) {
 // ── making the folders ────────────────────────────────────────────
 
 const nul = (text) => text.split('\0').filter(Boolean);
-const LOCKS = {
+export const LOCKS = {
   'package-lock.json': 'npm ci', 'npm-shrinkwrap.json': 'npm ci', 'pnpm-lock.yaml': 'pnpm install --frozen-lockfile', 'yarn.lock': 'yarn install --frozen-lockfile',
   'bun.lock': 'bun install --frozen-lockfile', 'bun.lockb': 'bun install --frozen-lockfile', 'uv.lock': 'uv sync --frozen', 'poetry.lock': 'poetry install', 'Gemfile.lock': 'bundle install', 'composer.lock': 'composer install',
 };
@@ -151,14 +150,15 @@ function copyIgnored(top, target, files) {
   return { copied, left };
 }
 
-/** Run one command of the project in the new folder. What it prints may hold a secret, so it goes to a file in git's own folder. */
-function runStep(place, name, command) {
+/** Run one command of the project in a slice's folder. What it prints may hold a secret, so it goes to a file in git's own folder. */
+export function runStep(place, name, command, minutes = STEP_MINUTES) {
   const r = spawnSync('sh', ['-c', command], {
-    cwd: place.folder, encoding: 'utf8', timeout: STEP_MINUTES * 60 * 1000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
+    cwd: place.folder, encoding: 'utf8', timeout: minutes * 60 * 1000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PP_FOLDER_NUMBER: String(place.number), PP_SLICE: place.slice, PP_MAIN_FOLDER: place.main },
   });
   if (r.status === 0) return null;
   const log = join(git(place.folder, ['rev-parse', '--absolute-git-dir']).trim(), 'sddpp', `${name}.log`);
+  mkdirSync(dirname(log), { recursive: true });
   writeFileSync(log, `$ ${command}\n${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `${r.error.message}\n` : ''}`, { mode: 0o600 });
   return `${place.slice}: ${name} failed (${r.status === null ? 'it did not finish' : `exit ${r.status}`}). Its folder stays, and what the command printed is in ${log}`;
 }

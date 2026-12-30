@@ -22,10 +22,13 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    If `answered` lists panel answers that nothing carried out (the session ended, for example), say what the person chose and
    when. If it is `fresh`, run its `command` now: the guard accepts it. If not, it expired: ask that decision again, saying what
    they chose before.
-   If `parallel` is there (only when the person chose the assisted or automatic pace), its `group` can go side by side, each slice in a
+   If `parallel` is there (only when the person chose the assisted or automatic pace), its `group`, if any, can go side by side, each slice in a
    folder and a chat of its own. Before a slice is approved or started in this folder, offer it once: those side by side, or one here as
    always. If they want them side by side, run `parallel.command`, give each folder with what to type in its chat (`/pp <slice>`), and
    stop: each slice is approved in its own folder. If it refuses because nobody said how to install, put `ppc ask install` to them and run it again.
+   Its `finish` are slices closed in a folder of their own. Say so, ask whether their chats are closed, since their folders go, and then run
+   `ppc parallel finish <slice>` for each, one at a time. If it refuses, tell them why and leave that slice as it is; if nobody said which
+   command runs all the tests, put `ppc ask test --command "<command>"` to them with the one the project uses.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a

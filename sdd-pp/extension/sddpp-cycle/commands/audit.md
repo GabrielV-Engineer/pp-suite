@@ -196,5 +196,6 @@ a command to type in a terminal. Instead:
 11. **Back to the main branch**, after the commit of step 10. If the main branch has commits this branch lacks (it was
    left in step 1, or it moved again since), merge it into this branch first and run the tests again: two slices can merge without a conflict and
    still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, do as in step 1.
-   Then, when `ppc finish` printed `merge`, do what it says. Unless the card lists `/pp-pr` under "Steps", pushing, and opening
+   Then, when `ppc finish` printed `merge`, do what it says. If that is `ppc parallel finish` and it refuses, repair what it names only when it is this
+   slice's own to repair, as in step 1; otherwise tell the person, and never join it by hand instead. Unless the card lists `/pp-pr` under "Steps", pushing, and opening
    or merging a pull request, are the person's to ask for.

@@ -6,7 +6,7 @@ place that holds the status of this work.** It covers one person with several ch
 ## Summary
 
 **Since this was written**, PAR-01 to PAR-09 and PAR-12 to PAR-15 were built and merged ([status](#status)), and on 2026-12-30 the owner reopened PAR-10 and
-PAR-11 and asked for a coordinator: [three paces](#three-paces), **planned, not built**. The rest of this summary describes what was found before all that.
+PAR-11 and asked for a coordinator: [three paces](#three-paces). The paces, PAR-10 and PAR-11 are built; the coordinator is **planned, not built**. The rest of this summary describes what was found before all that.
 
 **Conclusion.** Two chats in two worktrees already work, and the pieces that protect one slice hold per worktree. Six things fail. Two of them say
 nothing when they happen: a chat in a worktree can switch off the hooks of the main folder (PAR-01), and two chats can build the same slice, because
@@ -42,8 +42,8 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
 | PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
 | PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
-| PAR-10 | improvement | The person picks the parallel slice and makes the folder by hand (C in the spike) | The spike's sessions; five slices of a real project, folders made by hand | `ppc` proposes slices that can go together and prepares their folders: [below](#par-10-start) | M–L | PAR-31 | done | |
-| PAR-11 | improvement | The person merges and removes the folder by hand (D in the spike) | The same | `ppc` joins a closed slice to the local main branch, only when everything passes: [below](#par-11-finish) | M | PAR-31 | reopened, pending | |
+| PAR-10 | improvement | The person picks the parallel slice and makes the folder by hand (C in the spike) | The spike's sessions; five slices of a real project, folders made by hand | `ppc` proposes slices that can go together and prepares their folders: [below](#par-10-start) | M–L | PAR-31 | done | [#68](https://github.com/GabrielV-Engineer/pp-suite/pull/68) |
+| PAR-11 | improvement | The person merges and removes the folder by hand (D in the spike) | The same | `ppc` joins a closed slice to the local main branch, only when everything passes: [below](#par-11-finish) | M | PAR-31 | built, not merged | |
 | PAR-12 | necessary | `ppc reread --all`, which `ppc next` proposes after a design change, rewrites the file of a slice in progress in another worktree: bringing the main branch in then conflicts in that file | Seen in a trial with real chats; reproduced on the example | `reread --all` and `next` leave out a slice in progress in another worktree; it is reread in its own folder | S | PAR-02 (the helper) | done | [#51](https://github.com/GabrielV-Engineer/pp-suite/pull/51) |
 | PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | done | [#50](https://github.com/GabrielV-Engineer/pp-suite/pull/50) |
 | PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | done | [#52](https://github.com/GabrielV-Engineer/pp-suite/pull/52) |
@@ -390,6 +390,22 @@ Tried with real worktrees in tests. **Not tried**: a real chat that follows the 
 It uses a lock, so that two joins cannot run at once. **Risk: high**: it is the only part that changes the main branch and removes folders. **Tests**, with real worktrees and each protection broken on
 purpose: every refusal above; a kill between any two steps, then the same command again; two at once; a capture with the same name; an ignored file that is not a capture, which keeps the folder and is named.
 
+**Built.** What was settled on the way:
+
+- The slice's branch is not touched. The merge commit is made and tested in the slice's folder with no branch on it, and the main branch then moves to **that same commit**, so what was tested is what it gets.
+  Steps 3 to 5 above are one commit and not two.
+- If the main branch moved meanwhile, it stops and says to run it again. It does not start again on its own.
+- The person names the command that runs all the tests, once (`ppc ask test`). Without it nothing is joined.
+- If the main branch brings another lock file, the dependencies are installed again before the tests.
+- With pull requests it sends the person to `/pp-pr`, and once the main folder has the merge it only clears up. With a git rule in the person's own words it does not join.
+- The slice's own chat joins with `--keep-folder`, because a chat cannot remove the folder it is in. The main folder clears it up, once the person says that chat is closed: `ppc` cannot see whether it is.
+- What an install or a build makes again (`node_modules`, `dist`, caches) goes with the folder, by a fixed list of names. Any other ignored file has to be the same in the main folder; otherwise the folder stays.
+- A kill does not end the tests it had started: they go on alone until they finish.
+
+Tried with real worktrees in tests: every refusal, a kill while the tests ran, a kill after the join, a merge left half way, and two joins at once. 39 protections were broken on purpose and each made a test fail,
+five of them only after a test was made stricter. A kill at each of the other steps was **not tried**, nor a real chat that follows the new text, a squashed pull request that was merged, a signed merge commit, or a project that is a
+folder of its repository: there `ppc finish` already refuses to close a slice.
+
 ### PAR-33: one inbox
 
 `ppc inbox --all` lists what waits in every folder, and `ppc ask inbox --all` gives up to four questions for one panel: approvals before the launch and debt at the close.
@@ -500,3 +516,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-30 | The owner accepted the plan. PAR-30 done with real chats: both ways to launch work, and `claude -p` is chosen for its cost limit |
 | 2026-12-30 | PAR-31 built, tests first and attacked. Not seen in a real session |
 | 2026-12-30 | PAR-30 and PAR-31 merged (#66, #67). PAR-10 built, tests first and attacked. Not seen in a real session |
+| 2026-12-30 | PAR-10 merged (#68). PAR-11 built, tests first and attacked. Not seen in a real session |

@@ -9,9 +9,10 @@ import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
 import { slicesElsewhere } from './worktrees.mjs';
-import { paceFolder, readPace } from './pace.mjs';
+import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch } from './gitcheck.mjs';
+import { sliceBranch } from './standards.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
 
 // What a session is told when it starts: whose turn it is. A hook runs `ppc session` and Claude Code adds the output to the
@@ -58,9 +59,17 @@ function parallelFact(root, model) {
   return parallel ? { parallel } : {};
 }
 
+/** The closed slice whose own folder this is, and how it is joined (docs/parallel-plan.md, PAR-11). */
+function joinFact(root, model) {
+  const branch = currentBranch(root);
+  const closed = model?.slices.find((s) => s.data.status === 'done' && branch === sliceBranch(s.data.id))?.data;
+  const join = closed && joinFrom(root, model.standards?.data?.standards, closed.id);
+  return join ? { join: { slice: closed.id, ...join } } : {};
+}
+
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), constitution: constitutionState(root, model) };
+  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */

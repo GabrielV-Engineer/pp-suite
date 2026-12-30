@@ -340,7 +340,7 @@ class GuardTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
         for command in ("ppc pace automatic", "ppc pace assisted --by me", "ppc pace --by me automatic", "ppc  pace  'automatic'", "ppc pace --json automatic",
-                        "P=automatic; ppc pace $P", "node tools/ppc/bin/ppc.mjs pace manual", "ppc pace \\\n automatic", "ppc pace 2>&1 automatic"):
+                        "P=automatic; ppc pace $P", "node tools/ppc/bin/ppc.mjs pace manual", "ppc pace \\\n automatic", "ppc pace 2>&1 automatic", "ppc pace --test true"):
             with self.subTest(command=command):
                 code, message = guard.decide(payload("Bash", command=command), root)
                 self.assertEqual(code, 2)
