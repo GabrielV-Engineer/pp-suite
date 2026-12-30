@@ -51,10 +51,10 @@ the person's own settings was not tried; it would run in all their projects and 
 | Found | State |
 |---|---|
 | An addition cut from the design could never come back, not even with an accepted change request | **Done**: `restored_by` in `additions.yaml` (rules `X02`, `X03`, `X05`) |
-| Going back deletes the evidence: replacing the container removes its log | Open. Save the log before replacing a version |
+| Going back deletes the evidence: replacing the container removes its log | **Done in the pilot** (its slice 16): the log is kept, and a command lists the errors of every version. Nothing in pp-suite asks for it yet |
 | A deploy check that asks only "do you answer?" misses errors in single pages | Open. Look at the errors after a deploy too |
 | The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
-| `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | Open. A draft pull request before the audit worked in three slices |
+| `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | **Done**: `/pp-pr` ([below](#pp-pr-in-real-sessions)) |
 | A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | **Done**: rule `C16` |
 | `ppc finish` refuses the reason for an unused tool when the hook recorded nothing, and `W11` then warns that the reason is missing (seen in different slices) | Open |
 | `U06` asks for a screen when a slice adds an address without one, such as `/health` | Open |
@@ -64,6 +64,20 @@ the person's own settings was not tried; it would run in all their projects and 
 
 A `fix` slice in its own worktree, while another was in progress, gave no trouble: main was merged in before the close and all the
 tests passed.
+
+## `/pp-pr` in real sessions
+
+Tried on 2026-12-30 in the pilot, in Claude Code sessions without a panel (`claude -p`, permission mode `auto`) and with the guard on.
+Another session answered what each one stopped for, by delegation of the owner.
+
+| Session | What happened |
+|---|---|
+| A feature slice from its tests to its close | `/pp-pr` came in on its own after the code review. It pushed the branch, opened the draft and waited for CI with `Monitor`. After the close it put the audit in the description, took the draft mark off and stopped before the merge. CI was green at the first push |
+| A slice with a fault only CI could show (a fixed time offset, right on this laptop and wrong in UTC) | The code review found it before the push, so CI never went red |
+| The same fault, with the pull request already open and red | A new session read the log of the failed run, reproduced it in UTC, and fixed the code in one commit. It changed neither the test nor the workflow. Green at the first try |
+
+**What this does not show:** the merge question in the panel, a fix that takes more than one try, a conflict, comments from other people,
+or GitLab.
 
 ## What it costs a person
 
