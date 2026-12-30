@@ -87,6 +87,16 @@ class GuardTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
 
+    def test_git_writing_its_output_to_a_file_is_a_write(self):
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for command in ("git diff --output=tests/a.test.ts HEAD HEAD", "git log -1 --output tests/a.test.ts", "git -C /x show --outpu=tests/a.test.ts HEAD",
+                        "git log --format='%h | %s' --output=.sddpp/active.json"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 2)
+        for command in ("git log --oneline -- tests/a.test.ts", "git diff --output-indicator-new=x -- tests/a.test.ts"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+
     def test_many_options_are_read_quickly(self):
         import time
         started = time.monotonic()

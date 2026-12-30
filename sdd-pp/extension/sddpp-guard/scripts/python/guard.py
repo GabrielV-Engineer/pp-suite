@@ -134,6 +134,8 @@ GIT = rf"\bgit(?:\s+(?:{GIT_VALUE}\s+{ARG}|(?!{GIT_VALUE}\s)-{ARG}))*\s+"
 WRITES = re.compile(
     r"(>>?|\btee\b|\bmv\b|\bcp\b|\brm\b|\btruncate\b"
     rf"|{GIT}(checkout|restore|stash|apply|clean)"
+    # what `git diff`, `log` or `show` prints, sent to a file: `git diff --output=<file>` (git takes `--outp` too)
+    r"""|\bgit\b(?:[^\n;&|'"]|'[^']*'|"[^"]*")*?\s--outp(?:u|ut)?[=\s]"""
     # editing in place, wherever the flag stands: `sed -E -i`, `perl -pi -e` (`-MList`, `-Ilib` are other options)
     rf"|\b(sed|perl)(?:\s+{ARG})*?\s+(?:(?-i:-[a-zE]*i)|--in-place)"
     r"|open\([^)]*['\"][wa]"
