@@ -26,6 +26,10 @@
         "measure_declined": { "type": "string", "minLength": 5, "description": "Experience only: why a person decided that no command measures the quality targets. S04 stops saying so; a command decided later replaces it. Written by `ppc decide-standard --measure-none`." },
         "measure_on": { "type": "string", "format": "date", "description": "Experience only: the day the measuring command was decided. A change of tools or of command does not move `decided_on`, the day the terms of the standard were decided, which says which closed slices wait for a glance or a review." },
         "allowed_tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^[^,\\r\\n\"]{2,80}$" }, "description": "Experience only: the tools the agent may run to look at or measure what was built, authorized once by a person. Run temporarily, outside the repository; never added to its dependencies." },
+        "deploy_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only, never with `platform`: the one-line command that puts a version in service. It runs only when a person picks it. No secret in it: a script of the project reads it from the environment." },
+        "verify_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that says whether the version in service answers." },
+        "rollback_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that goes back to the previous version. It does not undo a change to a database." },
+        "ready_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that says whether the commit may be deployed, such as its CI being green." },
         "decided_by": { "type": "string", "minLength": 1 },
         "decided_on": { "type": "string", "format": "date" }
       },
@@ -42,7 +46,7 @@
       "additionalProperties": false,
       "required": ["id", "decision"],
       "properties": {
-        "id": { "enum": ["security", "observability", "git", "ci", "experience", "code-review"] },
+        "id": { "enum": ["security", "observability", "git", "ci", "experience", "code-review", "production"] },
         "decision": true,
         "choice": true,
         "details": true,
@@ -52,6 +56,10 @@
         "measure_declined": true,
         "measure_on": true,
         "allowed_tools": true,
+        "deploy_command": true,
+        "verify_command": true,
+        "rollback_command": true,
+        "ready_command": true,
         "decided_by": true,
         "decided_on": true,
         "history": {
@@ -72,7 +80,10 @@
         { "if": { "properties": { "id": { "const": "experience" } } }, "then": { "properties": { "choice": { "enum": ["glance", "review", "external", "custom"] } } }, "else": { "not": { "anyOf": [{ "required": ["measure_command"] }, { "required": ["measure_declined"] }, { "required": ["measure_on"] }, { "required": ["allowed_tools"] }] } } },
         { "if": { "properties": { "id": { "const": "git" } } }, "then": { "properties": { "choice": { "enum": ["trunk", "branch-per-slice", "branch-per-slice-pr", "branch-per-slice-squash", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
         { "if": { "properties": { "id": { "const": "ci" } } }, "then": { "properties": { "choice": { "enum": ["local", "github", "gitlab", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
-        { "if": { "properties": { "id": { "const": "code-review" } } }, "then": { "properties": { "choice": { "enum": ["none", "light", "full", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } }
+        { "if": { "properties": { "id": { "const": "code-review" } } }, "then": { "properties": { "choice": { "enum": ["none", "light", "full", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
+        { "if": { "properties": { "id": { "const": "production" } } }, "then": { "properties": { "choice": { "enum": ["platform", "on-approval", "custom"] } } }, "else": { "not": { "anyOf": [{ "required": ["deploy_command"] }, { "required": ["verify_command"] }, { "required": ["rollback_command"] }, { "required": ["ready_command"] }] } } },
+        { "if": { "properties": { "choice": { "const": "on-approval" } }, "required": ["choice"] }, "then": { "required": ["deploy_command"] } },
+        { "if": { "properties": { "choice": { "const": "platform" } }, "required": ["choice"] }, "then": { "not": { "required": ["deploy_command"] } } }
       ]
     }
   }

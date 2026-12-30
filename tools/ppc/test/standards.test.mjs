@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { loadProject } from '../src/load.mjs';
 import { validateModel, RULES } from '../src/validate.mjs';
-import { STANDARDS, recommend, renderStandards } from '../src/standards.mjs';
+import { ASKED, STANDARDS, recommend, renderStandards } from '../src/standards.mjs';
 import { decideStandard, LifecycleError } from '../src/lifecycle.mjs';
 import { EXAMPLE, repo } from './helpers.mjs';
 
@@ -242,7 +242,7 @@ const read = (dir) => parseYaml(readFileSync(join(dir, '.sddpp/standards.yaml'),
 test('decideStandard: accept the recommended ones creates the file', (t) => {
   const { dir } = fresh(t);
   const result = decideStandard(dir, null, { acceptRecommended: true, by: 'owner', today: '2026-11-19' });
-  assert.deepEqual(Object.keys(result.decided).sort(), STANDARDS.map((s) => s.id).sort());
+  assert.deepEqual(Object.keys(result.decided).sort(), ASKED.map((s) => s.id).sort());
   const list = read(dir);
   assert.equal(list.find((s) => s.id === 'security').choice, 'basic');
   assert.equal(list.find((s) => s.id === 'ci').trigger, 'git_remote', 'a copy has no remote');
