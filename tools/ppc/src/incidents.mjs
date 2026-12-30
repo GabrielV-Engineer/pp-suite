@@ -197,7 +197,8 @@ export function incidents(root, model, { from, now = Date.now(), mark = true } =
   // another source (--from) says nothing about what these commands listed
   const { listed, gone } = from === undefined ? notListed(root, entries, now) : { listed: readLook(root).listed ?? {}, gone: [] };
   if (mark && !unread) writeLook(root, { at: new Date(now).toISOString(), commit: past.current?.commit ?? null, listed });
-  return { in_service: past.current?.commit ?? null, blind, entries, gone: whole ? gone : [], to_decide: entries.filter((e) => ['new', 'back'].includes(e.state)) };
+  const age = past.current ? Math.max(0, Math.floor((now - Date.parse(past.current.at)) / MINUTE)) : SOON;
+  return { in_service: past.current?.commit ?? null, ...(age < SOON ? { soon: age } : {}), blind, entries, gone: whole ? gone : [], to_decide: entries.filter((e) => ['new', 'back'].includes(e.state)) };
 }
 
 // ── when it was last looked at: in git's own folder, never committed ──
@@ -240,6 +241,7 @@ export function incidentsFact(root, model, now = Date.now()) {
   const look = lastLook(root);
   const why = look === null ? 'nobody has looked at the errors in service yet'
     : last && Date.parse(last.at) > look ? 'a version went into service after the last look at the errors'
+    : last && look - Date.parse(last.at) < SOON * MINUTE && now - Date.parse(last.at) >= SOON * MINUTE ? 'the only look at the errors of the version in service was in its first minutes'
     : now - look > DAY ? 'the last look at the errors in service was more than 24 hours ago' : null;
   return why ? { incidents: { command: '/pp-incidents', why } } : {};
 }
@@ -296,8 +298,8 @@ const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 
 const after = (minutes) => (minutes < 120 ? `${minutes} min` : minutes < 2 * 24 * 60 ? `${Math.floor(minutes / 60)} hours` : `${Math.floor(minutes / 1440)} days`);
 
-export function renderIncidents({ in_service, blind, entries, gone, to_decide }) {
-  const where = `In service: ${in_service ? short(in_service) : 'not on record'}.`;
+export function renderIncidents({ in_service, soon, blind, entries, gone, to_decide }) {
+  const where = `In service: ${in_service ? short(in_service) : 'not on record'}${soon === undefined ? '' : `, for ${soon} min. Errors take a while to show: look again after ${SOON}`}.`;
   const unseen = blind.length ? `CANNOT BE SEEN, which is not the same as being right:\n${blind.map((b) => `  - ${b}`).join('\n')}\n\n` : '';
   const minute = (iso) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
   const stopped = gone.length ? `NOT LISTED ANY MORE:\n${gone.map((g) => `  ${g.id}  ${g.ref}  (listed until ${minute(g.at)})`).join('\n')}\n\n` : '';

@@ -562,9 +562,26 @@ test('a version that git does not know is not replaced by a guess from the time'
   assert.equal(p.state('sentry:SHOP-1A').began, undefined);
 });
 
+test('next: a look in the first minutes of a version does not count as having looked at it', (t) => {
+  // Sentry took up to 13 seconds to show an error, and nobody may have used the page yet
+  const p = tagged(t);
+  p.go();
+  const at = (minutes) => Date.now() + minutes * 60_000;
+  const look = (minutes) => incidents(p.dir, loadProject(p.dir), { now: at(minutes) });
+  const why = (minutes) => incidentsFact(p.dir, loadProject(p.dir), at(minutes)).incidents?.why;
+  const first = look(1);
+  assert.equal(first.soon, 1);
+  assert.match(renderIncidents(first), /for 1 min.*look again after 5/i);
+  assert.equal(why(2), undefined, 'not asked again at once');
+  assert.match(why(6), /first minutes/);
+  assert.equal(look(6).soon, undefined);
+  assert.equal(why(7), undefined);
+});
+
 test('/pp-incidents keeps the limits', () => {
   const text = shortSkills(SUITE).find((s) => s.name === 'pp-incidents').content;
   for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/, /--with/, /NOT LISTED/, /began/]) assert.match(text, words);
   assert.match(readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8'), /`incidents`[\s\S]*\/pp-incidents/);
-  assert.match(shortSkills(SUITE).find((s) => s.name === 'pp-release').content, /ppc incidents/);
+  const release = shortSkills(SUITE).find((s) => s.name === 'pp-release').content;
+  for (const words of [/ppc incidents/, /five minutes/, /only says that it answers/, /mark/i, /leaves nothing behind/]) assert.match(release, words);
 });

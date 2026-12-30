@@ -124,7 +124,8 @@ function busy(root) {
   return marker && alive(marker.pid) ? `another ${marker.kind} is under way (${marker.by}, since ${marker.at})` : null;
 }
 
-const run = (root, command, quiet) => spawnSync('sh', ['-c', command], { cwd: root, stdio: quiet ? 'ignore' : ['ignore', 'inherit', 'inherit'] }).status === 0;
+/** The project's commands learn which version it is and whether it goes in or back: a script that goes back has no other way to know. */
+const run = (root, command, quiet, { kind, commit }) => spawnSync('sh', ['-c', command], { cwd: root, stdio: quiet ? 'ignore' : ['ignore', 'inherit', 'inherit'], env: { ...process.env, PP_RELEASE_KIND: kind, PP_RELEASE_VERSION: commit ?? '' } }).status === 0;
 
 function record(root, { kind, result, commit, checked, by, at }) {
   const number = (readReleases(root).at(-1)?.number ?? 0) + 1;
@@ -140,9 +141,9 @@ function attempt(root, own, { kind, commit, command, by, quiet }) {
   const marker = markerPath(root);
   mkdirSync(dirname(marker), { recursive: true });
   writeFileSync(marker, `${JSON.stringify({ kind, commit, by, at, pid: process.pid })}\n`);
-  const did = run(root, command, quiet);
+  const did = run(root, command, quiet, { kind, commit });
   const checked = did && Boolean(own.verify_command);
-  const result = !did ? 'failed' : checked && !run(root, own.verify_command, quiet) ? 'not-answering' : 'ok';
+  const result = !did ? 'failed' : checked && !run(root, own.verify_command, quiet, { kind, commit }) ? 'not-answering' : 'ok';
   let tag;
   try {
     tag = record(root, { kind, result, commit, checked, by, at });
@@ -165,7 +166,7 @@ export function deploy(root, sha, { by, quiet = false } = {}) {
   const commit = headSha(root);
   if (resolve(root, sha) !== commit) fail(`Nothing was deployed: ${sha} is not what is checked out (${short(commit)}). Ask again: ppc ask deploy`);
   const own = production(model);
-  if (own.ready_command && !run(root, own.ready_command, quiet)) fail(`Nothing was deployed: \`${own.ready_command}\` says that this commit is not ready`);
+  if (own.ready_command && !run(root, own.ready_command, quiet, { kind: 'deploy', commit })) fail(`Nothing was deployed: \`${own.ready_command}\` says that this commit is not ready`);
   const done = attempt(root, own, { kind: 'deploy', commit, command: own.deploy_command, by: by.trim(), quiet });
   const text = done.ok
     ? [`${short(commit)} is in service (${done.tag}).`, ...(done.checked ? [] : [notChecked])]

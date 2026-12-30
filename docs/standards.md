@@ -365,11 +365,53 @@ back. The option carries the commit, `ppc deploy <commit>`, so if the main branc
   them directly. It reads the text of the command: a script that runs them inside is not seen, so a protected environment of the
   hosting platform is still worth having.
 
+### Mark the version where you watch
+
+Sentry and Grafana can show which version was in service when something began to fail, if somebody tells them. That is part of the project's own deploy, so it
+goes in its commands and needs no field here: a script of the project, after what deploys and after what goes back
+(`npm run deploy && sh ops/mark-release.sh`). `ppc deploy` and `ppc rollback` give the commands two variables:
+`PP_RELEASE_VERSION`, the commit (empty when going back to a version that is not on record), and `PP_RELEASE_KIND`, `deploy` or `rollback`.
+
+```sh
+#!/bin/sh
+# mark-release: tells the monitoring tools which version is in service. It always ends well: the version is in service, marked or not.
+version=${PP_RELEASE_VERSION-$(git rev-parse HEAD)}
+kind=${PP_RELEASE_KIND:-deploy}
+[ -n "$version" ] || { echo 'The version is not known, so it was not marked.' >&2; exit 0; }
+
+# the same name as `release` in Sentry.init()
+release="acme/shop@$version"
+{ sentry release create "$release" --project shop --finalize && sentry release deploy "$release" production; } >/dev/null \
+  || echo 'Sentry was not told which version is in service.' >&2
+
+printf '{"text":"shop %s in service (%s)","tags":["deploy","shop"]}\n' "$version" "$kind" | gcx annotations create -f - >/dev/null \
+  || echo 'Grafana was not told which version is in service.' >&2
+exit 0
+```
+
+Keep the half you use. What was seen with `sentry` 4.9.0 and `gcx` 1.12.0:
+
+- **It needs an account that can write**, and reading does not: use another one, only where the deploy runs (`SENTRY_AUTH_TOKEN` for Sentry, a service account
+  with the Editor role for Grafana). With the Viewer account Grafana answers 403.
+- Sentry has to have the release before its deploy; creating it twice does no harm.
+- **`Fixes <ID>` closes the error when the commits are given to a release** (`sentry release set-commits`), even if that version is not in service yet. So give them
+  after the deploy, not in the build. It needs no GitHub integration with `--local`, and then it **sends the messages and the authors of the commits**, with
+  their emails, to Sentry: that is for a person to decide, and the script does not do it.
+
+### A check that sees what matters
+
+A `verify_command` that only asks whether the service answers passes while a page fails: it happened in the [pilot](operations.md). `/pp-release` says so when it
+finds one, and offers to plan a slice for a command that walks the acceptance criteria that matter most in the version in service and compares **what
+they give**, not only that they answer. It has to leave nothing behind, reach nobody (no charge, no email) and end with an error when something is wrong.
+
+The same command can run on a schedule (a workflow of GitHub Actions, Checkly, Grafana Synthetic Monitoring), so that it also sees what breaks with no deploy. pp-suite
+does not run it and has not tried those: where to run it, and with which account, is yours to choose.
+
 ### `/pp-release`: the moment, and what to look at after
 
 `ppc` runs and records; `/pp-release` is the agent's part around the click. Before: the main branch is up to date and its CI is green, what
-`ppc release-check` says, and any migration that going back would not undo. After: the errors since the deploy, because a service that
-answers can still fail in a page. If something urgent appears, it offers to go back first and looks for the cause later.
+`ppc release-check` says, and any migration that going back would not undo. After: the errors since the deploy, at once and again after
+five minutes, because a service that answers can still fail in a page, and errors take a while to show. If something urgent appears, it offers to go back first and looks for the cause later.
 
 With a `deploy_command` on record, and only then:
 

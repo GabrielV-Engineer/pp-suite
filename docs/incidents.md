@@ -1,7 +1,7 @@
 # Incidents: what fails in service
 
 Optional. pp-suite **watches nothing and calls no service**. When a project says which command lists its errors, `/pp` looks at them after a
-deploy and once a day, says which are new or came back, and puts each to you as a decision. What you want fixed becomes a `fix` slice.
+deploy, again when it has been in service five minutes, and once a day, says which are new or came back, and puts each to you as a decision. What you want fixed becomes a `fix` slice.
 
 ## Turn it on
 
@@ -109,6 +109,7 @@ What is urgent for you is the `incidents` [practice](practices.md).
 - An error whose line moves gets another `ref` if the project puts the line in it.
 - One alert rule is one incident. If you live with it and later it fires for another page, it still reads as known: how many series fire is shown.
 - Signals can be joined only when the incident is recorded, not later.
+- A look in the first five minutes of a version does not count as having looked at it: `/pp` asks for another.
 - The day of the last look is kept in git's folder, on each machine.
 
 **Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
