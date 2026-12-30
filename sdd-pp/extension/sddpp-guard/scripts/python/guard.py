@@ -669,6 +669,10 @@ def decide(payload, root: Path, approvals: bool = True):
     if approvals and isinstance(payload, dict) and payload.get("tool_name") == "Bash":
         command = without_help_and_searches(without_inert_text((payload.get("tool_input") or {}).get("command", "")))
         if APPROVAL.search(command):
+            # What nobody may do is refused first: a yes to the approval is not a yes to the rest of the command, and a refusal keeps the answer.
+            rest = decide(payload, root, approvals=False)
+            if rest[0] == 2:
+                return rest
             needed = [inv for inv in ledger.invocations(command) if APPROVAL.search(inv)]
             if any(_names_nothing(inv, [root, *_roots(payload)]) for inv in needed) and payload.get("permission_mode") not in ASKABLE_MODES:
                 return 2, (
@@ -825,15 +829,12 @@ def _roots(payload):
 
 def judge(payload):
     """`decide` for every checkout the call reaches: refused if one refuses. Only the first asks for the person's answer, which works once."""
-    first, *others = _roots(payload)
-    result = decide(payload, first)
-    for root in others:
+    roots = _roots(payload)
+    for root in roots:
+        result = decide(payload, root, approvals=False)
         if result[0] == 2:
-            break
-        code, message = decide(payload, root, approvals=False)
-        if code == 2:
-            result = code, message
-    return result
+            return result
+    return decide(payload, roots[0])
 
 
 def main() -> None:
