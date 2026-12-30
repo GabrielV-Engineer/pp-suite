@@ -91,7 +91,15 @@ kind of session as above, without a panel; the deploy itself was started by hand
 
 It also found that the first deploy's question promised a way back that did not exist; the question now says so.
 
-**What this does not show:** the panel, a rollback that does help, a wait for CI, a hosting platform, or a real project. The fault was easy to
+Then the pilot itself, the same day. A session made the checks before the click and ended while CI was still running: without a window, nothing
+wakes it up again. CI finished green and the deploy was started outside the session, by delegation of the owner, and recorded that way
+(`pp-release/001`). It took 6 seconds. A new session then read the errors of both versions (none), walked the way to a purchase without
+sending the form, and said what nobody had looked at. The version changed nothing a buyer sees, so this shows the path, not that a fault would be found.
+
+One friction: the pilot had been deployed by hand before, and `ppc` knows only its own deploys. The first question says that no earlier version
+is on record, although the project's own command could go back to one. The session explained it to the person.
+
+**What this does not show:** the panel, a rollback that does help, a hosting platform, or a project with real users. The fault was easy to
 find. Nobody measured what a plain request would have found.
 
 ## What it costs a person

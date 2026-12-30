@@ -383,4 +383,5 @@ the check and looks at the errors.
 
 **Status (2026-12-30).** Built and tested, with scripts that only write a line. `/pp-release` was seen in
 [two sessions on a throwaway project](operations.md#pp-release-in-real-sessions).
-`ppc` cannot tell whether a `rollback_command` really goes back: try it before you need it. **Not yet used to deploy a real project.**
+`ppc` cannot tell whether a `rollback_command` really goes back: try it before you need it. Used for one deploy of the
+[pilot](operations.md#pp-release-in-real-sessions), a container on one laptop. **Not seen:** a hosting platform, and `ppc rollback` in a real project.
