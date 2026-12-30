@@ -130,7 +130,7 @@ Two weaknesses found, and one fixed:
 Also: in both runs the cut step said it could not run a helper script (no permission) and did the edits by hand. It
 reported that, and the final validation was repeated by me.
 
-## What the second real try showed (2026-10-30, psyBook, 13 additions)
+## What the second real try showed (2026-10-30, the first real project, 13 additions)
 
 Three things made deciding hard, all found by the person doing it, and all changed:
 

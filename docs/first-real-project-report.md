@@ -1,7 +1,9 @@
-# First real project: psyBook
+# First real project
+
+*The project is private, so its name was replaced by `<project>` in paths and commands.*
 
 Date reviewed: 2026-10-30. One run (n=1), no control arm. Source: the build session's own log
-(`psyBook/PPSUITE-LOG.md`, written by the agent), the project's git history, `ppc` run against the project, and the
+(`PPSUITE-LOG.md`, written by the agent), the project's git history, `ppc` run against the project, and the
 session transcript's counts. The transcript's content was not read, only counted.
 
 ## What was exercised
@@ -18,8 +20,8 @@ them. `ppc validate`, `ppc validate --design`, `ppc check-git` and `ppc next` on
 | F-B1: `ppc next` errors right after a clean install | Ran `ppc next <project>` | Reproduced: two `R00` errors |
 | F-B2: the session-start hook is silent until `.architect/blueprint.yaml` exists | Read `tools/ppc/src/session.mjs:24`; ran `ppc session <project>` | Reproduced: early `return ''`, empty output |
 | F-E1: the guard blocks a command that only *mentions* an approval command | Called `guard.decide` with a heredoc containing `ppc decide-addition ...` | Reproduced: exit code 2 (a plain `echo` gives 0). The pattern `APPROVAL` is applied to the whole command string |
-| Non-goals respected (soft delete, installers) | Read the blueprint, `psybook-blueprint.md` lines 59-60 | Matches |
-| Additions such as `models.lock.json`, `psybook bench` | Grep in the blueprint | Present |
+| Non-goals respected (soft delete, installers) | Read the blueprint, `<project>-blueprint.md` lines 59-60 | Matches |
+| Additions such as `models.lock.json`, `<project> bench` | Grep in the blueprint | Present |
 
 Not re-run by me: the install steps of stages A and B, the blueprint's version checks, and the tagging of each
 feature as named, proposed-and-accepted or not named. That tagging was done by the same agent that wrote the blueprint.
@@ -68,7 +70,7 @@ feature as named, proposed-and-accepted or not named. That tagging was done by t
 
 ## Next
 
-Run `/speckit-architect-pp-handoff blueprints/psybook-blueprint.md` in psyBook. That is where the 16 unnamed items meet
+Run `/speckit-architect-pp-handoff blueprints/<project>-blueprint.md` in the project. That is where the 16 unnamed items meet
 the additions review, and the first test of the claim that matters most: whether a person ends up deciding what was added.
 
 ---
@@ -129,13 +131,13 @@ guard message all said "prefix it with `!`".
 ## Not answered yet
 
 - **Orientation** (fact 4): the session began before pp-suite was installed, so the session-start hook has not been seen at a session
-  start. A new session in psyBook would show it now (it would print the pending `ppc approve-slice SL-001`).
+  start. A new session in the project would show it now (it would print the pending `ppc approve-slice SL-001`).
 - **Whether the design stays the owner's** under a build: nothing has been built.
 - **The friction question** was not asked after stage D.
 
 ## Next
 
-Open a new session in psyBook (this tests the hook), update its copies of the guard and the project rules (`ppc init . --apply --update`
+Open a new session in the project (this tests the hook), update its copies of the guard and the project rules (`ppc init . --apply --update`
 and `ppc constitution`, with a clean tree), approve SL-001 and run one slice end to end. That is the first test of the part of pp-suite
 that the run has not reached.
 
@@ -175,7 +177,7 @@ No price computed. Wall time 10.5 hours, mostly idle.
 - F-B6 (a file a project generates, like `models.lock.json`, counts as production): the only mechanism is that fixed list of names.
 - The hand-written part of both slices was above the original budget: about 295 (SL-001, with 108 lines of configuration) and
   232 (SL-002). The slices the agent planned as thin were 1.2 to 1.5 times the 200 lines the contract allows.
-- The session-start hook worked: the second session received `pp-suite: psyBook (blueprint revision 4)` and the pending approval.
+- The session-start hook worked: the second session received `pp-suite: <project> (blueprint revision 4)` and the pending approval.
 
 ## How it is going
 
@@ -199,7 +201,7 @@ No price computed. Wall time 10.5 hours, mostly idle.
 |---|---|---|---|
 | F-B4 | `uv.lock` counted as production | Yes | **Fixed**, with the other well-known lockfiles (`bun.lock`, `deno.lock`, `Pipfile.lock`, `pdm.lock`, `pubspec.lock`, `mix.lock`, `Podfile.lock`) |
 | F-B5 | A skeleton that sets up two toolchains does not fit 200 lines; configuration files count | Log, and the sizes above | Open: a decision for the owner, not a bug (the owner raised the budget to 500) |
-| F-B6 | A generated file the project declares (`models.lock.json`) cannot be excluded | Yes | **Fixed**: `budgets.generated_paths` in the blueprint. In psyBook it takes a change request to add it, now possible with `--budgets` |
+| F-B6 | A generated file the project declares (`models.lock.json`) cannot be excluded | Yes | **Fixed**: `budgets.generated_paths` in the blueprint. In the project it takes a change request to add it, now possible with `--budgets` |
 | F-C1 | A budget change cannot be a change request without a fake component | Yes | **Fixed**: `ppc change-request --budgets` |
 | (new) | `W03` on every planned slice after each change request, with no command to clear it | Yes | **Fixed**: `ppc reread`, human-only and offered by `/pp` as a decision with `ppc show reread` |
 | F-H1, F-H2, F-S1 | See the second review | | Open |
@@ -230,7 +232,7 @@ approximate). Active time for SL-003, from the first to the last commit: about 6
 - `ppc validate --strict` and `ppc check-git`: 0 errors, 0 warnings. `ppc next`: the owner must approve SL-004; nothing else waits.
 - The project's own tests, run by me: **34 passed in 31 s**, as the log says. `ruff check` clean, `mypy --strict src` clean. The largest
   file is 143 lines (the limit in the project rules is 300). Hand-written production code in SL-003 is about 360 lines; 722 of the 1,117
-  counted lines are `models.lock.json`, written by `psybook models fetch`.
+  counted lines are `models.lock.json`, written by `<project> models fetch`.
 - **The panel path works end to end.** `.sddpp/answers.jsonl` holds 6 answers; 5 were consumed, by the exact tool call that ran the
   command (one approval and four debt decisions; two of the answers were consumed by one command). The guard returned no `ask`
   for any of them.
@@ -251,14 +253,14 @@ approximate). Active time for SL-003, from the first to the last commit: about 6
 
 | Id | Finding | Verified | State |
 |---|---|---|---|
-| F-K1 | The panel answer for `ppc finish … --budget-reason "…; …"` is not recognized: the guard splits the command on `;` even inside quotes, `shlex` then fails on each piece, and no command is found, so it falls back to Claude Code's confirmation. The owner got it three times (each retry of the close) | Yes: transcript (guard output `ask` at 08:00:59, 08:01:11, 08:02:02, none consumed) and `ledger.invocations()` returns `[]` for that command | **Fixed** (`e6faf47`): the guard now splits on separators outside quotes. Replayed against the real command and the real ledger entry from psyBook: allowed once, then asks again because the answer is used up |
-| F-K2 | **`ppc approve --help` approves.** `--help` and any unknown `--flag` are silently ignored, and `ppc approve` with no id picks the one approvable slice. I hit it by running `ppc approve --help` in psyBook while reviewing: SL-004 became `ready`, approved in the owner's name. I restored the file with `git checkout`; nothing was committed. Reproduced in a copy | Yes | **Fixed** (`d2aa414`): every command lists the options it takes and refuses any other (exit 2, nothing done); `--help`, `-h` and `ppc help [command]` print usage and do nothing else, also outside a project. `ppc approve SL-001 --drop` used to approve the slice and ignore `--drop`; it is refused too (`e527b5b`) |
+| F-K1 | The panel answer for `ppc finish … --budget-reason "…; …"` is not recognized: the guard splits the command on `;` even inside quotes, `shlex` then fails on each piece, and no command is found, so it falls back to Claude Code's confirmation. The owner got it three times (each retry of the close) | Yes: transcript (guard output `ask` at 08:00:59, 08:01:11, 08:02:02, none consumed) and `ledger.invocations()` returns `[]` for that command | **Fixed** (`e6faf47`): the guard now splits on separators outside quotes. Replayed against the real command and the real ledger entry from the project: allowed once, then asks again because the answer is used up |
+| F-K2 | **`ppc approve --help` approves.** `--help` and any unknown `--flag` are silently ignored, and `ppc approve` with no id picks the one approvable slice. I hit it by running `ppc approve --help` in the project while reviewing: SL-004 became `ready`, approved in the owner's name. I restored the file with `git checkout`; nothing was committed. Reproduced in a copy | Yes | **Fixed** (`d2aa414`): every command lists the options it takes and refuses any other (exit 2, nothing done); `--help`, `-h` and `ppc help [command]` print usage and do nothing else, also outside a project. `ppc approve SL-001 --drop` used to approve the slice and ignore `--drop`; it is refused too (`e527b5b`) |
 | F-K3 | `blueprint_revision` of 19 slices was changed from 4 to 5 by hand, inside a commit titled "docs(log): record the SL-003 build, CR-0003 and two ppc findings" (`5e408fe`). Nothing logs that the person read the change, and nothing in the guard covers the field, so `ppc reread` (the human-only way) can be bypassed | Yes (diff and message) | Closed since 2026-12-28, by the owner's decision: `ppc reread` records who read the change, the guard refuses the agent's change to the field, and `C15` reports one that is not signed ([enforcement](enforcement.md), R23). Issue [#5](https://github.com/GabrielV-Engineer/pp-suite/issues/5) |
 | F-K4 | A change in how `ppc` counts lines made closed audits fail `C04` (SL-001 942 vs 403, SL-002 295 vs 267). The two numbers were corrected by hand, with the owner's yes. It came from the F-B4 fix: `ppc` runs from the pp-suite checkout and is not pinned | Yes | Prevented since 2026-12-28: each project runs the version of `ppc` it is pinned to ([how it works](how-it-works.md#which-ppc-a-project-runs)). There is still no re-measure command, and moving to a version that counts differently can still hit closed slices. Issue [#6](https://github.com/GabrielV-Engineer/pp-suite/issues/6) |
 | F-K5 | `ppc next` offers the audit as soon as a slice has one `build(...)` commit. SL-003's first commit only added dependencies, so after CR-0003 it offered the audit before any code existed (the log's F-D1) | Yes: `next.mjs:32`; it happened again in SL-004 (`a53e8d0`, dependencies only) | **Fixed** (`d6ef595`): with `test_policy: required` and no test file in any of the slice's `build(<id>)` commits, `ppc next` and the session-start hook offer the build and say the audit follows when the slice is complete. A heuristic: it cannot tell a complete slice from an incomplete one when tests are optional or none |
 | F-K6 | The guard asked about two commands that only wrote log text mentioning `ppc approve` or `ppc finish` (heredoc into `PPSUITE-LOG.md`) and rejected `git add .sddpp/answers.jsonl`. With the three prompts of F-K1, all 6 times the guard interrupted this session (5 confirmations, 1 rejection) were avoidable | Yes: transcript | **Fixed for the cases seen** (`ae08d3e`): text `cat` copies from a heredoc with a quoted delimiter, and `2>/dev/null` / `2>&1`, no longer count. **Not fixed** (issue [#1](https://github.com/GabrielV-Engineer/pp-suite/issues/1)): a commit message or `echo` that mentions `ppc approve` still asks, and the agent still cannot run `ppc approve --help` without a question (the guard does not trust `--help` to be harmless) |
-| F-K7 | A debt entry decided with `--drop` stores no reason. The owner typed one; the panel cannot carry free text and the command takes none, so it exists only in the log | Yes: `debt.yaml` | **Fixed** (`e527b5b`): `--drop --reason <why>` stores `dropped_reason` (optional, 10+ characters; a field the guard protects). The panel's Drop option records "dropped in the panel"; a person's own words go through the assistant with `--reason`, which Claude Code asks them to confirm. The drop already recorded in psyBook (DEBT-PIPE-001) has no reason and was not edited |
-| F-D3 (log) | `models.lock.json` counted again | Yes | Already **fixed** by `budgets.generated_paths`; psyBook has not declared it, so SL-004 may hit it again |
+| F-K7 | A debt entry decided with `--drop` stores no reason. The owner typed one; the panel cannot carry free text and the command takes none, so it exists only in the log | Yes: `debt.yaml` | **Fixed** (`e527b5b`): `--drop --reason <why>` stores `dropped_reason` (optional, 10+ characters; a field the guard protects). The panel's Drop option records "dropped in the panel"; a person's own words go through the assistant with `--reason`, which Claude Code asks them to confirm. The drop already recorded in the project (DEBT-PIPE-001) has no reason and was not edited |
+| F-D3 (log) | `models.lock.json` counted again | Yes | Already **fixed** by `budgets.generated_paths`; the project has not declared it, so SL-004 may hit it again |
 | F-D5 (log) | A design commit listed in the audit is refused with `C08` | Yes | Correct behavior; no change |
 | F-D2 (log) | `ppc change-request --help` prints `unknown slice undefined` | Yes | Part of F-K2: no command has help |
 
@@ -274,7 +276,7 @@ approximate). Active time for SL-003, from the first to the last commit: about 6
 
 Fix F-K2 first (reject unknown flags on the human-only commands, give every command `--help` that does nothing else), then F-K1
 (quote-aware splitting in the guard, with `;`, `&&`, `|` and apostrophes in a reason), then F-K6. F-K3, F-K4 and F-K7 need a decision
-from the owner before any change. In psyBook: commit the pp-suite update that is sitting in the working tree, and open a change
+from the owner before any change. In the project: commit the pp-suite update that is sitting in the working tree, and open a change
 request with `--budgets` to declare `models.lock.json` before SL-004.
 
 ## After the fixes (same day)
@@ -283,7 +285,7 @@ F-K1, F-K2, F-K6 (the cases seen) and F-K7 are fixed, each with a failing test f
 (5 breaks of the option check and help, 8 of the drop reason, 4 of the guard, 1 more added after one break went unnoticed:
 a pipe before `<<` in the heredoc rule). Node 485 tests, guard 66, cycle 5, all passing. F-K3 (who may change
 `blueprint_revision`), F-K4 (re-measuring closed audits) and F-K5 (the audit offered after the first build commit) are open and wait
-for a decision. Not verified: the fixed guard has not run inside a live session; psyBook needs `ppc init . --apply --update` with a
+for a decision. Not verified: the fixed guard has not run inside a live session; the project needs `ppc init . --apply --update` with a
 clean tree to get it.
 
 ---
