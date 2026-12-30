@@ -42,6 +42,8 @@ LOCKED_PHASES = {"green", "refactor"}
 APPROVAL = re.compile(
     r"\bppc(\.mjs)?\s+(approve|reread|glance|review|outside|widen|decide(?!-addition))"
     # `ppc finish ... --budget-reason ...` records an exception to a rule: that is a decision too
+    # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
+    r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation)-reason",
     re.IGNORECASE,
 )
@@ -85,6 +87,10 @@ CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.archit
 # widening an MCP server from read-only to read-write, touches no `decided_by` line, which is all DECISION_FIELD looks at. So the whole file is
 # refused to an agent; `ppc decide-tool` writes it, and that command goes through the person (APPROVAL matches it).
 TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
+
+# `.sddpp/parallel.yaml` says how much of the parallel work pp-suite does, which includes launching chats: a person's choice, for the same
+# reason as the tools. `ppc pace` writes it.
+PACE_FILE = re.compile(r"(^|/)\.sddpp/parallel\.yaml$")
 
 # `.sddpp/ppc-version` names the commit of pp-suite whose `ppc` the project runs. Naming an older one would drop the rules added since, so
 # `ppc init` is the only hand that writes it.
@@ -549,6 +555,19 @@ def _writes_the_tools_file(payload) -> bool:
     return False
 
 
+def _writes_the_pace(payload) -> bool:
+    """True when a tool call would write `.sddpp/parallel.yaml`; reading it, or adding it to git, is fine."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        return bool(PACE_FILE.search(_target(args).replace("\\", "/")))
+    if tool == "Bash":
+        command = without_inert_text(args.get("command", ""))
+        return ".sddpp" in command and "parallel.yaml" in command and writes(command)
+    return False
+
+
 def _writes_the_version(payload) -> bool:
     """True when a tool call would write `.sddpp/ppc-version`; naming it in text, or reading it into another file, writes nothing."""
     if not isinstance(payload, dict):
@@ -627,6 +646,12 @@ def decide(payload, root: Path, approvals: bool = True):
         return 2, (
             "SDD.PP guard: .sddpp/tools.yaml records which tool a person chose for each role, and every line of it is a decision. Do not edit "
             "it; put the choice to the person with `ppc decide-tool` (asked in the question panel), which writes it in their name."
+        )
+
+    if _writes_the_pace(payload):
+        return 2, (
+            "SDD.PP guard: .sddpp/parallel.yaml says how much of the parallel work pp-suite does, and only a person changes it. Do not edit it; "
+            "put the choice to the person in the question panel: ppc ask pace."
         )
 
     if _writes_the_version(payload):

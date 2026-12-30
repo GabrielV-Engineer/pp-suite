@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pp-suite:contract:0.1:parallel",
+  "title": "Parallel work (.sddpp/parallel.yaml)",
+  "description": "How much of the work with several slices at once pp-suite does. No file means manual. It is a person's choice, written by `ppc pace`, and the file of the repository's main folder is the one that counts. No pace approves anything for the person.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pace", "decided_by", "decided_on"],
+  "properties": {
+    "pace": { "enum": ["manual", "assisted", "automatic"], "description": "manual: the person makes the folders, opens the chats and joins the work. assisted: pp-suite proposes the slices, prepares the folders and joins them. automatic: it also launches the chats." },
+    "decided_by": { "type": "string", "minLength": 1 },
+    "decided_on": { "type": "string", "format": "date" }
+  }
+}

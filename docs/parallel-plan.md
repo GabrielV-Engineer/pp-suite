@@ -49,7 +49,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | done | [#52](https://github.com/GabrielV-Engineer/pp-suite/pull/52) |
 | PAR-15 | improvement | The guard refuses commands that write nothing: `git stash list` or `show` and a `grep` for `>>>` next to `active.json`, and reading ppc's guide for the map descriptions | Trial: four refusals in 168 calls | Those three are read as what they are; a script that carries the text `ppc reread` is still stopped, and the refusal says how to write it | S | — | done | [#53](https://github.com/GabrielV-Engineer/pp-suite/pull/53) |
 | PAR-30 | necessary for the automatic pace | Nobody knows whether a chat launched by a program can ask, be answered, be watched and keep the guard | Partly from Claude Code's pages and a lab without sessions | A trial in a throwaway project: [below](#par-30-the-trial-before-the-automatic-pace) | S, no product code | — | done | |
-| PAR-31 | improvement | The pace has nowhere to live | — | One file and one command: [below](#par-31-the-pace-as-a-setting) | S | — | pending | |
+| PAR-31 | improvement | The pace has nowhere to live | — | One file and one command: [below](#par-31-the-pace-as-a-setting) | S | — | done | |
 | PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | pending | |
 | PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | pending | |
 | PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | pending | |
@@ -343,7 +343,10 @@ Not tried: a chat of either kind for a whole slice in this trial, a restart of t
   matters because the file names commands that `ppc` will run.
 - The folder on the main branch is the one that counts: a slice's branch cannot raise its own limits.
 - **Risk:** low. **Tests:** no file gives the same output as before, byte for byte; the guard refuses the edit and the command without an answer; a pace or limit that is not allowed is an
-  error with a rule of its own in the contract.
+  error of the contract.
+
+**Built** with the pace alone: the limits come with the coordinator and the needs of a new folder with PAR-10, so that no setting is there before it does something. Until then
+`ppc pace` says that nothing acts on the other two paces. A file that cannot be read counts as manual.
 
 ### PAR-10: start
 
@@ -484,3 +487,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-07 to PAR-09 and PAR-15 merged (#53, #54). A second trial with two real chats: both slices closed, no conflict and no refusal |
 | 2026-12-30 | The owner reopened PAR-10 and PAR-11 and asked for three paces and a coordinator. PAR-30 to PAR-34 planned. A lab without chats showed that a yes to red tests is not tied to its slice (PAR-33). Nothing built |
 | 2026-12-30 | The owner accepted the plan. PAR-30 done with real chats: both ways to launch work, and `claude -p` is chosen for its cost limit |
+| 2026-12-30 | PAR-31 built, tests first and attacked. Not seen in a real session |

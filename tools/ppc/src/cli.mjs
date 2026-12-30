@@ -31,10 +31,11 @@ import { buildPrompts, resolveTarget, writePrompts } from './prompts.mjs';
 import { openReview, recordOutside } from './reviewfile.mjs';
 import { renderGuide } from './guide.mjs';
 import { renderInbox, askInbox } from './inbox.mjs';
+import { askPace, readPace, renderPace } from './pace.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
-import { start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
+import { setPace, start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
 
@@ -173,6 +174,9 @@ const USAGE = `ppc — pp-suite contract tool
     ppc inbox [dir]                      what waits for your look and holds nothing up (glances, reviews, outside tests, tool roles), oldest first
     ppc asked [dir] [--json]             how the person's side went, in numbers: panel answers (carried out, not yet, own words), glances, budget; reads only
     ppc ask inbox [dir]                  up to four of those in one question panel, oldest first, each with the options of its own question
+    ppc pace [--json]                    how much of the work with several slices at once pp-suite does: manual (the default), assisted or automatic
+    ppc pace <manual|assisted|automatic> [--by <name>]
+                                         HUMAN ONLY: change it, in the project's main folder (ppc ask pace puts it in the panel)
     ppc overview [dir]                   where the project stands: slices, capabilities, debt, contract
     ppc release-check [dir] [--json]     what holds the project up before production, what is worth a look and what pp-suite cannot check;
                                          reads only, runs no test. Exit code: 0 nothing holds it up, 1 something does, 2 it cannot be checked
@@ -197,7 +201,7 @@ const VALUE_OPTIONS = new Set(['--for', '--only', '--record', '--file', '--part'
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  pace: ['--json', '--by'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -300,6 +304,20 @@ switch (command) {
     const findings = validateModel(model);
     if (!findings.some((f) => f.severity === 'error')) findings.push(...checkGit(model, root));
     process.exit(report(findings).errors ? 1 : 0);
+    break;
+  }
+  case 'pace': {
+    const root = resolve('.');
+    if (positionals.length) {
+      transition(() => setPace(root, positionals, { by: options.get('by') ?? gitUserName(root) }));
+      break;
+    }
+    const { problem, ...now } = readPace(root);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify(now)}\n` : renderPace(now));
+    if (problem) {
+      console.error(`The pace cannot be read, so it counts as manual. ${problem}`);
+      process.exit(1);
+    }
     break;
   }
   case 'start':
@@ -428,7 +446,7 @@ switch (command) {
   }
   case 'ask': {
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');
@@ -439,7 +457,7 @@ switch (command) {
     const knownInstalled = known ? hasTool(readInventory({ home: homedir(), root }), known.kind, known.name) : undefined;
     let question;
     try {
-      question = id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled }) : null;
+      question = id === 'pace' ? askPace(root) : id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);
