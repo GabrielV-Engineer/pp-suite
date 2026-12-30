@@ -2,7 +2,7 @@
 
 pp-suite designs, builds and audits. It does not deploy, does not know what is in service and does not read errors. This page
 reports a pilot done by hand on 2026-12-29 and 2026-12-30, to learn what would be worth building. **Nothing on this page is a
-feature of pp-suite, except the one fix marked as done.**
+feature of pp-suite, except the fixes marked as done.**
 
 The pilot was a private copy of the ticket shop used in the documentation: a small web shop that runs in a container on one
 laptop, reached from that laptop only. One person, one agent, fictional data. It says nothing about a hosting platform, a team or
@@ -55,7 +55,7 @@ the person's own settings was not tried; it would run in all their projects and 
 | A deploy check that asks only "do you answer?" misses errors in single pages | Open. Look at the errors after a deploy too |
 | The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
 | `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | Open. A draft pull request before the audit worked in three slices |
-| A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | Open |
+| A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | **Done**: rule `C16` |
 | `ppc finish` refuses the reason for an unused tool when the hook recorded nothing, and `W11` then warns that the reason is missing (seen in different slices) | Open |
 | `U06` asks for a screen when a slice adds an address without one, such as `/health` | Open |
 | An infrastructure behavior needs a capability in the design before a feature slice can deliver it | Open; perhaps right as it is |
