@@ -33,6 +33,9 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    Its `finish` are slices closed in a folder of their own. Say so, ask whether their chats are closed, since their folders go, and then run
    `ppc parallel finish <slice>` for each, one at a time. If it refuses, tell them why and leave that slice as it is; if nobody said which
    command runs all the tests, put `ppc ask test --command "<command>"` to them with the one the project uses.
+   If `deploy` is there, this project has a command that deploys. With `urgent` true, what is in service is not certain: say it before
+   anything else and ask whether to see to it now with `/pp-release`. Otherwise, say `deploy.why` once per run in a line and offer
+   `/pp-release` when you stop; never run it in the middle of the work or without their yes.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a
@@ -48,6 +51,7 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
      them what it says (below).
 3. After `/pp-pr`, if the person did not merge the pull request, if it was merged and the slice's branch is still checked out here (the main
    branch is in another folder), or if it waits for something only they can do, stop: do not go back to step 1, which would name it again.
+   After `/pp-release`, stop too.
    Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice.
    Give them the list of files `ppc finish` printed, with every link, if the message that closed the slice did not already.
    When `map` in `ppc next --json` is not null, give its link, `[map](<map.page>)`, so they can see the project and what the
