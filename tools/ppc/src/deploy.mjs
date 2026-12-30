@@ -221,7 +221,7 @@ export function deployQuestion(root, model) {
       `Deploy ${short(commit)} "${subject}"? ${what}`,
       ...(broken ? ['The last try did not end well, so what is in service is not certain.'] : []),
       `It runs \`${own.deploy_command}\`.`,
-      own.rollback_command ? 'You can go back after; going back does not undo a change to the database.' : 'There is no command to go back.',
+      !own.rollback_command ? 'There is no command to go back.' : state.current ? 'You can go back after; going back does not undo a change to the database.' : 'No earlier version is on record, so going back may have nothing to go back to.',
     ].join(' '),
   };
 }

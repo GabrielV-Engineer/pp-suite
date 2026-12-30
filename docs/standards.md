@@ -381,4 +381,6 @@ With a `deploy_command` on record, and only then:
 With `platform` there is no command, so `ppc` says nothing: it does not know when the platform deployed. `/pp-release` waits for it, runs
 the check and looks at the errors.
 
-**Status (2026-12-30).** Built and tested, with scripts that only write a line. `/pp-release` has not been seen in a session. **Not yet used to deploy a real project.**
+**Status (2026-12-30).** Built and tested, with scripts that only write a line. `/pp-release` was seen in
+[two sessions on a throwaway project](operations.md#pp-release-in-real-sessions).
+`ppc` cannot tell whether a `rollback_command` really goes back: try it before you need it. **Not yet used to deploy a real project.**
