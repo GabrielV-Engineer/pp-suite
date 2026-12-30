@@ -46,8 +46,9 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
    - It could not read them: say that nobody knows whether there are errors, which is not the same as none, and why.
    - It prints `CANNOT BE SEEN`: tell the person that first, with what each line needs to be fixed. Never end by saying that all is well while it is there.
    - It prints `NOT LISTED ANY MORE`: those stopped being listed. Say it in a line; it does not say why they stopped.
+   - It prints `LEARN`: do step 8 for those, after what has to be decided.
 2. **Nothing to decide** (no error, or only known and fixed ones): say it in one line, with how many are known and any known one that the tool says is
-   escalating, and stop.
+   escalating, do step 8 if there is a `LEARN`, and stop.
 3. **Stop the harm first.** Before looking for any cause, see which are urgent by the practice. If `ppc` says that one came with the version in service and that
    going back would take it out, put `ppc ask rollback` to the person now, with what is known and what going back does not undo (the database). If they go
    back, run `ppc incidents` again: it says whether each was seen since. An error shows only when somebody uses that page, so a few quiet minutes prove
@@ -65,4 +66,15 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
    - **Fix it:** go to step 7. - **Live with it** or **It is not a fault:** it is not brought up again. - **Not yet:** it waits in `/pp`.
 7. **What is to be fixed** goes to `/pp-plan DEBT-…`, with all the ids chosen: a `fix` slice whose first test fails the way service does. One cause, one slice.
    For one that came back, the test has to fail where the earlier one passed. From there it is an ordinary slice, and it reaches people with `/pp-release`.
-8. **End** with one line: what was decided, what waits, and when it will be looked at again (after the next deploy, or in a day when `/pp` runs).
+8. **Learn from what is already fixed**, one incident at a time, when the practice says (by default what was urgent or came back: `LEARN` lists those). Tell the person
+   the times `ppc` prints, as facts and with nobody to blame. Then find what would have warned of it before a person met it, and say which it is, with what shows it:
+   - **missing:** nothing watched it. A check in `verify_command`, or an alert.
+   - **late:** something warned, long after it began. Another limit, or another place to measure.
+   - **ignored:** it warned, and nobody acted. Fewer alerts or a clearer one, not one more.
+   Propose **one** improvement, the smallest that would have caught this very fault: say how you would prove it (planting the fault again, in a copy). If a test would have been
+   enough and the fix already has it, or you find nothing worth its cost, say so and propose none. Record it with
+   `ppc incidents --lesson DEBT-… --gap <missing|late|ignored> --component <id> --title "<one improvement>" --cost <low|medium|high> --why "<why>"` and put `ppc ask DEBT-…`
+   to the person. If they want none, it is dropped there and not asked again. Never change an alert, a limit or a check by yourself.
+9. **The error budget**, only if the project measures one and it is used up: say it. By default it only informs; if the practice says that it holds new slices, say
+   that too and propose fixes first. The person decides.
+10. **End** with one line: what was decided, what waits, and when it will be looked at again (after the next deploy, or in a day when `/pp` runs).

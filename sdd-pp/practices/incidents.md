@@ -6,4 +6,11 @@
 
 Count people, not lines: a hundred errors of one retry can be one person. When you do not know how many people it is, say so.
 
+These are the defaults of the rest, each one apart; write your own to change one:
+
+- **An error budget that is used up** informs, and does not hold new slices.
+- **What is learned** is asked for what was urgent and for what came back, once its fix is in service. One improvement each.
+- **Where it is written:** in the debt register, with the incident it comes from. If your team keeps its incidents elsewhere (Notion, incident.io), say where, and a person
+  approves each note before it is sent.
+
 An error that came back after its fix goes before a new one of the same weight: the test of that fix did not cover how it really happens.

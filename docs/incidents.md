@@ -100,6 +100,24 @@ and came with the last version, going back is offered before anything else.
 
 What is urgent for you is the `incidents` [practice](practices.md).
 
+## What is learned
+
+When the fix of an incident goes into service, `ppc incidents` prints `LEARN` for the ones that were urgent (recorded with a high cost) or not the first time, for a week:
+
+```
+LEARN: fixed in service, and nobody has said what would have warned of it before:
+  DEBT-WEB-005  The page of a paid order does not open
+            noticed 35 min after it began; stopped after 41 min (went back); fixed after 3 hours
+```
+
+The times come from the register and the releases, not from memory: `began` is when the source first saw it (for one that came back, in the version that brought it back),
+`noticed` is when it was recorded or when you went back, whichever was first, and it stopped when you went back, unless it was seen after that, or with the fix. When the beginning is not known, no time is given.
+
+Claude looks for what would have warned of it: nothing did (**missing**), something did but **late**, or it did and nobody acted (**ignored**). It proposes **one** improvement, or none. It is an
+entry of debt whose origin is the incident (`ppc incidents --lesson DEBT-…`), so you take it, leave it or drop it like any other. There is no report to write.
+
+What is urgent, whether a used up error budget holds new slices, and when and where a lesson is written are in the `incidents` [practice](practices.md). `ppc` does not measure an error budget.
+
 ## Limits
 
 - **It sees only what the source sees.** A wrong result that raises no error is not in it.

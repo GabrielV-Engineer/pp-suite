@@ -11,6 +11,7 @@ import { deploy, rollback } from '../src/deploy.mjs';
 import { askFor } from '../src/decisions.mjs';
 import { appendDebt, nextDebtId } from '../src/debtfile.mjs';
 import { incidents, incidentsFact, recordIncident, renderIncidents } from '../src/incidents.mjs';
+import { recordLesson } from '../src/lessons.mjs';
 import { nextJson, nextSteps } from '../src/next.mjs';
 import { gitSubjects, nextFacts } from '../src/session.mjs';
 import { shortSkills } from '../src/skills.mjs';
@@ -154,7 +155,7 @@ test('record: a proposed entry that a person decides, once, with nothing persona
   assert.throws(() => recordIncident(p.dir, id, { ...fields, cost: undefined }), /--cost/);
   const done = recordIncident(p.dir, id, fields);
   const e = loadProject(p.dir).debt.flatMap((d) => d.data.entries).find((x) => x.id === done.debt);
-  assert.deepEqual([e.status, e.origin, e.proposed_by, e.cost_of_delay.level], ['proposed', { type: 'incident', ref: REF }, 'ai', 'high']);
+  assert.deepEqual([e.status, e.origin.type, e.origin.ref, e.proposed_by, e.cost_of_delay.level], ['proposed', 'incident', REF, 'ai', 'high']);
   assert.match(e.description, /7 times/);
   assert.throws(() => recordIncident(p.dir, id, fields), new RegExp(done.debt));
   const personal = p.look().entries.find((x) => /marta/.test(x.ref));
@@ -525,7 +526,7 @@ test('record --with: one incident from several signals, that the person sees bef
   assert.throws(() => recordIncident(p.dir, error, { ...fields, with: error }), /itself/);
   const { debt } = recordIncident(p.dir, error, { ...fields, with: alert });
   const e = loadProject(p.dir).debt.flatMap((d) => d.data.entries).find((x) => x.id === debt);
-  assert.deepEqual(e.origin, { type: 'incident', ref: 'sentry:SHOP-1A', also: ['grafana:slow'] });
+  assert.deepEqual([e.origin.ref, e.origin.also], ['sentry:SHOP-1A', ['grafana:slow']]);
   assert.deepEqual(p.look().entries.map((x) => [x.state, x.debt]), [['waiting', debt], ['waiting', debt]]);
   assert.match(askFor(loadProject(p.dir), debt).questions[0].question, /sentry:SHOP-1A.*grafana:slow.*one incident/);
   assert.deepEqual(validateModel(loadProject(p.dir)).filter((f) => f.level === 'error'), []);
@@ -578,9 +579,140 @@ test('next: a look in the first minutes of a version does not count as having lo
   assert.equal(why(7), undefined);
 });
 
+// ── what is learned from one (docs/incidents.md, "What is learned") ──
+
+const LESSON = { gap: 'missing', component: 'backend', title: 'An alert when paid orders cannot be opened', cost: 'medium', why: 'Nobody would know until a buyer writes.' };
+const all = (p) => loadProject(p.dir).debt.flatMap((d) => d.data.entries);
+
+test('record: when it began and when it was noticed are kept, for what came back since the version that brought it back', (t) => {
+  const p = tagged(t, { close: false });
+  const one = p.go();
+  const first = ago(90);
+  p.say(sentry(issue({ firstSeen: first }), issue({ shortId: 'BACK-1', substatus: 'regressed', firstSeen: ago(9000) }), issue({ shortId: 'BACK-2', substatus: 'regressed', firstSeen: ago(9000) })));
+  p.versions('SHOP-1A', []);
+  p.versions('BACK-2', []);
+  const again = ago(10);
+  writeFileSync(join(p.dir, 'tags-BACK-1.json'), JSON.stringify({ uniqueValues: 1, topValues: [{ value: one, count: 1, firstSeen: again }, { value: 'shop@0.1.0', count: 9, firstSeen: ago(9000) }] }));
+  const fields = { component: 'backend', title: 'The order page fails for some buyers', cost: 'high', why: 'They paid and see an error page.' };
+  for (const [id, began] of [['SHOP-1A', first], ['BACK-1', again], ['BACK-2', undefined]]) {
+    const { debt } = recordIncident(p.dir, p.state(`sentry:${id}`).id, fields);
+    const { origin } = all(p).find((x) => x.id === debt);
+    assert.equal(origin.began, began, id);
+    assert.ok(Math.abs(Date.now() - Date.parse(origin.noticed)) < 60_000);
+  }
+});
+
+/** One incident that began, was noticed, was stopped by going back and was fixed; the times are the ones on record. */
+function lived(t, { cost = 'high', back = true } = {}) {
+  const p = tagged(t);
+  p.go();
+  p.entry('sentry:SHOP-1A', { status: 'paid', paid_by: p.slices[1].id, cost_of_delay: { level: cost, rationale: 'Buyers meet it.' }, origin: { type: 'incident', ref: 'sentry:SHOP-1A', began: ago(180), noticed: ago(60) } });
+  if (back) p.back();
+  const id = all(p).at(-1).id;
+  return { ...p, id, fix: () => { p.close(1); p.go(); } };
+}
+
+test('an urgent incident whose fix is in service asks what would have warned before, with its times', (t) => {
+  const p = lived(t);
+  assert.deepEqual(p.look().learn, [], 'its fix is not in service');
+  p.fix();
+  const [x] = p.look().learn;
+  assert.deepEqual([x.debt, x.minutes.noticed, x.how], [p.id, 120, 'went back']);
+  assert.ok(Math.abs(x.minutes.stopped - 180) <= 1 && Math.abs(x.minutes.fixed - 180) <= 1, JSON.stringify(x.minutes));
+  assert.match(renderIncidents(p.look()), new RegExp(`LEARN[\\s\\S]*${p.id}[\\s\\S]*noticed 2 hours after it began; stopped after 3 hours \\(went back\\); fixed after 3 hours[\\s\\S]*--lesson ${p.id}`));
+});
+
+test('going back is how it stopped only if it was not seen after, and whoever goes back has noticed', (t) => {
+  // both seen with a real error: recorded 89 minutes after going back, and Sentry had seen it again in between
+  const p = tagged(t);
+  p.go();
+  p.entry('sentry:SHOP-1A', { status: 'paid', paid_by: p.slices[1].id, cost_of_delay: { level: 'high', rationale: 'Buyers meet it.' }, origin: { type: 'incident', ref: 'sentry:SHOP-1A', began: ago(60), noticed: ago(-80) } });
+  p.back();
+  const seen = new Date().toISOString();
+  p.close(1);
+  p.go();
+  assert.deepEqual([p.look().learn[0].minutes.noticed, p.look().learn[0].how], [60, 'went back']);
+  p.versions('SHOP-1A', []);
+  p.say(sentry(issue({ lastSeen: seen })));
+  assert.deepEqual([p.state('sentry:SHOP-1A').state, p.look().learn[0].how], ['fixed', 'the fix']);
+  p.say(sentry(issue({ lastSeen: ago(-5) })));
+  assert.deepEqual([p.state('sentry:SHOP-1A').state, p.look().learn], ['back', []], 'it is not over');
+});
+
+test('a deploy in between that did not fix it is not how it stopped', (t) => {
+  const p = lived(t, { back: false });
+  p.close(2);
+  p.go();
+  p.fix();
+  assert.equal(p.look().learn[0].how, 'the fix');
+});
+
+test('it is asked for what was urgent or came back, for a week, and once', (t) => {
+  const small = lived(t, { cost: 'low', back: false });
+  small.fix();
+  assert.deepEqual(small.look().learn, []);
+  small.entry('sentry:SHOP-1A', { status: 'paid', paid_by: small.slices[1].id, cost_of_delay: { level: 'low', rationale: 'Buyers meet it.' } });
+  assert.deepEqual(small.look().learn.map((x) => x.debt), [all(small).at(-1).id], 'the second time it happens');
+  assert.deepEqual(incidents(small.dir, loadProject(small.dir), { now: Date.now() + 8 * 24 * 3600 * 1000 }).learn, []);
+  const p = lived(t);
+  p.fix();
+  p.entry('x', { status: 'dropped', origin: { type: 'lesson', ref: p.id } });
+  assert.deepEqual(p.look().learn, [], 'a person already answered, even if the answer was no');
+});
+
+test('no time is invented when it is not known when it began, and going back before it began is not how it stopped', (t) => {
+  const p = tagged(t);
+  p.go();
+  p.close(1);
+  p.go();
+  p.back();
+  p.entry('sentry:SHOP-1A', { status: 'paid', paid_by: p.slices[1].id });
+  p.entry('sentry:SHOP-2', { status: 'paid', paid_by: p.slices[2].id, origin: { type: 'incident', ref: 'sentry:SHOP-2', began: ago(0) } });
+  p.commit('debt', {});
+  p.close(2);
+  p.go();
+  const [x, y] = p.look().learn;
+  assert.deepEqual([y.how, y.minutes.noticed], ['the fix', undefined]);
+  assert.deepEqual([x.minutes, x.how], [{}, undefined]);
+  assert.match(renderIncidents(p.look()), /when it began is not on record/);
+});
+
+test('lesson: one improvement, proposed as debt that a person decides, tied to its incident', (t) => {
+  const p = tagged(t, { close: false });
+  const id = p.entry('sentry:SHOP-1A', { status: 'open' });
+  for (const [bad, words] of [[{ gap: 'other' }, /missing, late, ignored/], [{ component: 'nope' }, /--component/], [{ title: 'x' }, /--title/], [{ cost: '' }, /--cost/], [{ why: 'x' }, /--why/], [{ why: 'Because marta@example.com wrote' }, /personal/]]) assert.throws(() => recordLesson(p.dir, id, { ...LESSON, ...bad }), words);
+  assert.throws(() => recordLesson(p.dir, 'DEBT-BE-999', LESSON), /not an incident/);
+  const { debt, text } = recordLesson(p.dir, id, LESSON);
+  const e = all(p).find((x) => x.id === debt);
+  assert.deepEqual([e.status, e.kind, e.origin], ['proposed', 'operability', { type: 'lesson', ref: id }]);
+  assert.match(e.description, /nothing warned of it/i);
+  assert.match(text, new RegExp(`ppc ask ${debt}`));
+  assert.throws(() => recordLesson(p.dir, id, LESSON), new RegExp(debt));
+  assert.match(askFor(loadProject(p.dir), debt).questions[0].question, /learned from/);
+  const run = spawnSync(process.execPath, [CLI, 'incidents', '--lesson', id, '--gap', 'late'], { cwd: p.dir, encoding: 'utf8' });
+  assert.deepEqual([run.status, new RegExp(debt).test(run.stderr)], [1, true], run.stderr);
+});
+
+test('lesson: not of what nobody decided or what was not a fault', (t) => {
+  const p = tagged(t, { close: false });
+  for (const status of ['proposed', 'dropped']) assert.throws(() => recordLesson(p.dir, p.entry(`sentry:${status}`, { status }), LESSON), /decided|not a fault/);
+});
+
+test('T09: a lesson is of an incident, and only an incident has a beginning', (t) => {
+  const other = project(t);
+  const id = other.entry('x', { status: 'open', origin: { type: 'audit', ref: 'x' } });
+  other.entry('x', { status: 'open', origin: { type: 'lesson', ref: id } });
+  assert.match(validateModel(loadProject(other.dir)).filter((f) => f.rule === 'T09').map((f) => f.message).join(), /unknown lesson origin/);
+  for (const [origin, words] of [[{ type: 'lesson', ref: 'DEBT-BE-999' }, /unknown lesson origin/], [{ type: 'audit', ref: 'x', began: ago(5) }, /began/]]) {
+    const p = project(t);
+    p.entry('x', { status: 'open', origin });
+    assert.match(validateModel(loadProject(p.dir)).filter((f) => f.rule === 'T09').map((f) => f.message).join('\n'), words);
+  }
+});
+
 test('/pp-incidents keeps the limits', () => {
   const text = shortSkills(SUITE).find((s) => s.name === 'pp-incidents').content;
-  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/, /--with/, /NOT LISTED/, /began/]) assert.match(text, words);
+  for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/, /CANNOT BE SEEN/, /sentry issue list/, /--limit 0/, /--with/, /NOT LISTED/, /began/, /LEARN/, /--lesson/, /missing[\s\S]*late[\s\S]*ignored/, /error budget/i]) assert.match(text, words);
   assert.match(readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8'), /`incidents`[\s\S]*\/pp-incidents/);
   const release = shortSkills(SUITE).find((s) => s.name === 'pp-release').content;
   for (const words of [/ppc incidents/, /five minutes/, /only says that it answers/, /mark/i, /leaves nothing behind/]) assert.match(release, words);

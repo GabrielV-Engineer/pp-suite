@@ -40,6 +40,7 @@ export function askVersions(root, command, entries) {
       try {
         const { topValues, uniqueValues } = JSON.parse(readFileSync(join(dir, String(i)), 'utf8'));
         e.versions = topValues.map((v) => v.value).filter((v) => typeof v === 'string' && v);
+        e.version_seen = Object.fromEntries(topValues.filter((v) => typeof v.value === 'string' && Date.parse(v.firstSeen) > 0).map((v) => [v.value, new Date(v.firstSeen).toISOString()]));
         if (uniqueValues > topValues.length) e.versions_cut = true;
       } catch {
         failed += 1;

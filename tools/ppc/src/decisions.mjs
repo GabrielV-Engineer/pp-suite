@@ -700,7 +700,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     ] }] };
   }
   if (debt?.status === 'proposed') {
-    return { questions: [{ question: `What do we do with ${id} "${debt.title}"?`, header: 'Debt', multiSelect: false, options: [
+    return { questions: [{ question: `What do we do with ${id} "${debt.title}"${debt.origin?.type === 'lesson' ? `, learned from ${debt.origin.ref}` : ''}?`, header: 'Debt', multiSelect: false, options: [
       choose('Pay it later', `ppc approve ${id}`, 'Open debt: it stays on the list, to be scheduled and paid'),
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'Accepted for good: it is recorded and will not be paid'),
       choose('Drop it', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Discarded: it was not a real debt'),
