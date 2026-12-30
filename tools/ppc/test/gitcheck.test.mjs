@@ -81,6 +81,25 @@ test('C04: a production_lines that does not match the commits is reported', (t) 
   assert.match(found[0].message, /\b5\b/);
 });
 
+test('C04: documentation is not production code, unless a component claims it; a slice closed when it counted stays valid', (t) => {
+  const green = { ...GREEN, 'LOG.md': lines(4), 'docs/guide.md': lines(2) };
+  const { model, dir, audit } = finished(t, { green, production_lines: 5 });
+  const component = model.blueprint.data.components[0];
+  for (const c of model.blueprint.data.components) delete c.paths;
+  assert.deepEqual(rules(checkGit(model, dir)), [], 'the code alone');
+  audit.production_lines = 11;
+  assert.deepEqual(rules(checkGit(model, dir)), [], 'measured before this rule');
+  for (const wrong of [7, 9, 12]) {
+    audit.production_lines = wrong;
+    assert.deepEqual(rules(checkGit(model, dir)), ['C04'], `${wrong}`);
+  }
+  component.paths = ['src/**', 'docs/**']; // a guide that is part of what the component ships
+  audit.production_lines = 7;
+  assert.deepEqual(rules(checkGit(model, dir)).filter((r) => r === 'C04'), []);
+  audit.production_lines = 5;
+  assert.ok(rules(checkGit(model, dir)).includes('C04'), 'the claimed page counts');
+});
+
 test('C04: a test_lines that does not match the commits is reported', (t) => {
   const { model, dir } = finished(t, { test_lines: 50 });
   const found = checkGit(model, dir);

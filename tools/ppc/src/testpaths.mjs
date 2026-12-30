@@ -22,5 +22,11 @@ export const isGeneratedPath = (path, globs = []) => {
   const normal = String(path).replaceAll('\\', '/');
   return GENERATED_NAMES.has(normal.split('/').pop()) || globs.some((pattern) => matchesGlob(pattern, normal));
 };
+// Pages people read: a log, a guide, the README. They are not production code, unless a component claims them in its `paths` (a prompt or a
+// skill that the project ships).
+const DOCUMENTATION = /\.(md|markdown|rst|adoc)$/i;
+export const isDocumentation = (path, claimed = []) => DOCUMENTATION.test(path) && !claimed.some((pattern) => matchesGlob(pattern, String(path).replaceAll('\\', '/')));
+/** The globs of every component's own files. */
+export const claimedGlobs = (blueprint) => (blueprint?.components ?? []).flatMap((c) => c.paths ?? []);
 /** The generated-file globs a blueprint declares. */
 export const generatedGlobs = (blueprint) => blueprint?.budgets?.generated_paths ?? [];

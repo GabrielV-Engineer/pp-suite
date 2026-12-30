@@ -82,5 +82,5 @@ Git refuses to remove a folder with uncommitted work, or to delete a branch that
 
 ## What was tried
 
-On 2026-12-29 three chats built three light slices of a real project at once, and all three closed. What went wrong, and what changed because of it, is in the
+On 2026-12-29 three chats built three light slices of a real project at once, and later two chats built two more. All five closed. What went wrong, and what changed because of it, is in the
 [plan](parallel-plan.md#what-the-trial-with-real-chats-showed). Not tried: strict slices with real chats, more than three chats, and two people.

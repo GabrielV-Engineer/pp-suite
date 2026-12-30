@@ -8,7 +8,7 @@ import { blueprintChanges, checkGit, currentBranch, dirtyDesign, dirtyPaths, hea
 import { git, resolve } from './gitmeasure.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
 import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
-import { generatedGlobs, testGlobs } from './testpaths.mjs';
+import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
@@ -743,6 +743,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     if ('mutation_score' in (input ?? {})) fail('mutation_score is computed by ppc from the mutation tool; remove it from the audit input');
 
     let production_lines = 0;
+    let documentation_lines = 0;
     let test_lines = 0;
     let toolsRecorded;
     let stepsRecorded = [];
@@ -757,9 +758,10 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     } else {
       if (!Array.isArray(input?.commits) || input.commits.length === 0) fail('the audit needs "commits": [{ "sha": "...", "kind": "red|green|refactor|structural|docs" }]');
       for (const c of input.commits) {
-        const m = measure(root, String(c.sha), generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data));
+        const m = measure(root, String(c.sha), generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data), claimedGlobs(model.blueprint.data));
         if (!m) fail(`commit ${c.sha} was not found in git history`);
         production_lines += m.production_lines;
+        documentation_lines += m.documentation_lines;
         test_lines += m.test_lines;
       }
       const policy = testPolicy(model.blueprint.data, s);
@@ -837,7 +839,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     // last, so that nothing outside the transaction's files is written for a close that is refused
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
     const merge = mergeAtFinish(model.standards?.data?.standards, s);
-    return { slice: id, production_lines, test_lines, ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
+    return { slice: id, production_lines, test_lines, ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
   });
 }
 

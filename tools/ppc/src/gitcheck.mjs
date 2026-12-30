@@ -1,5 +1,5 @@
 import { parse } from 'yaml';
-import { generatedGlobs, isGeneratedPath, isTestPath, testGlobs } from './testpaths.mjs';
+import { claimedGlobs, generatedGlobs, isGeneratedPath, isTestPath, testGlobs } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
 import { KEEP_REFS } from './standards.mjs';
@@ -321,6 +321,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
   for (const { file, data: s, body } of model.slices) {
     if (!s.audit) continue;
     let production = 0;
+    let documentation = 0;
     let tested = 0;
     let allFound = true;
     const first = {};
@@ -330,7 +331,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const reported = new Set(); // paths C02 already flagged, so C06 does not repeat them
 
     for (const { sha, kind } of s.audit.commits) {
-      const m = measure(root, sha, generated, testPaths);
+      const m = measure(root, sha, generated, testPaths, claimedGlobs(model.blueprint?.data));
       if (!m) {
         add('C01', file, `${s.id}: commit ${sha} was not found in git history. If the slice was squashed or rebased: git fetch origin '${KEEP_REFS}/*:${KEEP_REFS}/*', or, in a clone that still has its commits, ppc keep ${s.id} and push the ref`);
         allFound = false;
@@ -345,6 +346,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       found.push(m.full);
       if (kind === 'red') lastRed = m.full;
       production += m.production_lines;
+      documentation += m.documentation_lines;
       tested += m.test_lines;
       const tests = m.files.filter((f) => isTestPath(f.path, testPaths)).map((f) => f.path);
       const productionFiles = m.files.filter((f) => !isTestPath(f.path, testPaths)).map((f) => f.path);
@@ -377,7 +379,8 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       const m = measure(root, sha, generated, testPaths);
       if (m?.files.length) add('C10', file, `${s.id}: ${sha.slice(0, 7)} is named for the slice and changes ${m.files.map((f) => f.path).join(', ')}, but it is not in the audit; list it, or the audit understates the slice`);
     }
-    if (allFound && production !== s.audit.production_lines) add('C04', file, `${s.id}: audit says ${s.audit.production_lines} production lines, git shows ${production}`);
+    // Slices closed before 2026-12-30 counted documentation as production: that figure is still a true one.
+    if (allFound && ![production, production + documentation].includes(s.audit.production_lines)) add('C04', file, `${s.id}: audit says ${s.audit.production_lines} production lines, git shows ${production}`);
     if (allFound && tested !== s.audit.test_lines) add('C04', file, `${s.id}: audit says ${s.audit.test_lines} test lines, git shows ${tested}`);
     // From the approved red commit to the end of the slice, no test (and not what `npm test` runs) may change,
     // whether or not the audit lists the commit that changed it.
