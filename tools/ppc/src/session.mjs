@@ -9,6 +9,8 @@ import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
 import { slicesElsewhere } from './worktrees.mjs';
+import { paceFolder, readPace } from './pace.mjs';
+import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch } from './gitcheck.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
 
@@ -49,9 +51,16 @@ export function buildFacts(root, testPaths = []) {
   return { buildsWithoutTests: new Set([...built].filter((id) => !tested.has(id))) };
 }
 
+/** The slices that can go side by side, for the main folder and only when the pace is not manual. */
+function parallelFact(root, model) {
+  if (!model?.blueprint || !existsSync(join(root, '.sddpp/parallel.yaml')) || paceFolder(root) !== root || readPace(root).pace === 'manual') return {};
+  const parallel = worthSaying(propose(model));
+  return parallel ? { parallel } : {};
+}
+
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), constitution: constitutionState(root, model) };
+  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */

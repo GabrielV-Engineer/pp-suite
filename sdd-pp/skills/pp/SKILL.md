@@ -2,7 +2,7 @@
 name: pp
 description: "PP: do the next step of this pp-suite project, or put the next decision to the person here in the chat. Use it whenever the person asks what to do next or says to continue, or asks whether the project is ready for production."
 argument-hint: "[nothing, or an id such as SL-002]"
-allowed-tools: Bash(ppc next *) Bash(ppc inbox *) Bash(ppc show *) Bash(ppc ask *) Bash(ppc additions *) Bash(ppc start *) Bash(ppc release-check *)
+allowed-tools: Bash(ppc next *) Bash(ppc inbox *) Bash(ppc show *) Bash(ppc ask *) Bash(ppc additions *) Bash(ppc start *) Bash(ppc parallel *) Bash(ppc release-check *)
 ---
 
 State of the project, from `ppc next --json` (if this block is empty or says it failed, run `ppc next --json` yourself):
@@ -22,6 +22,10 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    If `answered` lists panel answers that nothing carried out (the session ended, for example), say what the person chose and
    when. If it is `fresh`, run its `command` now: the guard accepts it. If not, it expired: ask that decision again, saying what
    they chose before.
+   If `parallel` is there (only when the person chose the assisted or automatic pace), its `group` can go side by side, each slice in a
+   folder and a chat of its own. Before a slice is approved or started in this folder, offer it once: those side by side, or one here as
+   always. If they want them side by side, run `parallel.command`, give each folder with what to type in its chat (`/pp <slice>`), and
+   stop: each slice is approved in its own folder. If it refuses because nobody said how to install, put `ppc ask install` to them and run it again.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a

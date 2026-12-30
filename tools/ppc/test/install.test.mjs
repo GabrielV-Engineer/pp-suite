@@ -27,7 +27,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         mkdirSync(join(dir, '.claude/skills', skill.name), { recursive: true });
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
-      writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}`);
+      writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}.specify/**/__pycache__/\n`);
       writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
       writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
     }
@@ -153,7 +153,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'collapse-generated']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -212,7 +212,7 @@ test('apply: the line is written into .gitignore and what was there stays', (t) 
   spawnSync('git', ['add', '-A'], { cwd: dir });
   spawnSync('git', ['commit', '-q', '-m', 'ignore'], { cwd: dir });
   apply(dir, env(machine(installed)), { run: runner([]) });
-  assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}`);
+  assert.equal(readFileSync(join(dir, '.gitignore'), 'utf8'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}.specify/**/__pycache__/\n`);
   assert.equal(plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ignore-uses').done, true);
 });
 
@@ -348,7 +348,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'collapse-generated']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -831,6 +831,24 @@ test('plan: a .gitattributes of the project keeps its lines, and the block is wr
   assert.ok(step().content.startsWith('*.png binary\n'));
   writeFileSync(file, step().content.replace(/^\.sddpp\/map\/.*\n/m, ''));
   assert.equal(step().done, true, 'the line the person took out does not come back');
+});
+
+// docs/parallel-plan.md, PAR-30: running a hook leaves these, git shows them as changes, and a slice's folder never looked clean.
+test('plan: the Python caches that the hooks leave are kept out of git, once, and nothing else of .specify is', (t) => {
+  const dir = project(t, { specify: true });
+  writeFileSync(join(dir, '.gitignore'), 'node_modules/');
+  const step = () => plan(dir, env(machine(installed))).steps.find((s) => s.id === 'ignore-caches');
+  assert.equal(step().done, false);
+  assert.ok(step().content.startsWith('node_modules/\n'));
+  assert.match(step().content, /ui-checks/, 'it keeps what the other steps add to the same file');
+  writeFileSync(join(dir, '.gitignore'), step().content);
+  assert.equal(step().done, true);
+  const ignored = (path) => spawnSync('git', ['check-ignore', '-q', '--', path], { cwd: dir }).status === 0;
+  assert.ok(ignored('.specify/extensions/sddpp-guard/scripts/python/__pycache__/guard.cpython-314.pyc'));
+  assert.ok(!ignored('.specify/extensions/sddpp-guard/scripts/python/guard.py'));
+  assert.ok(!ignored('src/__pycache__/x.pyc'), "the project's own are its business");
+  writeFileSync(join(dir, '.gitignore'), '__pycache__/\n');
+  assert.equal(step().done, true, 'a project that ignores them all already has it');
 });
 
 // Found in the first real project (2026-12-28): 2,071 captures were 193 of the 212 MB in git, and nothing reads them from there.
