@@ -27,7 +27,7 @@ personal data. `versions` are the commits it was seen in; without them pp-suite 
 There are two commands, so errors and alerts can come from different tools:
 
 ```bash
-ppc ask production --errors "sentry issue list acme/shop --query is:unresolved --limit 100 --json" \
+ppc ask production --errors "sentry issue list acme/shop --query is:unresolved --limit 100 --fresh --json" \
                    --alerts "gcx alert rules list --limit 0 -o json"
 ```
 
@@ -46,6 +46,7 @@ that copies a list can lose an entry.
 
 **What cannot be seen is told first**, and never reads as "nothing fails": a source that did not answer, a list that was cut, a rule that is paused, has no
 data or could not be evaluated. `gcx` gives 50 groups of rules unless it is told `--limit 0`, and does not say that it cut the rest: with exactly 50, `ppc` does.
+`sentry` can answer with a list it saved before, without the latest errors, unless it is told `--fresh`; `ppc` says so when the command lacks it.
 
 ## What it tells apart
 
@@ -87,5 +88,5 @@ What is urgent for you is the `incidents` [practice](practices.md).
 - The day of the last look is kept in git's folder, on each machine.
 
 **Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
-`gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). **Sentry is not tried yet**:
-its shape was read in the source of its command line, and the tests use invented data. No session has used either.
+`gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). So was Sentry: `sentry` 4.9.0 against a trial project with invented errors, in the states new, regressed and archived, a list that was cut, a project that
+does not exist and nobody signed in. Escalating was not seen, and that account could also write: reading with `--read-only` is not tried. No session has used either.

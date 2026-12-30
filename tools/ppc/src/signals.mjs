@@ -10,7 +10,7 @@ const MAX = 500;
 const LINE = /^[^\p{Cc}\u2028\u2029]{1,300}$/u;
 const KINDS = ['error', 'alert'];
 const STATES = ['new', 'ongoing', 'escalating', 'regressed', 'archived', 'resolved', 'firing'];
-const EXPECTED = 'Expected the JSON of `sentry issue list --json`, the one of `gcx alert rules list --limit 0 -o json`, or a list of { "ref": "<what failed and where, on one line>", "times": 3, "kind": "error" or "alert", "state", "title", "users", "first_seen", "last_seen", "versions": ["<commit>"], "url" }; only ref and, for an error, times are required';
+const EXPECTED = 'Expected the JSON of `sentry issue list --fresh --json`, the one of `gcx alert rules list --limit 0 -o json`, or a list of { "ref": "<what failed and where, on one line>", "times": 3, "kind": "error" or "alert", "state", "title", "users", "first_seen", "last_seen", "versions": ["<commit>"], "url" }; only ref and, for an error, times are required';
 /** Why it cannot be read. What it holds is never repeated: it can carry somebody's data. */
 const bad = (why) => {
   throw Object.assign(new LifecycleError(`The errors could not be read: ${why}. ${EXPECTED}`), { why });
@@ -129,6 +129,7 @@ export function readSignals(text, { command = '', now = Date.now() } = {}) {
   }
   const { list, blind } = recognize(data, command, now);
   if (/\bgcx\b.*\balert\b/.test(command) && /--state\b/.test(command)) blind.push('the command asks Grafana for one state only, so a rule with no data does not show: take --state out of it');
+  if (/\bsentry\b.*\bissues? list\b/.test(command) && !/\s(--fresh|-f)(\s|$)/.test(command)) blind.push('the command line of Sentry can answer with a list it saved before, without the latest errors: add --fresh to the command');
   if (list.length > MAX) bad(`it has ${list.length} entries, more than ${MAX}: group the ones that are the same`);
   if (new Set(list.map((e) => e.ref)).size !== list.length) bad('a "ref" is repeated');
   return { list, blind };

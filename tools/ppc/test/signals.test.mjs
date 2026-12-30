@@ -35,6 +35,13 @@ test('sentry: a list that is cut or lacks a project says so', () => {
   assert.deepEqual(read(sentry([])), { list: [], blind: [] });
 });
 
+test('sentry: a command that may answer from a saved copy says so', () => {
+  // seen with sentry 4.9.0: without --fresh, a new error did not show, and the list looked complete
+  const list = 'sentry issue list acme/shop --query is:unresolved --limit 100 --json';
+  for (const data of [[], [issue()]]) assert.match(read(sentry(data), { command: list }).blind[0], /--fresh/);
+  for (const command of [`${list} --fresh`, 'sentry issue list -f --json', 'npm run errors']) assert.deepEqual(read(sentry([issue()]), { command }).blind, [], command);
+});
+
 test('sentry: a list without the fields it needs is refused, and says which', () => {
   assert.throws(() => read(sentry([issue({ count: undefined })])), /shortId.*count/);
 });

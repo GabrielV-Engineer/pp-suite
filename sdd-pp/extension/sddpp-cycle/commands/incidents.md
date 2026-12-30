@@ -38,7 +38,7 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
 1. **Read.** Run `ppc incidents`.
    - It says that no command lists them: look in the project for one (its scripts, its README). If there is one that only reads and prints what `ppc`
      expects, say what it does and put it to the person: `ppc ask production --errors "<command>"`, then run `ppc constitution`.
-     If they use Sentry or Grafana, `ppc` reads their official command lines: `--errors "sentry issue list <org>/<project> --query is:unresolved --limit 100 --json"`,
+     If they use Sentry or Grafana, `ppc` reads their official command lines: `--errors "sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json"`,
      `--alerts "gcx alert rules list --limit 0 -o json"`. Do not install a tool or sign in for them: say what is missing and how to sign in only to read.
      If it is another service the person has connected (a monitoring MCP server, `gh issue list`), read it from there, only reading, group the
      same ones, write `{ "signals": [...], "total": <how many the service had> }` to a file outside the repository, with a `ref` that has no personal data
