@@ -4,15 +4,18 @@
 // Whether each step ran is read from `.sddpp/uses.jsonl` at the close, like the tools: no rule makes a step mandatory, and a step that
 // was skipped is a deviation the audit says in words.
 
+import { byPullRequest } from './standards.mjs';
+
 /**
  * What decides whether a step applies to a slice: its type, its screens, the code-review choice (`none` when undecided), whether a
- * component it touches calls a language model (`calls_llm` in the design), and whether one has a maturity file (docs/maturity.md).
+ * component it touches calls a language model (`calls_llm` in the design), whether one has a maturity file (docs/maturity.md), and
+ * whether the git standard asks for a pull request per slice.
  */
 export function stepFacts(model, slice) {
   const adopted = (model.standards?.data?.standards ?? []).find((s) => s.id === 'code-review' && s.decision === 'adopt');
   const llm = new Set((model.blueprint?.data.components ?? []).filter((c) => c.calls_llm === true).map((c) => c.id));
   const graded = new Set((model.maturity ?? []).map((m) => m.data?.component));
-  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none', llm: (slice.components ?? []).some((c) => llm.has(c)),
+  return { type: slice.type, screens: slice.screens ?? [], review: adopted?.choice ?? 'none', pr: byPullRequest(model.standards?.data?.standards), llm: (slice.components ?? []).some((c) => llm.has(c)),
     graded: (slice.components ?? []).some((c) => graded.has(c)) };
 }
 
@@ -59,6 +62,15 @@ export const STEPS = [
     command: '/run',
     applies: (f) => f.screens.length > 0,
     why: 'opens the real app and looks at the screens this slice built, which the tests alone do not show',
+  },
+  // last, so that its CI sees every commit the steps before it made, and what it fixes is still in the audit
+  {
+    id: 'pull-request',
+    phase: 'audit',
+    skill: 'pp-pr',
+    command: '/pp-pr',
+    applies: (f) => f.pr && f.type !== 'spike',
+    why: 'opens the pull request as a draft and gets its CI green before the slice closes, so what CI asks to fix is in the audit',
   },
 ];
 

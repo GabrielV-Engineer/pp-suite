@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { modeOf, testPolicy, screenApproved, redrawFirst, touchesDebt, PAYERS } from './policy.mjs';
 import { askFor } from './decisions.mjs';
-import { STANDARDS, TRIGGERS, triggerFired } from './standards.mjs';
+import { STANDARDS, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
 import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs';
 import { pendingGlances } from './glance.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
@@ -295,6 +295,15 @@ function stepsOf(model, subjects, errors, facts) {
     }
     const { headline, actions } = inProgressActions(open, subjects, facts, model.blueprint?.data);
     return result(headline, actions);
+  }
+
+  // A closed slice whose branch is still checked out: the main branch does not know it is closed until its pull request is merged, and the
+  // next slice starts from the main branch.
+  const unmerged = byPullRequest(chosen) && live.find((s) => s.status === 'done' && facts.branch === sliceBranch(s.id));
+  if (unmerged) {
+    return result(`${unmerged.id} "${unmerged.title}" is closed, and its branch is still checked out: the next slice starts from the main branch, once its pull request is merged.`, [
+      { who: 'agent', what: 'Go back to its pull request: its checks, conflicts and comments, and put the merge to the person', command: `/pp-pr ${unmerged.id}` },
+    ]);
   }
 
   // what another worktree of the clone has open or closed is not offered here: `ppc start` would refuse it

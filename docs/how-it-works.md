@@ -400,6 +400,7 @@ Claude Code ships commands the model can run itself: `/code-review` (bugs in a d
 | `/pp-maturity changed` | audit | a component of the slice has a maturity file (someone graded it), and the slice is a skeleton, feature or fix; pp-suite's own command, see [maturity](maturity.md) |
 | `/code-review low` | audit | the `code-review` standard is `light` or `full`, and the slice is a skeleton, feature or fix |
 | `/run` | audit | the slice builds screens |
+| `/pp-pr` | audit, last | the `git` standard is `branch-per-slice-pr`, and the slice is not a spike; pp-suite's own command, see [standards](standards.md#a-pull-request-per-slice) |
 
 The slice's card (`ppc show <id>`) lists the steps that apply under "Steps", and `ppc next --json` gives them as `steps` for the
 slice in progress; `/pp-build` runs the build steps and `/pp-audit` the audit steps. The [code-review standard](standards.md#code-review-the-sixth-standard) turns
