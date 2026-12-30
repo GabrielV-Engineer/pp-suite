@@ -1150,21 +1150,27 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
  * `ppc pace <pace> [--install|--no-install] [--prepare|--no-prepare] [--test]`: how much of the parallel work pp-suite does, and what a new folder needs.
  * A person's choice, written in the repository's main folder. `install` and `prepare` are a command, or false for none needed; `test` is always a command.
  */
-export function setPace(root, words, { by, install, prepare, test, today = new Date().toISOString().slice(0, 10) } = {}) {
+export function setPace(root, words, { by, install, prepare, test, chats, cost, sessions, today = new Date().toISOString().slice(0, 10) } = {}) {
   const [pace] = words;
   const given = Object.entries({ install, prepare, test }).filter(([, v]) => v !== undefined);
-  if (words.length > 1 || (words.length ? !Object.hasOwn(PACES, pace) : !given.length)) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
+  if (words.length > 1 || (words.length ? !Object.hasOwn(PACES, pace) : !given.length && [chats, cost, sessions].every((v) => v === undefined))) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
   if (!by?.trim()) fail('--by <name> is required (or set git config user.name): a person decides the pace');
   for (const [name, command] of given) {
     const problem = command === false && name !== 'test' ? null : commandProblem(command);
     if (problem) fail(`--${name}: ${problem}`);
+  }
+  for (const [name, value, most] of [['chats', chats, 3], ['cost', cost, 500], ['sessions', sessions, 50]]) {
+    if (value === undefined) continue;
+    const n = Number(value);
+    if (!(n > 0 && n <= most) || (name !== 'cost' && !Number.isInteger(n))) fail(`--${name}: a ${name === 'cost' ? 'figure in USD above 0' : 'whole number from 1'}, up to ${most}`);
+    given.push([name, n]);
   }
   const main = paceFolder(root);
   if (main !== root) fail(`the pace is the project's, so it is changed in its main folder: ${main}`);
   const { problem, chosen, ...now } = readPace(root);
   if (problem) fail(`fix this file by hand first: ${problem}`);
   const next = { ...now, ...(pace ? { pace } : {}), ...Object.fromEntries(given), decided_by: by.trim(), decided_on: today };
-  if (['pace', 'install', 'prepare', 'test'].every((k) => next[k] === now[k])) return { text: `The pace is already ${next.pace}${given.length ? ', with that setting' : ''}; nothing was written.` };
+  if (['pace', 'install', 'prepare', 'test', 'chats', 'cost', 'sessions'].every((k) => next[k] === now[k])) return { text: `The pace is already ${next.pace}${given.length ? ', with that setting' : ''}; nothing was written.` };
   if (!existsSync(join(root, '.architect/blueprint.yaml'))) fail('there is no design yet (.architect/blueprint.yaml); the pace is decided after it');
   mkdirSync(join(root, '.sddpp'), { recursive: true });
   writeFileSync(join(root, PACE_FILE), stringify(next, { lineWidth: 0 }));

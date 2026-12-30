@@ -6,7 +6,7 @@ place that holds the status of this work.** It covers one person with several ch
 ## Summary
 
 **Since this was written**, PAR-01 to PAR-09 and PAR-12 to PAR-15 were built and merged ([status](#status)), and on 2026-12-30 the owner reopened PAR-10 and
-PAR-11 and asked for a coordinator: [three paces](#three-paces). The paces, PAR-10, PAR-11 and PAR-33 are built; the coordinator is **planned, not built**. The rest of this summary describes what was found before all that.
+PAR-11 and asked for a coordinator: [three paces](#three-paces). The paces, PAR-10, PAR-11, PAR-33 and the coordinator (PAR-32) are built; the coordinator has **not been tried with real chats** (PAR-34). The rest of this summary describes what was found before all that.
 
 **Conclusion.** Two chats in two worktrees already work, and the pieces that protect one slice hold per worktree. Six things fail. Two of them say
 nothing when they happen: a chat in a worktree can switch off the hooks of the main folder (PAR-01), and two chats can build the same slice, because
@@ -50,8 +50,8 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-15 | improvement | The guard refuses commands that write nothing: `git stash list` or `show` and a `grep` for `>>>` next to `active.json`, and reading ppc's guide for the map descriptions | Trial: four refusals in 168 calls | Those three are read as what they are; a script that carries the text `ppc reread` is still stopped, and the refusal says how to write it | S | — | done | [#53](https://github.com/GabrielV-Engineer/pp-suite/pull/53) |
 | PAR-30 | necessary for the automatic pace | Nobody knows whether a chat launched by a program can ask, be answered, be watched and keep the guard | Partly from Claude Code's pages and a lab without sessions | A trial in a throwaway project: [below](#par-30-the-trial-before-the-automatic-pace) | S, no product code | — | done | [#66](https://github.com/GabrielV-Engineer/pp-suite/pull/66) |
 | PAR-31 | improvement | The pace has nowhere to live | — | One file and one command: [below](#par-31-the-pace-as-a-setting) | S | — | done | [#67](https://github.com/GabrielV-Engineer/pp-suite/pull/67) |
-| PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | pending | |
-| PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | built, not merged | |
+| PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | built, not merged | |
+| PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | done | [#73](https://github.com/GabrielV-Engineer/pp-suite/pull/73) |
 | PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | pending | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
@@ -445,6 +445,26 @@ were not caught at first, and looking at them showed that debt already decided i
 - **Risk:** high, and it depends on Claude Code's formats. **Tests:** a fake `claude` that works, asks, dies, hangs or gives output that is not understood (which never counts as finished); a kill at every step and a new
   start; the limits; and that no path calls `push`, `gh`, `claude rm` or an approval.
 
+**Built.** What was settled on the way:
+
+- **Always a new chat, never a resumed one.** What a slice needs is in git and its folder, and Claude Code's cost limit on a resumed chat was not measured. The person can still resume it: `ppc parallel status` gives the command.
+- **It ends as soon as there is a new decision**, and the chats go on meanwhile. What was already shown does not wake the person again.
+- **Any end that is not a closed slice waits for the person**: a question in the chat's own words, a chat that changed nothing, its cost reached, an error, or four chats without a close. Only a death is tried again alone, once.
+- **An exception or one more component** is left with `ppc ask <slice> ... --leave`, and reaches the one inbox.
+- **Debt a slice leaves is asked before it is joined**, so the answer goes in with the slice. Undecided, it does not hold the join up.
+- **No push, three times over:** the chat is told, Claude Code refuses `git push` and `gh`, and git refuses a push to a server. Opening a pull request some other way, with a token in the project, is **not** prevented by `ppc`.
+- `ppc next` in the folder made for a slice offers that slice alone.
+- **The cost is a limit on launches.** What is left is shared between the chats about to start, and each gets its part as its own limit. A chat that died or was stopped has no figure: 0.50 USD a minute is counted, at least
+  0.25 and at most its limit. That rate is a guess on the high side.
+- Which process is one of its chats is known by its number and when it started, so a number used again after a restart is not taken for one.
+
+- **A chat the person has open in a slice's folder is left alone:** no second one is launched beside it, and the folder stays after the join. Outside Linux `ppc` cannot tell: every folder stays after its join, and a second chat is not prevented.
+
+Tried with real worktrees and a stand-in for `claude`: two at once up to the main branch, a conflict, a death, a second death, a question, a report that is not understood, an exception, debt, each limit, a stop, a kill
+while they worked, and a restart (simulated). 44 protections were broken on purpose. 43 made a test fail, six of them only after tests were added; the one that is not caught is noting a chat before launching it, since a kill
+in that instant cannot be caused reliably.
+**Not tried:** a real chat, a kill at every single step, a push with the real Claude Code, a chat of over two hours (it is stopped), anything but Linux (elsewhere the commands a dead chat left running are not found), or two people.
+
 ### PAR-34: the final trial
 
 Real chats on a throwaway project: two slices at once, one that conflicts, one that dies and one that asks the owner. The cost is estimated then, with the figures of PAR-30, and the owner says yes first.
@@ -531,3 +551,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-30 | PAR-30 and PAR-31 merged (#66, #67). PAR-10 built, tests first and attacked. Not seen in a real session |
 | 2026-12-30 | PAR-10 merged (#68). PAR-11 built, tests first and attacked. Not seen in a real session |
 | 2026-12-30 | PAR-11 merged (#71). PAR-33 built, tests first and attacked. Not seen in a real session |
+| 2026-12-30 | PAR-33 merged (#73). PAR-32 built, tests first and attacked, with a stand-in for `claude`. No real chat launched |

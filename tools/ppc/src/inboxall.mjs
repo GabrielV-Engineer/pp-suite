@@ -1,9 +1,11 @@
 // One inbox for every folder (docs/parallel-plan.md, PAR-33): the decisions that wait in the main folder and in the folder of each slice, put to
 // the person in one panel. Each option carries the folder it is for, so its answer serves there and nowhere else. It reads, and decides nothing.
 
-import { relative, resolve } from 'node:path';
-import { askFor, redCommitFiles } from './decisions.mjs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { AUDIT_INPUT, askFor, redCommitFiles } from './decisions.mjs';
 import { currentBranch, headSha } from './gitcheck.mjs';
+import { git } from './gitmeasure.mjs';
 import { INBOX_PANEL } from './inbox.mjs';
 import { loadProject } from './load.mjs';
 import { inboxOf, nextSteps } from './next.mjs';
@@ -18,11 +20,30 @@ import { folderRecord, otherWorktrees, slicesElsewhere } from './worktrees.mjs';
 export const shortHead = (root) => headSha(root)?.slice(0, 12);
 
 // what holds a chat up first, then what lets one start, then what a close leaves, then what only waits for a look
-const ORDER = ['red', 'paused', 'slice', 'change', 'reread', 'screen', 'debt'];
+const ORDER = ['red', 'left', 'paused', 'slice', 'change', 'reread', 'screen', 'debt'];
 function rank({ decision: d, model }) {
   const by = d.type === 'change' && model.changeRequests.find((c) => c.data.id === d.id)?.data.raised_by;
   const type = by && model.slices.some((s) => s.data.id === by && s.data.status === 'in_progress') ? 'paused' : d.type;
   return ORDER.includes(type) ? ORDER.indexOf(type) : ORDER.length;
+}
+
+// A question that nothing on disk says (an exception to a rule, one more component), left by a chat that has no panel: `ppc ask ... --leave`.
+// In git's own folder for that worktree, like the seal.
+const leftPath = (folder) => join(git(folder, ['rev-parse', '--absolute-git-dir']).trim(), 'sddpp/asked.json');
+export function leave(folder, id, options) {
+  mkdirSync(dirname(leftPath(folder)), { recursive: true });
+  writeFileSync(leftPath(folder), `${JSON.stringify({ id, options })}\n`);
+}
+export const isLeft = (folder) => existsSync(leftPath(folder));
+export const dropLeft = (folder) => rmSync(leftPath(folder), { force: true });
+/** What a chat left and still can be asked, or null. */
+function leftIn(folder, model) {
+  try {
+    const { id, options } = JSON.parse(readFileSync(leftPath(folder), 'utf8'));
+    return askFor(model, id, options) ? { id, options } : null;
+  } catch {
+    return null; // none, or it no longer makes sense
+  }
 }
 
 function stepsIn(root) {
@@ -35,13 +56,13 @@ function stepsIn(root) {
 }
 
 /** The slice whose folder this is: the one `ppc parallel start` made it for, else the one of its branch, else the one in progress. */
-function sliceOf(folder, model) {
+export function sliceOf(folder, model) {
   const branch = currentBranch(folder);
   return folderRecord(folder)?.slice ?? model.slices.find((s) => sliceBranch(s.data.id) === branch)?.data.id ?? model.slices.find((s) => s.data.status === 'in_progress')?.data.id;
 }
 
 /** What waits in every folder of the project: { folder, slice, decision, what }, in the order it is asked. */
-function gather(root) {
+export function gather(root) {
   const main = paceFolder(root);
   const here = stepsIn(main);
   if (!here) return [];
@@ -63,7 +84,9 @@ function gather(root) {
       || (d.type === 'change' && there.model.changeRequests.find((c) => c.data.id === d.id)?.data.raised_by === id)
       || (d.type === 'debt' && !inMain.has(d.id) && there.model.debt.flatMap((x) => x.data.entries).find((e) => e.id === d.id)?.origin?.ref === id));
     if (slice.status === 'planned' && !there.errors.length) own.push({ decision: { type: 'slice', id }, what: `Read ${id} "${slice.title}" and approve it to start` });
-    found.push(...own.map((a) => ({ folder, slice: id, decision: a.decision, what: a.what, model: there.model })));
+    const left = leftIn(folder, there.model);
+    if (left) own.push({ decision: { type: 'left', id: left.id }, options: left.options, what: `Its chat asks: ${askFor(there.model, left.id, left.options).questions[0].question}` });
+    found.push(...own.map((a) => ({ folder, slice: id, decision: a.decision, what: a.what, options: a.options, model: there.model })));
   }
   // a request a slice raised is decided in the folder of that slice, which is the one that waits for it
   const taken = new Set(found.filter((i) => i.slice && i.decision.type === 'change').map((i) => i.decision.id));
@@ -86,13 +109,13 @@ export function askAll(root) {
   const questions = [];
   const read = [];
   let askable = 0;
-  for (const { folder, decision, model } of gather(root)) {
-    const asked = askFor(model, name(decision), { redFiles: redCommitFiles(folder, decision.id), redHead: shortHead(folder) });
+  for (const { folder, decision, model, options } of gather(root)) {
+    const asked = askFor(model, name(decision), options ?? { redFiles: redCommitFiles(folder, decision.id), redHead: shortHead(folder) });
     if (!asked) continue;
     askable += asked.questions.length;
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;
     const at = place(root, folder);
-    questions.push(...asked.questions.map((q) => ({ ...q, header: name(decision).slice(0, 12), options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${o.label}${at}` } : o)) })));
+    questions.push(...asked.questions.map((q) => ({ ...q, header: name(decision).slice(0, 12), options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${at ? o.label.replace(`--audit ${AUDIT_INPUT}`, `--audit${place(root, join(folder, AUDIT_INPUT))}`) : o.label}${at}` } : o)) })));
     read.push(`ppc show ${name(decision)}${at}`);
   }
   return questions.length ? { questions, remaining: askable - questions.length, read } : null;

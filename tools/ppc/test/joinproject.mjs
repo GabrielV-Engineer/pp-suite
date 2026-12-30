@@ -50,14 +50,25 @@ export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, file
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'plan');
   const folder = (id) => join(base, `app-${id}`);
-  const made = ppc(dir, 'parallel', 'start', ...ids);
-  assert.equal(made.status, 0, made.stderr);
+  if (ids) {
+    const made = ppc(dir, 'parallel', 'start', ...ids);
+    assert.equal(made.status, 0, made.stderr);
+  } else {
+    // no folder yet, and SL-001, which touches every component and would go alone, waits for another
+    const [f] = readdirSync(slices).filter((n) => n.startsWith('SL-001'));
+    writeFileSync(join(slices, f), readFileSync(join(slices, f), 'utf8').replace(/^status: ready$/m, 'status: dropped'));
+    // and so does the change of the design that SL-004 waits for
+    const no = ppc(dir, 'decide-change', 'CR-0001', '--reject', '--reason', 'not in these tests', '--by', 'Owner');
+    assert.equal(no.status, 0, no.stderr);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '-qm', 'out');
+  }
   return { dir, base, folder };
 }
 /** Build and close a slice in its folder, as /pp-build and /pp-audit do. */
-export function close(dir, id, files) {
-  approveSlice(dir, id, 'owner');
-  start(dir, id);
+export function close(dir, id, files, { approved = false, started = false } = {}) {
+  if (!approved && !started) approveSlice(dir, id, 'owner');
+  if (!started) start(dir, id);
   put(dir, files);
   git(dir, 'add', '--', ...Object.keys(files));
   git(dir, 'commit', '-qm', `build(${id}): code`);

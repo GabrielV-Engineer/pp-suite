@@ -314,8 +314,12 @@ function stepsOf(model, subjects, errors, facts) {
     return result(`${slice} is closed and waits to be joined to the main branch.`, [{ who: 'agent', what: 'Join it on this machine, only if all the tests pass with the main branch in it; nothing is pushed', command }]);
   }
 
-  // what another worktree of the clone has open or closed is not offered here: `ppc start` would refuse it
-  const free = (s) => !unfinished(s, byId).length && !facts.elsewhere?.has(s.id);
+  const own = facts.own && live.find((s) => s.id === facts.own);
+  if (facts.launched && own?.status === 'done') return result(`${own.id} is closed. Nothing is left to do in this folder: the program that launched this chat joins it. End your turn.`, []);
+
+  // what another worktree of the clone has open or closed is not offered here: `ppc start` would refuse it. The folder that `ppc parallel start`
+  // made for a slice offers that one alone
+  const free = (s) => !unfinished(s, byId).length && !facts.elsewhere?.has(s.id) && (!own || own.status === 'done' || s.id === own.id);
   const ready = live.find((s) => s.status === 'ready' && free(s));
   if (ready) {
     return result(`${ready.id} "${ready.title}" is approved and ready.`, [{ who: 'anyone', what: `Start it (${['skeleton', 'feature', 'fix'].includes(ready.type) && modeOf(model.blueprint.data, ready) === 'light' ? 'build' : 'red'} phase)`, command: `ppc start ${ready.id}` }]);
@@ -359,6 +363,7 @@ export function renderNext(next, { suggest = true } = {}) {
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
   if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
+  if (next.parallel?.run) out.push('The pace is automatic: to launch the chats that can go, and join what is closed:', '      ppc parallel run', '');
   if (next.parallel?.waiting) out.push(`${next.parallel.waiting} ${next.parallel.waiting === 1 ? 'decision waits' : 'decisions wait'} for you in the folders of other slices:`, '      ppc inbox --all', '');
   if (next.parallel?.finish) out.push('Closed in a folder of its own; once its chat is closed, join it and clear up:', ...next.parallel.finish.map((id) => `  ${id}\n      ppc parallel finish ${id}`), '');
   if (next.parallel?.group) out.push('Can go side by side, each in a folder of its own:', `  ${next.parallel.group.join(', ')}`, `      ${next.parallel.command}`, '');

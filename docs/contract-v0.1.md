@@ -133,8 +133,8 @@ work up, and "later" is always an answer.
 ## Pace of the parallel work (`.sddpp/parallel.yaml`)
 
 Optional: no file is the `manual` pace. It says how much of the work with several slices at once pp-suite does (`parallel.schema.json`): `manual`, `assisted` or `automatic`, with who
-decided it and when. So far `assisted` and `automatic` do the same: `ppc parallel` proposes slices, prepares their folders and joins them; opening the chats is
-still by hand ([plan](parallel-plan.md#three-paces)). `ppc pace` reads it and `ppc pace <pace>` changes it. It is a
+decided it and when. In `assisted`, `ppc parallel` proposes slices, prepares their folders and joins them, and the person opens the chats. In
+`automatic`, `ppc parallel run` also launches the chats ([plan](parallel-plan.md#three-paces)). `ppc pace` reads it and `ppc pace <pace>` changes it. It is a
 person's choice, so the guard asks for their answer (`ppc ask pace`) and refuses any other write to the file. With several worktrees, the file of the repository's main folder is the one
 that counts. A file the contract rejects is an error, and is read as `manual`.
 
@@ -144,6 +144,9 @@ the way from the panel: a longer one goes in a script of the project. `ppc paral
 never in the project.
 
 `test` is the command that runs all the tests. `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
+
+Three figures are the limits of the automatic pace, for each run: `cost`, the most it may spend in USD, without which no chat is launched; `chats`, how many at once (1 to 3; 2 when it is not
+there); and `sessions`, how many in all (10 when it is not there). A chat can pass its part of the cost a little before it stops.
 
 ## Tools (`.sddpp/tools.yaml`)
 
