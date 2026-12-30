@@ -84,3 +84,10 @@ test('/pp-pr keeps the limits: a draft, the code and not the test, three tries, 
   const pp = readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8');
   assert.match(pp, /\/pp-pr/, '/pp stops when the merge waits for the person, instead of asking again');
 });
+
+test('/pp-pr does not switch to a main branch that another folder has, and /pp does not call it again', () => {
+  const text = shortSkills(SUITE).find((s) => s.name === 'pp-pr').content;
+  assert.match(text, /Not when `git worktree list`\s+shows the main branch in another folder/);
+  assert.match(text, /If it is already merged, go to step 9/);
+  assert.match(readFileSync(join(SUITE, 'sdd-pp/skills/pp/SKILL.md'), 'utf8'), /merged and the slice's branch is still checked out here[\s\S]*stop: do not go back to step 1/);
+});
