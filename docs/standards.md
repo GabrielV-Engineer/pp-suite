@@ -162,8 +162,9 @@ in the middle, `/pp` goes back to it: the audit runs `/pp-pr` again, and `ppc ne
 Choosing this answer is what lets the agent push the slice's branch and open the draft without asking each time. Merging is always yours.
 
 It needs `gh` on GitHub or `glab` on GitLab, and works while a session is open. Claude Code's `/steward` cannot take its place: it
-does not start in a project with the guard's hook. **Not seen:** `/pp-pr` itself in a real session (the pilot did its steps by hand), and
-GitLab.
+does not start in a project with the guard's hook. Seen in
+[real sessions of the pilot](operations.md#pp-pr-in-real-sessions). **Not seen:** the merge question in the panel, a conflict, comments from
+other people, and GitLab.
 
 ## Not built yet
 
@@ -362,4 +363,22 @@ back. The option carries the commit, `ppc deploy <commit>`, so if the main branc
   them directly. It reads the text of the command: a script that runs them inside is not seen, so a protected environment of the
   hosting platform is still worth having.
 
-**Status (2026-12-30).** Built and tested, with scripts that only write a line. **Not yet used to deploy a real project.**
+### `/pp-release`: the moment, and what to look at after
+
+`ppc` runs and records; `/pp-release` is the agent's part around the click. Before: the main branch is up to date and its CI is green, what
+`ppc release-check` says, and any migration that going back would not undo. After: the errors since the deploy, because a service that
+answers can still fail in a page. If something urgent appears, it offers to go back first and looks for the cause later.
+
+With a `deploy_command` on record, and only then:
+
+- **`ppc next`** names the closed slices that are not in service (`deploy` in `--json`), beside the next step and never instead of it: only on
+  the main branch and with no slice in progress. `/pp` says it once and offers `/pp-release`. When what is in service is not certain, it says so
+  always, and first; the start of a session says only that.
+- **`ppc release-check`** has a Production row. An uncertain service holds the project up; slices that wait do not. Where nobody
+  decided this standard, it is one line under "Worth a look", in every project.
+- **What to look at and what is urgent** is the `operations` [practice](practices.md): write yours to change it.
+
+With `platform` there is no command, so `ppc` says nothing: it does not know when the platform deployed. `/pp-release` waits for it, runs
+the check and looks at the errors.
+
+**Status (2026-12-30).** Built and tested, with scripts that only write a line. `/pp-release` has not been seen in a session. **Not yet used to deploy a real project.**

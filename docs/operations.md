@@ -52,7 +52,7 @@ the person's own settings was not tried; it would run in all their projects and 
 |---|---|
 | An addition cut from the design could never come back, not even with an accepted change request | **Done**: `restored_by` in `additions.yaml` (rules `X02`, `X03`, `X05`) |
 | Going back deletes the evidence: replacing the container removes its log | **Done in the pilot** (its slice 16): the log is kept, and a command lists the errors of every version. Nothing in pp-suite asks for it yet |
-| A deploy check that asks only "do you answer?" misses errors in single pages | Open. Look at the errors after a deploy too |
+| A deploy check that asks only "do you answer?" misses errors in single pages | **Built, not yet seen in a session**: `/pp-release` looks at the errors after a deploy |
 | The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
 | `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | **Done**: `/pp-pr` ([below](#pp-pr-in-real-sessions)) |
 | A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | **Done**: rule `C16` |

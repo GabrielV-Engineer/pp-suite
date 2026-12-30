@@ -1,3 +1,4 @@
+import { releaseFact } from './deploy.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -69,7 +70,7 @@ function joinFact(root, model) {
 
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), constitution: constitutionState(root, model) };
+  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */
