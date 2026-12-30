@@ -236,6 +236,8 @@ export function approveSlice(root, id, by) {
     const model = loadValid(root);
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     if (entry.data.status !== 'planned') fail(`${id} is ${entry.data.status}; only a planned slice can be approved`);
+    const own = slicesElsewhere(root).get(id);
+    if (own?.status === 'prepared') fail(`${id} has a folder of its own, and is approved there: ${own.folder}`);
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('status', 'ready');
       doc.set('approved_by', by.trim());
@@ -414,9 +416,13 @@ export function reread(root, { ids = [], all = false, by } = {}) {
  * progress in the red phase); a debt id decides the debt; with no id it takes the one decision `ppc next` is asking for, and
  * refuses to guess when there are several. A change request is decided with `ppc decide-change`, which needs accept or reject.
  */
-export function approve(root, id, { by, accept, drop, reason, payIn, mockup } = {}) {
+export function approve(root, id, { by, accept, drop, reason, payIn, mockup, red } = {}) {
   if (!by || !by.trim()) fail('no name to record: set one with `git config user.name "<your name>"` or pass --by <name>');
   if (!id?.startsWith('SCR-') && mockup !== undefined) fail('--mockup applies to a screen: `ppc approve SCR-… --mockup <hash>`');
+  if (red !== undefined) {
+    if (!id?.startsWith('SL-')) fail('--red applies to the red tests of a slice: `ppc approve SL-… --red <commit>`');
+    return approveRed(root, by, { id, seen: red });
+  }
   if (!id?.startsWith('DEBT-') && payIn !== undefined) fail('--pay-in applies to a debt entry: `ppc approve DEBT-… --pay-in SL-…`');
   // Options that mean something only for a debt entry are not ignored elsewhere: ignoring them would approve what the person meant to drop.
   if (!id?.startsWith('DEBT-') && (accept !== undefined || drop || reason !== undefined)) fail('--accept, --drop and --reason apply to a debt entry: name it with `ppc approve DEBT-… --drop`');
@@ -433,8 +439,7 @@ export function approve(root, id, { by, accept, drop, reason, payIn, mockup } = 
   const model = loadValid(root);
   const next = nextSteps(model, gitSubjects(root), []);
   // a slice whose red tests wait for a person comes first: it is the work in progress
-  const red = next.actions.find((a) => a.decision?.type === 'red');
-  if (red) return approveRed(root, by);
+  if (next.actions.some((a) => a.decision?.type === 'red')) return approveRed(root, by);
   const byId = new Map(model.slices.map((s) => [s.data.id, s.data]));
   const elsewhere = slicesElsewhere(root);
   const approvable = model.slices.map((s) => s.data).filter((s) => s.status === 'planned' && !elsewhere.has(s.id) && (s.depends_on ?? []).every((d) => byId.get(d)?.status === 'done'));
@@ -561,14 +566,17 @@ export function scheduleDebt(root, debtId, sliceId) {
   });
 }
 
-export function approveRed(root, by) {
+/** `id` and `seen` are the slice and the commit the person was asked about: any other is refused (docs/parallel-plan.md, PAR-33). */
+export function approveRed(root, by, { id, seen } = {}) {
   return transact(root, () => {
     if (!by || !by.trim()) fail('--by <name> is required: a human approves the RED tests');
     const entry = inProgress(loadValid(root));
     const s = entry.data;
     if (!WORK_TYPES.includes(s.type)) fail(`${s.id} is a ${s.type} slice: it has no RED phase to approve`);
     if (s.mode === 'light') fail(`${s.id} follows the light cycle: it has no red tests to approve. Build the tests and the code together, then audit`);
+    if (id && s.id !== id) fail(`${id} is not the slice in progress here (${s.id}), so its red tests are not approved here`);
     if (s.phase !== 'red') fail(`${s.id} is in the ${s.phase} phase, not red`);
+    if (seen !== undefined && !(/^[0-9a-f]{7,40}$/.test(seen) && headSha(root)?.startsWith(seen))) fail(`${s.id}: something was committed since you were asked about its tests (you saw ${seen}); look at them again: ppc ask ${s.id}`);
     requireCommitted(root);
 
     editFrontmatter(root, entry.file, (doc) => {

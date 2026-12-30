@@ -25,13 +25,13 @@ export const errors = (dir) => {
 };
 
 /** The example in the light cycle with SL-003, SL-004 and SL-006 free, in the assisted pace. `test.sh` is the project's suite. */
-export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, files = {} } = {}) {
+export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, files = {}, mode = 'light' } = {}) {
   const r = repo(t);
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'ppc-fin-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const dir = join(base, 'app');
   renameSync(r.dir, dir);
-  appendFileSync(join(dir, '.architect/blueprint.yaml'), '\ndefault_mode: light\n');
+  appendFileSync(join(dir, '.architect/blueprint.yaml'), `\ndefault_mode: ${mode}\n`);
   const slices = join(dir, '.sddpp/slices');
   const free = { 'SL-003': '[frontend]', 'SL-004': '[backend]', 'SL-006': '[database]' };
   for (const f of readdirSync(slices)) {

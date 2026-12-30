@@ -546,7 +546,7 @@ export function askFor(model, id, options = {}) {
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead } = {}) {
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
   if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined });
@@ -562,7 +562,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
   if (id === 'reread') {
     const behind = behindDesign(model).here.map((s) => s.data);
     if (!behind.length) return null;
-    return { questions: [{ question: `The design changed after ${behind.length} slice${behind.length === 1 ? ' was' : 's were'} planned (${behind.map((s) => s.id).join(', ')}). Did you read what changed, and do they still fit?`, header: 'Design', multiSelect: false, options: [choose('Yes, I read it', 'ppc reread --all', 'The slices count as planned against the current design, and the warning goes away'), ...SAY_NO] }] };
+    return { questions: [{ question: `The design changed after ${behind.length} slice${behind.length === 1 ? ' was' : 's were'} planned (${behind.map((s) => s.id).join(', ')}). Did you read what changed, and do they still fit?`, header: 'Design', multiSelect: false, options: [choose('Yes, I read it', `ppc reread ${behind.map((s) => s.id).join(' ')}`, 'The slices count as planned against the current design, and the warning goes away'), ...SAY_NO] }] };
   }
   const slice = model.slices.find((s) => s.data.id === id)?.data;
   if (budgetReason !== undefined || mutationReason !== undefined) {
@@ -599,7 +599,9 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
   }
   if (slice?.status === 'in_progress' && slice.phase === 'red') {
     const files = redFiles?.length ? ` (${redFiles.join(', ')})` : '';
-    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.`, header: 'Red tests', multiSelect: false, options: [choose('Yes, approve the tests', 'ppc approve', 'The tests are locked and the code is written to pass them (green)'), ...SAY_NO] }] };
+    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.`, header: 'Red tests', multiSelect: false, options: [
+      // the answer names the slice and the commit the person saw, so it cannot be spent on another slice's tests, nor on these once they change (PAR-33)
+      choose('Yes, approve the tests', `ppc approve ${id}${redHead ? ` --red ${redHead}` : ''}`, 'The tests are locked and the code is written to pass them (green)'), ...SAY_NO] }] };
   }
   const debt = model.debt.flatMap((d) => d.data.entries).find((e) => e.id === id);
   if (debt && payIn !== undefined) {

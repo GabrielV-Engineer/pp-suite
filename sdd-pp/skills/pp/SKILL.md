@@ -26,6 +26,10 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    folder and a chat of its own. Before a slice is approved or started in this folder, offer it once: those side by side, or one here as
    always. If they want them side by side, run `parallel.command`, give each folder with what to type in its chat (`/pp <slice>`), and
    stop: each slice is approved in its own folder. If it refuses because nobody said how to install, put `ppc ask install` to them and run it again.
+   Its `waiting` counts the decisions that wait in the folders of the other slices. Say it, and offer to settle them here instead of chat by
+   chat: run `ppc ask inbox --all`, then each command of its `read` and say in a line what each decision is, and put its `questions` in one
+   AskUserQuestion call, as printed. Then run the command of each option they picked exactly as it is, with its folder, and tell them to say
+   `/pp` in the chat of that slice. If `remaining` is above 0, offer the next panel.
    Its `finish` are slices closed in a folder of their own. Say so, ask whether their chats are closed, since their folders go, and then run
    `ppc parallel finish <slice>` for each, one at a time. If it refuses, tell them why and leave that slice as it is; if nobody said which
    command runs all the tests, put `ppc ask test --command "<command>"` to them with the one the project uses.
