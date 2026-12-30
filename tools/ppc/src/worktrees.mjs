@@ -54,6 +54,22 @@ export function slicesElsewhere(root) {
   return found;
 }
 
+/**
+ * The unfinished slices planned against an older design: `here`, to be reread in this folder, and `elsewhere`, open or closed in another
+ * worktree. Rereading those here would change a file that worktree is changing too, and the merge would conflict (PAR-12).
+ */
+export function behindDesign(model) {
+  const behind = model.slices.filter((s) => !['done', 'dropped'].includes(s.data.status) && s.data.blueprint_revision < model.blueprint.data.revision);
+  const others = behind.length ? slicesElsewhere(model.root) : new Map();
+  return {
+    here: behind.filter((s) => !others.has(s.data.id)),
+    elsewhere: behind.filter((s) => others.has(s.data.id)).map((s) => ({ slice: s.data.id, status: others.get(s.data.id).status, folder: others.get(s.data.id).folder })),
+  };
+}
+
+/** "SL-001 is in progress in <folder>", for each of them. */
+export const whereabouts = (elsewhere) => elsewhere.map((e) => `${e.slice} is ${e.status === 'done' ? 'closed' : 'in progress'} in ${e.folder}`).join('; ');
+
 const BLUEPRINT = '.architect/blueprint.yaml';
 const REQUESTS = '.sddpp/change-requests';
 const committed = (folder, path) => {

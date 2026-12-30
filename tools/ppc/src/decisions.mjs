@@ -11,6 +11,7 @@ import { MEASURED } from './maturity-detect.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
+import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
 import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
@@ -185,13 +186,15 @@ function changeCard(model, entry) {
 
 function rereadCard(model) {
   const revision = model.blueprint.data.revision;
-  const behind = model.slices.map((s) => s.data).filter((s) => !['done', 'dropped'].includes(s.status) && s.blueprint_revision < revision);
+  const { here, elsewhere } = behindDesign(model);
+  const behind = here.map((s) => s.data);
   if (!behind.length) return null;
   const oldest = Math.min(...behind.map((s) => s.blueprint_revision));
   const changes = model.changeRequests.map((c) => c.data).filter((c) => c.status === 'applied' && (c.blueprint_revision ?? 0) >= oldest);
   const out = [`The design is at revision ${revision}; ${behind.length} slice${behind.length === 1 ? '' : 's'} were planned against an older one`];
   out.push(row('Changed since', changes.length ? '' : 'a revision without an applied change request (see the design)'), ...changes.map((c) => `      - ${c.id}: ${c.title}`));
   out.push(row('Slices behind', behind.map((s) => `${s.id} (revision ${s.blueprint_revision})`).join(', ')));
+  if (elsewhere.length) out.push(row('Not here', `${whereabouts(elsewhere)}; reread there`));
   out.push(...readList([...model.changeRequests.filter((c) => changes.includes(c.data)).map((c) => c.file), model.blueprint.file]));
   out.push('', 'Reading them means you looked at what changed and the slices still fit.', '', 'To say so for all of them:  ppc reread --all', 'For some:  ppc reread SL-003 SL-004');
   return out.join('\n');
@@ -511,7 +514,7 @@ function whyOf(model, id, header, { budgetReason, mutationReason, payIn, addComp
   if (header === 'Review') return 'A review looks at the whole as a person meets it, against a rubric, and proposes what it finds as debt for you to decide; it holds nothing up.';
   if (header === 'Outside test') return 'Someone who did not build it meets it without knowing how it should work, and finds what the builder no longer sees.';
   if (id === 'reread') {
-    const behind = model.slices.map((s) => s.data).filter((s) => !['done', 'dropped'].includes(s.status) && s.blueprint_revision < model.blueprint.data.revision);
+    const behind = behindDesign(model).here.map((s) => s.data);
     return `${behind.map((s) => `${s.id} was planned against revision ${s.blueprint_revision}`).join(', ')}; the design is now revision ${model.blueprint.data.revision}. A slice planned against an older design may build what the design no longer says.`;
   }
   if (budgetReason !== undefined || mutationReason !== undefined) return 'Without it the slice does not close; with it, the slice closes whole and the reason stays in its audit for whoever reads it later.';
@@ -557,7 +560,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     ] }] };
   }
   if (id === 'reread') {
-    const behind = model.slices.map((s) => s.data).filter((s) => !['done', 'dropped'].includes(s.status) && s.blueprint_revision < model.blueprint.data.revision);
+    const behind = behindDesign(model).here.map((s) => s.data);
     if (!behind.length) return null;
     return { questions: [{ question: `The design changed after ${behind.length} slice${behind.length === 1 ? ' was' : 's were'} planned (${behind.map((s) => s.id).join(', ')}). Did you read what changed, and do they still fit?`, header: 'Design', multiSelect: false, options: [choose('Yes, I read it', 'ppc reread --all', 'The slices count as planned against the current design, and the warning goes away'), ...SAY_NO] }] };
   }
