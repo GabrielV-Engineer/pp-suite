@@ -29,6 +29,9 @@ being built: SDD.PP never edits `.architect/`, and nobody edits it without a req
   tool) and fix or report every place that now disagrees. A quality target that changes keeps its metric.
 - When a decision changes, do not rewrite its record: write a new `ADR-NNNN` (next free number) that lists the old one in
   `supersedes`, and set the old one's `status` to `superseded`. Numbers are never reused.
+- **When the change brings back something the person cut** (an entry of `.architect/additions.yaml` with `decision: cut` and
+  `applied: true`), take its non-goal out of the blueprint and add `restored_by: <CR id>` to that entry. Change nothing else in it:
+  the cut stays on record, and the request the person accepted is what brings it back.
 - Follow the contract exactly: run `ppc contract` for where the schemas, the document and an example are.
 
 ## When the person decides
