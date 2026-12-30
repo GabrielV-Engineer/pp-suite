@@ -6,7 +6,7 @@ import { pendingGlances } from './glance.mjs';
 import { pendingOutside } from './guide.mjs';
 import { maturityOverview } from './maturity.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
-import { STANDARDS } from './standards.mjs';
+import { ASKED } from './standards.mjs';
 
 // `ppc release-check`: what holds the project up before production, from what is already on record. It reads and never writes, runs no
 // test and grades nothing. A check with no data is `unknown`, never `ok`, and what pp-suite cannot see is always listed: a person who
@@ -21,7 +21,7 @@ const some = (names) => `${names.slice(0, NAMED).join(', ')}${names.length > NAM
 const LIVE_DEBT = new Set(['proposed', 'open', 'scheduled']);
 
 /** The closed slices with an audit, oldest first by git: `closed_on` is a day, and older slices do not have it. */
-function closedInOrder(root, model) {
+export function closedInOrder(root, model) {
   const position = new Map(git(root, ['rev-list', '--topo-order', 'HEAD']).trim().split('\n').map((sha, i) => [sha, -i]));
   const placed = [];
   for (const { file, data } of model.slices) {
@@ -130,7 +130,7 @@ function waiting(model, warnings) {
   const requests = model.changeRequests.map((c) => c.data).filter((c) => ['open', 'accepted'].includes(c.status));
   if (requests.length) warnings.push(`${plural(requests.length, 'design change')} not settled: ${some(requests.map((c) => c.id))}`);
   const chosen = new Map((model.standards?.data?.standards ?? []).map((s) => [s.id, s.decision]));
-  const undecided = STANDARDS.map((s) => s.id).filter((id) => ['later', 'pending', undefined].includes(chosen.get(id)));
+  const undecided = ASKED.map((s) => s.id).filter((id) => ['later', 'pending', undefined].includes(chosen.get(id)));
   if (undecided.length) warnings.push(`Standards not decided, or left for later: ${undecided.join(', ')}`);
   const looks = [[pendingGlances(model).length, 'closed slice to look at', 'closed slices to look at'], [pendingReviews(model).length + openReviews(model).length, 'review'], [pendingOutside(model).length, 'outside test']].filter(([n]) => n);
   if (looks.length) warnings.push(`Waiting for a person's eyes: ${looks.map(([n, one, many]) => plural(n, one, many)).join(', ')}`);

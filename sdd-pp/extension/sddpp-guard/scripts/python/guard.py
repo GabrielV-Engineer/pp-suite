@@ -40,7 +40,7 @@ LOCKED_PHASES = {"green", "refactor"}
 # `ppc decide-addition` is not in it: the owner decided (2026-10-30) that telling the assistant in the conversation what to cut or
 # keep is permission enough. Writing the decision into additions.yaml by hand stays blocked (DECISION_FIELD, CONTRACT_DIR).
 APPROVAL = re.compile(
-    r"\bppc(\.mjs)?\s+(approve|reread|glance|review|outside|widen|decide(?!-addition))"
+    r"\bppc(\.mjs)?\s+(approve|reread|glance|review|outside|widen|deploy|rollback|decide(?!-addition))"
     # `ppc finish ... --budget-reason ...` records an exception to a rule: that is a decision too
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
@@ -82,7 +82,7 @@ READS_A_PAGE = re.compile(
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|allowed_tools|reread_by)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|deploy_command|verify_command|rollback_command|ready_command|allowed_tools|reread_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
@@ -93,6 +93,13 @@ TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 # `.sddpp/parallel.yaml` says how much of the parallel work pp-suite does, which includes launching chats: a person's choice, for the same
 # reason as the tools. `ppc pace` writes it.
 PACE_FILE = re.compile(r"(^|/)\.sddpp/parallel\.yaml$")
+
+# The commands that put a version in service and that go back (the `production` standard). `ppc deploy` and `ppc rollback` run them once a
+# person picks it, and record it; run by hand, nobody decided it and nothing is recorded. The guard reads no YAML: `ppc` writes each on one
+# line, in quotes when YAML needs them. A later line of the file may be an earlier decision, and what it names is held back too.
+STANDARDS_FILE = ".sddpp/standards.yaml"
+SERVICE_COMMAND = re.compile(r"^\s+(?:deploy|rollback)_command:[ \t]+(.+?)[ \t]*$", re.MULTILINE)
+BEFORE_A_COMMAND = re.compile(r"[A-Za-z_]\w*=.*|env|exec|command|time|nohup|sudo")
 
 # `.sddpp/ppc-version` names the commit of pp-suite whose `ppc` the project runs. Naming an older one would drop the rules added since, so
 # `ppc init` is the only hand that writes it.
@@ -570,6 +577,31 @@ def _writes_the_pace(payload) -> bool:
     return False
 
 
+def _words(command):
+    try:
+        return shlex.split(command)
+    except ValueError:
+        return []
+
+
+def _runs_a_service_command(payload, root: Path):
+    """The project's deploy or rollback command that a tool call would run directly, or None. One a script runs inside is not seen."""
+    if not isinstance(payload, dict) or payload.get("tool_name") != "Bash":
+        return None
+    named = [m.strip("'\"") for m in SERVICE_COMMAND.findall(_read(root / STANDARDS_FILE, ""))]
+    if not named:
+        return None
+    for segment in ledger.segments(without_inert_text((payload.get("tool_input") or {}).get("command", ""))):
+        words = _words(segment)
+        while words and BEFORE_A_COMMAND.fullmatch(words[0]):
+            words = words[1:]
+        for command in named:
+            own = _words(command)
+            if own and words[:len(own)] == own:
+                return command
+    return None
+
+
 def _writes_the_version(payload) -> bool:
     """True when a tool call would write `.sddpp/ppc-version`; naming it in text, or reading it into another file, writes nothing."""
     if not isinstance(payload, dict):
@@ -645,6 +677,13 @@ def decide(payload, root: Path, approvals: bool = True):
                     "question with the AskUserQuestion tool, and the command they pick goes through (`/pp` does it). Only if the panel "
                     f"cannot be used do they run the command themselves. {ONLY_TEXT}"
                 )
+
+    service = _runs_a_service_command(payload, root)
+    if service:
+        return 2, (
+            f"SDD.PP guard: `{service}` changes what is in service, and only a person starts it. Put it to them in the question panel "
+            "(`ppc ask deploy` or `ppc ask rollback`): the command they pick runs it and records it."
+        )
 
     if isinstance(payload, dict) and payload.get("tool_name") in FILE_TOOLS:
         # The same import written into a script that the shell runs later (`node approve.mjs`), where the command line shows nothing.

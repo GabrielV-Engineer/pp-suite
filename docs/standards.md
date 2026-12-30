@@ -17,7 +17,7 @@ asked, the answer is recorded, and the rest of the flow reads it.
 
 ## What it is
 
-Five standards, a fixed list:
+Six standards every project is asked about, and an optional one, `production`. A fixed list:
 
 | Standard | Kind | Choices |
 |---|---|---|
@@ -26,6 +26,8 @@ Five standards, a fixed list:
 | `git` | way of working | `trunk`, `branch-per-slice`, `branch-per-slice-pr`, `branch-per-slice-squash`, `custom` (see [Git](#git-branches-merges-and-squashes)) |
 | `ci` | way of working | `local`, `github`, `gitlab`, `custom` |
 | `experience` | product | `glance`, `review`, `external`, `custom` (see [Experience](#experience-the-fifth-standard)) |
+| `code-review` | way of working | `none`, `light`, `full`, `custom` (see [Code review](#code-review-the-sixth-standard)) |
+| `production` | optional | `platform`, `on-approval`, `custom` (see [Production](#production-the-optional-standard)) |
 
 `ppc standards` prints what each choice means. Each standard gets one of three answers, all valid:
 
@@ -33,7 +35,7 @@ Five standards, a fixed list:
 - **later**, with a trigger that asks again: `git_remote` (the repository gets a remote), `ci_config` (a `.github/workflows`
   or `.gitlab-ci.yml` appears), or `backend_component`, `database_component` or `infra_component` (the design gets a
   component of that kind).
-- **not needed**, with a reason. Only for the product standards: every project uses git and runs its checks somewhere.
+- **not needed**, with a reason. Only for the product standards and `production`: every project uses git and runs its checks somewhere.
 
 Undecided is a warning, never an error. "Later" is always one click away, so deciding never holds the work up.
 
@@ -307,3 +309,57 @@ they are the person's to ask for.
 
 **Status (2026-12-11).** The standard, its schema, its recommendation and its question are built and tested. Not measured: whether
 a review at the close finds what the tests miss, and at what cost per slice.
+
+## Production: the optional standard
+
+Added 2026-12-30, after a deploy done by hand on a small project ([operations](operations.md)). It records how a version reaches the
+people who use it. pp-suite has no hosting of its own and calls no service: it keeps the project's commands, and a person starts them.
+
+| Choice | Who deploys |
+|---|---|
+| `platform` | The hosting platform, when the main branch changes. There is no deploy command to record |
+| `on-approval` | The project's own command, when a person picks it in the panel. `deploy_command` is required |
+| `custom` | The person's own words |
+
+**It is optional.** A project that says nothing about it gets no `S01`, no question before planning and no turn in `ppc next`, and
+"take the recommendations" does not decide it. It is asked only with `ppc ask production` or `/pp-standards production`.
+
+| Field | The one-line command that |
+|---|---|
+| `deploy_command` | puts a version in service (never with `platform`) |
+| `verify_command` | says whether the version in service answers |
+| `rollback_command` | goes back to the previous version. It does not undo a change to a database |
+| `ready_command` | says whether the commit may be deployed, such as its CI being green |
+
+- **The agent proposes the commands and a person records them.** `ppc ask production --deploy "<command>" ...` shows each one as it
+  will run, and says so when there is no way back or no check. The guard refuses the fields from an agent.
+- **No secrets.** The file is in git, so a command that seems to carry a token, a password or a key is refused. It
+  recognizes the usual shapes, not every one. A variable (`$DEPLOY_TOKEN`) is refused too: the shell would replace it with its value on
+  the way from the panel to the file. Put the command in a script of the project that reads the environment.
+- **Recommended:** `platform` when the repository has `vercel.json`, `netlify.toml` or `render.yaml`; otherwise `on-approval`. A file
+  does not prove that the platform is connected, so the person confirms it.
+
+### Deploying and going back
+
+`ppc ask deploy` puts the question: which commit, what it adds to what is in service, the command that will run and whether there is a way
+back. The option carries the commit, `ppc deploy <commit>`, so if the main branch moves in between nothing is deployed.
+
+| `ppc deploy` | `ppc rollback` |
+|---|---|
+| Only the main branch, with nothing uncommitted | From any branch and with changes at hand: it is for an emergency |
+| Runs `ready_command` first, and stops if it fails | — |
+| Runs `deploy_command`, then `verify_command` | Runs `rollback_command`, then `verify_command` |
+| If either fails, says to go back before looking for the cause | If either fails, says to see to the service by hand |
+
+- **Each try is an annotated tag**, `pp-release/001`, on the version it was about, with how it ended, who picked it and when. A file would
+  need a commit, and where a platform deploys on every commit that commit would start another deploy. `ppc` does not push the tags: until
+  someone does (`git push origin pp-release/001`), another clone does not know them, and two clones can give the same number.
+- **The output of the commands is shown and never kept**: it may hold secrets.
+- **A try that was cut** (the laptop slept, the session was closed) counts as not certain until the next one ends well.
+- **`ppc releases`** says what is in service by these records. A deploy made any other way is not in them.
+- **`verify_command` runs once.** If a version takes time to start, the project's command is the one that waits.
+- The guard refuses `ppc deploy` and `ppc rollback` without the person's answer, and the project's own two commands when the agent runs
+  them directly. It reads the text of the command: a script that runs them inside is not seen, so a protected environment of the
+  hosting platform is still worth having.
+
+**Status (2026-12-30).** Built and tested, with scripts that only write a line. **Not yet used to deploy a real project.**

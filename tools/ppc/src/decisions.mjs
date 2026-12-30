@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { payProblem, screenApproved, redrawFirst } from './policy.mjs';
+import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
@@ -13,7 +14,7 @@ import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
-import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -204,7 +205,7 @@ function rereadCard(model) {
 const standardsOf = (model) => model.standards?.data?.standards ?? [];
 const factsOf = (model) => model.facts ?? (model.root ? projectFacts(model.root) : {});
 const recommendedOf = (model) => recommend(model.blueprint.data, factsOf(model));
-const undecidedStandards = (model) => STANDARDS.filter((s) => !standardsOf(model).some((x) => x.id === s.id && x.decision !== 'pending'));
+const undecidedStandards = (model) => ASKED.filter((s) => !standardsOf(model).some((x) => x.id === s.id && x.decision !== 'pending'));
 
 // How a review is done: the person's choice, asked each time (docs/standards.md, "Experience")
 const MODE_WORDS = {
@@ -373,11 +374,50 @@ function askExperienceExtras(model, { measure, tools, addTool, noMeasure }) {
     { label: 'No, do not use it', description: 'The agent goes on without it, or says what it could not check' }] }] };
 }
 
+/**
+ * The panel question about production. With no command, how versions reach people; deploying on approval is not offered there as a
+ * command, because it needs the one that deploys. With commands, a confirmation that shows each of them as it will run.
+ */
+function askProduction(model, commands) {
+  const own = standardsOf(model).find((x) => x.id === 'production' && x.decision === 'adopt');
+  const given = PRODUCTION_COMMANDS.filter((c) => commands[c.flag] !== undefined).map((c) => {
+    const problem = productionProblem(commands[c.flag]);
+    if (problem) throw new DecisionError(`--${c.flag}: ${problem}`);
+    return { ...c, command: commands[c.flag].trim() };
+  });
+  const NotYet = { label: 'Not yet', description: 'Nothing is decided; it waits for you' };
+  if (given.length) {
+    const flags = given.map((c) => ` --${c.flag} "${c.command}"`).join('');
+    const has = (field) => own?.[field] ?? given.find((c) => c.field === field)?.command;
+    const choice = own?.choice ?? (has('deploy_command') ? 'on-approval' : 'platform');
+    const missing = [!has('rollback_command') && 'There is no command to go back to the previous version.', !has('verify_command') && 'No command checks that a version answers.'].filter(Boolean);
+    const shown = given.map((c) => `\`${c.command}\` ${c.words}`).join('; ');
+    const how = choice === 'platform' ? 'The platform deploys when the main branch changes.' : choice === 'on-approval' ? 'You pick each deploy in the panel before it runs.' : '';
+    return { questions: [{ question: [`Record this for production? ${shown}.`, how, ...missing, 'Read each command first: it is what will run.'].filter(Boolean).join(' '), header: 'Production', multiSelect: false, options: [
+      choose('Yes, record it', `ppc decide-standard production${own ? '' : ` --adopt ${choice}`}${flags}`, own ? 'The other commands stay as they are, and the earlier answer goes to the history' : 'Nothing is deployed now; you can change it later'),
+      NotYet] }] };
+  }
+  const { choices } = BY_ID.get('production');
+  const rec = recommendedOf(model).production;
+  const now = standardsOf(model).find((x) => x.id === 'production' && x.decision !== 'pending');
+  const mark = (choice) => (rec.choice === choice ? ' (recommended)' : '');
+  const why = (choice) => (rec.choice === choice ? ` ${rec.why}.` : '');
+  const ways = [
+    choose(`The platform deploys${mark('platform')}`, 'ppc decide-standard production --adopt platform', `${choices.platform}.${why('platform')}`),
+    { label: `I approve each deploy${mark('on-approval')}`, description: `${choices['on-approval']}.${why('on-approval')} Nothing is recorded yet: the agent proposes the commands from your project and puts them to you (ppc ask production --deploy "<command>")` },
+  ];
+  return { questions: [{ question: `Production: how does a version reach the people who use it?${now ? ` Now: ${describeAnswer(now)} (changing it keeps this in its history).` : ''} Choose Other to describe your own way.`, header: 'Production', multiSelect: false, options: [
+    ...(rec.choice === 'platform' ? ways : ways.reverse()),
+    choose('It is not deployed', `ppc decide-standard production --not-needed --reason "${NOT_NEEDED_REASON}"`, 'Recorded as not needed, and nothing about production is mentioned again'),
+    NotYet] }] };
+}
+
 /** The panel question for every undecided standard at once, or for one; the recommendation always first. */
-function askStandards(model, id, details, extras = {}) {
+function askStandards(model, id, details, extras = {}, commands = {}) {
   if (id === 'experience' && Object.values(extras).some((x) => x !== undefined)) return askExperienceExtras(model, extras);
   if (extras.noMeasure) return null;
   if (!model.blueprint) return null;
+  if (id === 'production' && details === undefined) return askProduction(model, commands);
   const recommended = recommendedOf(model);
   if (id === 'standards') {
     const left = undecidedStandards(model);
@@ -400,7 +440,7 @@ function askStandards(model, id, details, extras = {}) {
   const rec = recommended[id];
   const answers = [
     ...Object.keys(spec.choices).map((choice) => ({ decision: 'adopt', choice })),
-    ...(spec.product ? [{ decision: 'not_needed', reason: rec.decision === 'not_needed' ? rec.reason : NOT_NEEDED_REASON }] : []),
+    ...(mayBeNotNeeded(id) ? [{ decision: 'not_needed', reason: rec.decision === 'not_needed' ? rec.reason : NOT_NEEDED_REASON }] : []),
     ...(rec.decision === 'later' ? [rec] : []),
   ];
   // a standard that waited for something that has happened can wait for the next thing, instead of being asked again at every run
@@ -546,10 +586,21 @@ export function askFor(model, id, options = {}) {
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead } = {}) {
+/** The panel question that starts a deploy or goes back. The deploy names its commit, so what runs is what the person read about. */
+function askRelease(model, id) {
+  const { problem, question, commit } = id === 'deploy' ? deployQuestion(model.root, model) : rollbackQuestion(model.root, model);
+  if (problem) throw new DecisionError(problem);
+  const yes = id === 'deploy'
+    ? choose('Yes, deploy it', `ppc deploy ${short(commit)}`, 'It runs now, and how it ends is recorded with your name')
+    : choose('Yes, go back', 'ppc rollback', 'It runs now, and how it ends is recorded with your name');
+  return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
+}
+
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready } = {}) {
+  if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;
