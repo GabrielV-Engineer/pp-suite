@@ -32,6 +32,7 @@ slice (the last listed commit, or `HEAD` when `ppc finish` runs), whatever the a
 | Edit or write a test with the file tools | blocked | `C02` if committed in a green, refactor or structural commit |
 | `sed -i`, `>`, `tee`, `rm`, `mv`, `cp`, `truncate`, `git checkout`/`restore` naming the test | blocked | as above |
 | The same with an option in between: `git -C <dir> checkout`, `git --no-pager restore`, `sed -E -i`, `perl -pi -e`; and `git clean` (2026-12-28) | blocked (was not) | as above |
+| `git diff --output=<test>` (or `log`, `show`), which empties the test when there is nothing to print (2026-12-29) | blocked (was not) | as above |
 | The same, followed by `&& npm test` or `; …` | blocked (was not) | as above |
 | `node -e`, `python -c`, `ln`, `dd`, `install` naming the test | blocked (was not) | as above |
 | Change `scripts.test` in `package.json` (file tools or `npm pkg set`) | blocked (was not) | `C07` (was not caught) |
