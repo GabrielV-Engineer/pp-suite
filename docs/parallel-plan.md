@@ -5,7 +5,8 @@ place that holds the status of this work.** It covers one person with several ch
 
 ## Summary
 
-**Since this was written**, PAR-01 to PAR-06 were built and merged ([status](#status)). The rest of this page describes what was found before them.
+**Since this was written**, PAR-01 to PAR-09 and PAR-12 to PAR-15 were built and merged ([status](#status)), and on 2026-12-30 the owner reopened PAR-10 and
+PAR-11 and asked for a coordinator: [three paces](#three-paces), **planned, not built**. The rest of this summary describes what was found before all that.
 
 **Conclusion.** Two chats in two worktrees already work, and the pieces that protect one slice hold per worktree. Six things fail. Two of them say
 nothing when they happen: a chat in a worktree can switch off the hooks of the main folder (PAR-01), and two chats can build the same slice, because
@@ -41,15 +42,20 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-07 | improvement | Nothing written says how to work with two worktrees: from which commit to make one, what git leaves out, when to remove it | No page has it; lab for each trap | One short page or section, [contents below](#improvements) | S | PAR-02, PAR-03 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
 | PAR-08 | improvement | Removing the worktree of a closed slice deletes the captures of the real app without a word, often before the person has looked | Lab: `git worktree remove` exits 0 and the captures are gone. They stay out of git since [#38](https://github.com/GabrielV-Engineer/pp-suite/pull/38) | Document it: look first, or copy the folder | S | PAR-07 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
 | PAR-09 | improvement | With a branch per slice, a branch can be checked out in one worktree only, so "go to the main branch and merge" fails if the other one has it | Lab: git exits 128 and names the folder | Document it: the first folder stays on the main branch, slices go in worktrees | S | PAR-07 | done | [#54](https://github.com/GabrielV-Engineer/pp-suite/pull/54) |
-| PAR-10 | improvement | The person picks the parallel slice and makes the worktree by hand (C in the spike) | The spike's sessions | Leave it by hand; `claude --worktree` makes the folder | M | PAR-02 | dropped | |
-| PAR-11 | improvement | The person merges and removes the worktree by hand (D in the spike) | The spike's sessions | Leave it by hand | M | PAR-03 | dropped | |
+| PAR-10 | improvement | The person picks the parallel slice and makes the folder by hand (C in the spike) | The spike's sessions; five slices of a real project, folders made by hand | `ppc` proposes slices that can go together and prepares their folders: [below](#par-10-start) | M–L | PAR-31 | reopened, pending | |
+| PAR-11 | improvement | The person merges and removes the folder by hand (D in the spike) | The same | `ppc` joins a closed slice to the local main branch, only when everything passes: [below](#par-11-finish) | M | PAR-31 | reopened, pending | |
 | PAR-12 | necessary | `ppc reread --all`, which `ppc next` proposes after a design change, rewrites the file of a slice in progress in another worktree: bringing the main branch in then conflicts in that file | Seen in a trial with real chats; reproduced on the example | `reread --all` and `next` leave out a slice in progress in another worktree; it is reread in its own folder | S | PAR-02 (the helper) | done | [#51](https://github.com/GabrielV-Engineer/pp-suite/pull/51) |
 | PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | done | [#50](https://github.com/GabrielV-Engineer/pp-suite/pull/50) |
 | PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | done | [#52](https://github.com/GabrielV-Engineer/pp-suite/pull/52) |
 | PAR-15 | improvement | The guard refuses commands that write nothing: `git stash list` or `show` and a `grep` for `>>>` next to `active.json`, and reading ppc's guide for the map descriptions | Trial: four refusals in 168 calls | Those three are read as what they are; a script that carries the text `ppc reread` is still stopped, and the refusal says how to write it | S | — | done | [#53](https://github.com/GabrielV-Engineer/pp-suite/pull/53) |
+| PAR-30 | necessary for the automatic pace | Nobody knows whether a chat launched by a program can ask, be answered, be watched and keep the guard | Partly from Claude Code's pages and a lab without sessions | A trial in a throwaway project: [below](#par-30-the-trial-before-the-automatic-pace) | S, no product code | — | pending | |
+| PAR-31 | improvement | The pace has nowhere to live | — | One file and one command: [below](#par-31-the-pace-as-a-setting) | S | — | pending | |
+| PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | pending | |
+| PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | pending | |
+| PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | pending | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
-| PAR-22 | not now | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
+| PAR-22 | not now, except ports and databases, which are in PAR-10 | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
 | PAR-90 | — | What to build was not known | — | The spike | — | — | done | [#33](https://github.com/GabrielV-Engineer/pp-suite/pull/33) |
 | PAR-91 | — | A worktree had no seal, so its state could be changed unseen | `seal.test.mjs` | Each worktree has its own seal | — | — | done | [#32](https://github.com/GabrielV-Engineer/pp-suite/pull/32) |
 | PAR-92 | — | The guard read the folder the session started in (A in the spike) | `test_checkouts.py` | A write is judged by the checkout it lands in | — | — | done | [#35](https://github.com/GabrielV-Engineer/pp-suite/pull/35) |
@@ -228,7 +234,7 @@ if the owner approves the text. **None of the three was touched here.**
 #38. The captures can be taken again, showing the app as it is then, so documenting it is enough.
 
 **PAR-10 and PAR-11.** About 350 lines by the spike's guess, for steps that take two git commands. Dropped on 2026-12-29. Reopen them if, after some weeks of real use, the person
-reports that choosing the slice or joining it is what stops them.
+reports that choosing the slice or joining it is what stops them. **Reopened by the owner on 2026-12-30**: see [three paces](#three-paces).
 
 ## What the trial with real chats showed
 
@@ -255,13 +261,145 @@ chats by hand in another one. PAR-12 came from the second trial and the rest fro
 - Found on the way, and fixed after it: `ppc finish` counted a log in Markdown as production code (one chat blamed the lines of the design, which were never counted), and
   `ppc standards experience` read the word as a folder.
 
+## Three paces
+
+Asked for by the owner on 2026-12-30. **Planned; nothing in this section is built.** Sizes are guesses.
+
+| Pace | pp-suite | The person |
+|---|---|---|
+| **Manual** (default) | What it does today, unchanged | Makes the folders, opens the chats, joins and decides |
+| **Assisted** | Proposes the slices, prepares the folders and joins them at the close | Opens the chats and decides |
+| **Automatic** | Also launches the chats and joins, through a coordinator | Only decides |
+
+**What never happens, in any pace.** pp-suite does not approve a slice, tests, a design change, an exception or a debt for the person, nor write an answer in their name. It
+does not push, open or merge a pull request. A conflict, a broken test or a chat that dies stops that slice only, and its folder stays.
+
+The order is PAR-30, 31, 10, 11, 33, 32, 34, with one pull request each. PAR-33 goes before the coordinator, which has no way to ask without it.
+
+### What is known before starting
+
+| Fact | From |
+|---|---|
+| `claude agents --json --all` gives `state` for background chats and `status` for live ones. A `blocked` one was seen here | Run on 2.1.358 |
+| Its states are `working`, `blocked`, `done`, `failed` and `stopped`; `waitingFor` says what it waits for | Claude Code's [agent view page](https://code.claude.com/docs/en/agent-view), read as a summary. **Not checked** |
+| A question of a background chat is answered from the agent view or with `claude attach`. No command to answer from a script was found | The same page |
+| `--max-budget-usd` "only works with --print": **a chat launched with `--bg` has no cost limit of its own** | `claude --help` |
+| `claude rm` deletes the chat's folder, and `claude stop` keeps the conversation. So the coordinator must never call `rm` | `claude rm --help`, `claude stop --help` |
+| An answer given in a chat lets **that chat** run the approval in another folder (`cd <folder> && ppc approve SL-003`), once. It is refused to the chat of that folder | Lab: the guard with payloads built by hand |
+| The approval of red tests is recorded as `ppc approve`, with no slice. **Answered for one, it was accepted in another folder** | The same lab |
+| With no answer, the guard makes Claude Code ask in the modes `default`, `acceptEdits` and `auto`, and refuses in `dontAsk` and `plan` | The same lab |
+
+### PAR-30: the trial before the automatic pace
+
+A copy of the example in a temporary folder, with short chats (Claude Sonnet 5.6). It compares **two ways to launch**, because the cost limit is only in the second:
+
+- **A. `claude --bg`** in the slice's folder. It stays in the agent view, and the person can open it and answer.
+- **B. `claude -p`**, as in the two trials with real chats. It has a cost limit and reports what it spent. It cannot ask: it ends its turn at the
+  decision, the person answers in the one inbox, and `claude -p --resume` goes on.
+
+| # | Question | How it is answered |
+|---|---|---|
+| 1 | Can a `--bg` chat in a worktree open the question panel, and how is it answered? | One is told to ask; the owner answers it from the agent view |
+| 2 | Does `claude agents --json` tell working, waiting, finished and dead apart? | Record it in each state, killing one of our own chats |
+| 3 | Does the guard start there, and does an answer count there? | A write to a locked test, and an approval, with an answer from that chat and from another |
+| 4 | Which permission mode is enough? | `auto`, then `acceptEdits` with a list of allowed commands. Never `bypassPermissions` |
+| 5 | Can a chat that stopped at a decision go on once the decision was made in another chat? | Resume it in both ways |
+| 6 | What did it spend? | The report of B; for A, whether the usage can be read anywhere documented |
+
+**Risk:** the agent view is a research preview, so what works may change. **Done when** each question has its evidence here. If one of them rules the automatic pace out, the work
+stops there and the owner gets the alternatives. PAR-31, PAR-10 and PAR-11 do not depend on it.
+
+**Cost, a guess:** 2 to 4 USD, stopping at 6. Two slices of the example cost 0.77 USD in the spike.
+
+### PAR-31: the pace as a setting
+
+`.sddpp/parallel.yaml`, in git, with a schema. No file means manual. `ppc pace [--json]` reads it and `ppc pace <manual|assisted|automatic>` changes it. The same file holds the limits
+(chats at once, chats per run, cost per run) and what a new folder needs (PAR-10), so there is one place.
+
+- **Only a person changes it.** `ppc pace <value>` goes through the guard like an approval (`ppc ask pace`), and the agent cannot write the file, as with `tools.yaml`. It also
+  matters because the file names commands that `ppc` will run.
+- The folder on the main branch is the one that counts: a slice's branch cannot raise its own limits.
+- **Risk:** low. **Tests:** no file gives the same output as before, byte for byte; the guard refuses the edit and the command without an answer; a pace or limit that is not allowed is an
+  error with a rule of its own in the contract.
+
+### PAR-10: start
+
+`ppc parallel` proposes, and `ppc parallel start <slice>...` prepares the folders. It works in the assisted and automatic paces.
+
+- **Which ones.** Planned or ready, with everything they wait for closed on the main branch, not open elsewhere, and none waiting for another of the group. Sharing a component is a hint: those are shown
+  apart, with the component's name, and never proposed on their own. In the spike 35 of 159 pairs that shared one still merged without a conflict.
+- **The folder.** Beside the project, as in the tutorial, with the branch `slice/<id>`, from the **local** main branch. It refuses if the design or the plan has uncommitted changes, which the
+  new folder would lack.
+- **Ignored files.** `.worktreeinclude`, which Claude Code already reads, says which to copy. `ppc` prints the names, never the content, and copies only what git ignores and is inside the project.
+- **Dependencies.** The install command of the file of PAR-31. If there is none, `ppc` proposes one from the lock file it finds, and the person accepts it once.
+- **Port and database.** No tool can know how a project reads them. The project may declare a command that prepares a folder; it receives the folder's number, 1 to 3, to choose a port and a
+  database. With none, `ppc` warns that the folders share them.
+- **The approval is given in the new folder,** because it waits uncommitted for the close (#37). The main folder stays clean.
+- **Risk:** medium: it runs the project's commands and copies secrets. **Tests**, with real worktrees: a dependency, a shared component, a dirty plan, an existing folder or branch, a failed install
+  (it says so and keeps the folder), a path or link that leaves the project, and a fake secret that must not appear in any output.
+
+### PAR-11: finish
+
+`ppc parallel finish <slice>` joins **one** closed slice to the local main branch:
+
+1. It refuses unless the slice is closed, its folder has nothing uncommitted and the main folder is on the main branch, with no local changes and no slice open.
+2. If the project joins by pull request, it does not join. It says so and names the branch.
+3. It brings the main branch into the slice's branch. On a conflict it undoes that merge, names the files and stops.
+4. It runs all the tests and `ppc check-git` there. **The main branch has not moved yet**, so a failure never reaches it.
+5. It makes the merge commit. The main branch must be where it was in step 3; otherwise it starts again.
+6. It copies `.sddpp/ui-checks/` to the main folder without overwriting, checks the copy, and only then removes the folder, never by force. The branch stays.
+
+It uses a lock, so that two joins cannot run at once. **Risk: high**: it is the only part that changes the main branch and removes folders. **Tests**, with real worktrees and each protection broken on
+purpose: every refusal above; a kill between any two steps, then the same command again; two at once; a capture with the same name; an ignored file that is not a capture, which keeps the folder and is named.
+
+### PAR-33: one inbox
+
+`ppc inbox --all` lists what waits in every folder, and `ppc ask inbox --all` gives up to four questions for one panel: approvals before the launch and debt at the close.
+
+The chat that asks is the one that runs each approval, in the slice's folder. The lab says that works and that the answer serves once, so **nothing copies an answer from one chat to another**.
+
+- **To fix first:** the approval of red tests has to name its slice. Otherwise one yes could be spent on another one's tests. The same goes for any command with no id, such as `ppc reread --all`.
+- An answer lasts 30 minutes, as today.
+- **Risk:** high, since it touches the proof that a person decided. **Tests:** a yes for one slice is refused in the folder of another; a second use, another chat and an expired answer are refused;
+  one folder gives the same inbox as before.
+
+### PAR-32: the coordinator
+
+`ppc parallel run`: **a program, not a model, decides who goes next.** The chat where it was launched only puts the questions to the person, so waiting costs no tokens. It uses chats, never subagents.
+
+- **It looks and does one thing:** join a closed slice, else gather the decisions, else launch the next approved slice, else wait. It ends when it needs the person, with the
+  questions ready.
+- **It keeps little.** What each slice needs is read from git and the folders. Only the id of each chat and what it spent go in a file outside git, because nothing else knows them. After a restart it reads them again.
+- **Limits:** two chats at once, three at most, with a limit per run of chats and of cost. If the cost cannot be read, it says so and limits by chats and time.
+- **`ppc parallel stop`** launches nothing more and stops only the chats it launched. Their folders stay.
+- **A chat that dies** is relaunched once, from the state of its folder. The second time, that slice waits for the person.
+- **Light slices only at first.** No strict slice has been built with parallel real chats.
+- **Risk:** high, and it depends on Claude Code's formats. **Tests:** a fake `claude` that works, asks, dies, hangs or gives output that is not understood (which never counts as finished); a kill at every step and a new
+  start; the limits; and that no path calls `push`, `gh`, `claude rm` or an approval.
+
+### PAR-34: the final trial
+
+Real chats on a throwaway project: two slices at once, one that conflicts, one that dies and one that asks the owner. The cost is estimated then, with the figures of PAR-30, and the owner says yes first.
+**Done when** the manual pace gives the same output as before, the automatic one closes two real slices without the owner touching a folder, and this page says what was tried and what was not.
+
+The README, the tutorial, how it works and the settings plan are not touched here: the text for them, with the section "One loop, not a team of agents", is handed to the owner.
+
+### Decisions for the owner
+
+| # | Decision | Recommended |
+|---|---|---|
+| 7 | How to launch: `--bg` or `-p` | Decide after PAR-30. If both work, **`-p`**: it is the one with a real cost limit. You would answer in the one inbox, and could still open that chat |
+| 8 | Strict slices in the automatic pace | Not at first |
+| 9 | The slice's branch after joining | Keep it. Today's tutorial deletes it; keeping it loses nothing |
+| 10 | Slices that share a component | Show them apart, and let the person choose |
+
 ## Not now
 
 | Id | Idea | What would have to happen |
 |---|---|---|
 | PAR-20 | Teams | A second person builds in the same project. The spike has the way: push the slice's branch to reserve it, hash ids, roles decided first |
 | PAR-21 | One file per debt entry | With PAR-03 done, `debt.yaml` still conflicts often, or people merge on GitHub, where `ppc` does not run |
-| PAR-22 | Two apps on one port or one local database; `git stash`, which all the worktrees of a clone share; `/pp-plan` in two chats inventing the same `SL-` id; two chats in the same folder | One of them happens in real use. All are **assumptions**. `T12` reports a repeated slice id |
+| PAR-22 | `git stash`, which all the worktrees of a clone share; `/pp-plan` in two chats inventing the same `SL-` id; two chats in the same folder | One of them happens in real use. All are **assumptions**. `T12` reports a repeated slice id |
 
 ## Decisions of the owner
 
@@ -273,7 +411,7 @@ the one-chat half of PAR-06 goes on its own.
 | 1 | Build the small set (PAR-01, PAR-02, PAR-03, PAR-05), although the roadmap waits for you to try two chats | Do PAR-01 and PAR-02 now, since they fail without saying so. Then try two chats, and do PAR-03 and PAR-05 |
 | 2 | PAR-04: may `C06` accept tests that come from another closed slice? | Yes, by proposal a, if you build strict slices in parallel. If your parallel slices are light, only document it |
 | 3 | PAR-06: fix the case with one chat now? | Yes, apart from the rest: it is ordinary use |
-| 4 | Drop PAR-10 and PAR-11 | Yes |
+| 4 | Drop PAR-10 and PAR-11 | Yes. **Changed on 2026-12-30**: the owner reopened both |
 | 5 | PAR-08: is a warning in the documentation enough for the captures? | Yes |
 | 6 | Where PAR-07 goes | A section in `docs/how-to-use.md`, once the README session has ended |
 
@@ -317,3 +455,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-12, PAR-13 and PAR-14 merged (#50 to #52). PAR-15 built, tests first and attacked; the attack also found that `git diff --output` could empty a locked test, now closed |
 | 2026-12-29 | PAR-07, PAR-08 and PAR-09 written as one page, now [step 13 of the tutorial](how-to-use.md#step-13-build-several-slices-at-once), with what the trial added: ignored files a new folder lacks, and changing the design with slices open |
 | 2026-12-29 | PAR-07 to PAR-09 and PAR-15 merged (#53, #54). A second trial with two real chats: both slices closed, no conflict and no refusal |
+| 2026-12-30 | The owner reopened PAR-10 and PAR-11 and asked for three paces and a coordinator. PAR-30 to PAR-34 planned. A lab without chats showed that a yes to red tests is not tied to its slice (PAR-33). Nothing built |
