@@ -35,6 +35,11 @@ if (word === 'work') {
   say();
 } else if (word === 'question') {
   say({ result: 'Which colour do you want?' });
+} else if (word === 'halfway') {
+  // it builds a part, and what is missing is only the person's
+  ppc(cwd, 'start', slice);
+  put(cwd, { [`${file}/half.ts`]: 'half\n' });
+  say({ result: `Half of it is built. ${'It went well. '.repeat(80)}How many decimals do you want?` });
 } else if (word === 'asks') {
   ppc(cwd, 'start', slice);
   const r = ppc(cwd, 'ask', slice, '--add-component', 'backend', '--leave');

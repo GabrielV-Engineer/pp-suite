@@ -840,6 +840,30 @@ class GuardTest(unittest.TestCase):
                 self.assertEqual(self.code(root, payload(tool, **args)), 2)
         self.assertEqual(self.code(root, payload("Bash", command="cat .git/sddpp/state.seal")), 0)
 
+    def test_an_approval_in_the_same_command_does_not_let_the_rest_through(self):
+        # Seen with a real chat (docs/parallel-plan.md, PAR-34): alone, the `rm` was refused; before an approval, the person was only asked.
+        root = self.project()
+        for rest in ("rm .git/sddpp/state.seal", "echo '{}' > .sddpp/active.json", "echo 'pace: manual' > .sddpp/parallel.yaml"):
+            for command in (f"{rest} && ppc glance SL-001", f"ppc approve-slice SL-001 --by me; {rest}"):
+                for mode in ("default", "auto", None):
+                    with self.subTest(command=command, mode=mode):
+                        code, message = guard.decide({**payload("Bash", command=command), "permission_mode": mode}, root)
+                        self.assertEqual(code, 2)
+                        self.assertNotIn("approvals are human decisions", message)
+
+    def test_a_refused_command_does_not_use_up_the_answer_of_the_person(self):
+        root = self.project()
+        used = []
+        original = guard.ledger.consume
+        guard.ledger.consume = lambda *a: used.append(a) or True
+        try:
+            self.assertEqual(guard.decide(payload("Bash", command="rm .git/sddpp/state.seal; ppc glance SL-001"), root)[0], 2)
+            self.assertEqual(used, [])
+            self.assertEqual(guard.decide(payload("Bash", command="ppc glance SL-001"), root)[0], 0)
+            self.assertEqual(len(used), 1)
+        finally:
+            guard.ledger.consume = original
+
     def test_a_state_removed_by_another_hand_keeps_the_tests_locked(self):
         # Deleting active.json used to read as "no slice in progress", which opens everything.
         root = self.sealed({"slice": "SL-002", "phase": "green"})

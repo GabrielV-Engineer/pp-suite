@@ -64,8 +64,8 @@ async function reap(root, state) {
     const late = isAlive(chat) && hours > HOURS;
     if (isAlive(chat) && !late) continue;
     await end(chat);
-    const { how, usd, words } = late ? { how: 'died', words: `it was stopped after ${HOURS} hours` } : report(chat);
-    Object.assign(chat, { ended: new Date().toISOString(), how, words, ...(usd === undefined ? { usd: cents(Math.min(chat.cap, Math.max(0.25, hours * 60 * USD_A_MINUTE))), guess: true } : { usd }) });
+    const { how, usd, words, asks } = late ? { how: 'died', words: `it was stopped after ${HOURS} hours` } : report(chat);
+    Object.assign(chat, { ended: new Date().toISOString(), how, words, ...(asks ? { asks } : {}), ...(usd === undefined ? { usd: cents(Math.min(chat.cap, Math.max(0.25, hours * 60 * USD_A_MINUTE))), guess: true } : { usd }) });
     if (how === 'died') state.died[chat.slice] = (state.died[chat.slice] ?? 0) + 1;
     changed = true;
     write(root, state);
@@ -83,6 +83,8 @@ function afterChat(state, slice, folder) {
   if (last.how === 'budget') return `its chat reached the cost it had (${last.cap} USD) before closing the slice`;
   if (last.how === 'error') return `its chat ended with an error${words}`;
   if (last.mark === stateOf(folder)) return `its chat ended without changing anything${words}`;
+  // what it left for the person is in the inbox, and it goes on after the answer; any other question, another chat would only ask again
+  if (last.asks && !last.left) return `its chat ended with a question${words}`;
   return mine.length >= TIMES ? `${TIMES} chats did not close it${words}` : null;
 }
 
@@ -142,6 +144,8 @@ function look(root, state, setting) {
     }
     if (held) continue;
     if (pending.length) {
+      const last = state.chats.filter((c) => c.slice === slice).at(-1);
+      if (last) last.left = true;
       open += 1;
       asks.push(...fresh.map(keyOf));
       continue;
