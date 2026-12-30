@@ -11,6 +11,9 @@
     "install": { "$ref": "#/$defs/command", "description": "Installs the dependencies in a new folder; false when there is nothing to install." },
     "prepare": { "$ref": "#/$defs/command", "description": "Gives a new folder its own port, database or whatever two copies of the project would share; false when it needs none." },
     "test": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Runs all the tests of the project. `ppc parallel finish` joins nothing without it." },
+    "chats": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Chats at once in the automatic pace; 2 when it is not there." },
+    "cost": { "type": "number", "exclusiveMinimum": 0, "maximum": 500, "description": "The most one run of the automatic pace may spend, in USD. No chat is launched without it." },
+    "sessions": { "type": "integer", "minimum": 1, "maximum": 50, "description": "The most chats one run may launch; 10 when it is not there." },
     "decided_by": { "type": "string", "minLength": 1 },
     "decided_on": { "type": "string", "format": "date" }
   },

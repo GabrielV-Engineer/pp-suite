@@ -3,6 +3,7 @@
 
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, posix } from 'node:path';
+import { bornAt, isAlive } from './chats.mjs';
 import { loadProject } from './load.mjs';
 import { git } from './gitmeasure.mjs';
 import { checkGit, currentBranch, headSha } from './gitcheck.mjs';
@@ -32,34 +33,29 @@ const tell = (folder, args) => {
 };
 
 /** What git has not got in a folder, besides the caches a hook leaves. */
-const loose = (folder) => nul(git(folder, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((r) => r.slice(3)).filter((p) => !p.includes('__pycache__/'));
+export const loose = (folder) => nul(git(folder, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'])).map((r) => r.slice(3)).filter((p) => !p.includes('__pycache__/'));
 
 const statusOf = (model, id) => model.slices.find((s) => s.data.id === id)?.data;
 
-/** One join at a time in a repository. A lock whose process is gone was left by a kill. */
-function lock(root) {
+/** One program at a time in a repository, for each name. A lock whose process is gone was left by a kill. `busy` says who has it. */
+export function lock(root, name, busy) {
   const dir = join(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'sddpp');
-  const path = join(dir, 'join.lock');
+  const path = join(dir, `${name}.lock`);
   mkdirSync(dir, { recursive: true });
-  const take = () => writeFileSync(path, String(process.pid), { flag: 'wx' });
+  const take = () => writeFileSync(path, `${process.pid} ${bornAt(process.pid)}`, { flag: 'wx' });
   try {
     take();
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
-    const pid = Number(readFileSync(path, 'utf8'));
-    let alive = !(pid > 0); // no number in it: another one is writing it now
-    try {
-      if (pid > 0) process.kill(pid, 0);
-      alive = true;
-    } catch (e) {
-      alive ||= e.code === 'EPERM';
-    }
-    if (alive) fail(`another slice is being joined now (process ${pid || 'unknown'}); run this again when it ends. If none is, remove ${path}`);
+    const [number, ...born] = readFileSync(path, 'utf8').split(' ');
+    const pid = Number(number);
+    if (!(pid > 0) || isAlive({ pid, born: born.join(' ') })) // no number in it: another one is writing it now
+      fail(`${busy(pid || 'unknown')}. If none is, remove ${path}`);
     rmSync(path, { force: true });
     try {
       take();
     } catch {
-      fail('another slice is being joined now; run this again when it ends');
+      fail(busy('unknown'));
     }
   }
   return () => rmSync(path, { force: true });
@@ -224,7 +220,7 @@ export function finishFolder(root, ids, { keepFolder = false } = {}) {
   const branch = mainBranch(root);
   if (!branch) fail('git does not say which is the main branch: there is no origin/HEAD, main or master');
 
-  const release = lock(root);
+  const release = lock(root, 'join', (pid) => `another slice is being joined now (process ${pid}); run this again when it ends`);
   try {
     const found = folderOf(root, id);
     if (!found) fail(`${id} has no folder of its own on the branch ${sliceBranch(id)}${slicesElsewhere(root).has(id) ? `; it is in ${slicesElsewhere(root).get(id).folder}, on another branch` : ''}`);

@@ -33,6 +33,7 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    Its `finish` are slices closed in a folder of their own. Say so, ask whether their chats are closed, since their folders go, and then run
    `ppc parallel finish <slice>` for each, one at a time. If it refuses, tell them why and leave that slice as it is; if nobody said which
    command runs all the tests, put `ppc ask test --command "<command>"` to them with the one the project uses.
+   If `parallel.run` is there, the pace is automatic and a program does all that: read **The automatic pace** below and follow it instead.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a
@@ -85,6 +86,23 @@ start grading code (`/pp-maturity`) or planning without their yes, since it cost
 
 If the person says they used `/rewind`, run `ppc next` before anything else: it restores the files Claude edited, but not
 git, `.sddpp/active.json` or what `ppc` wrote, so the state may not match the files any more.
+
+## The automatic pace
+
+Only when `ppc next --json` has `parallel.run`. `ppc parallel run` makes the folders, launches one chat for each approved slice and joins what is closed,
+on this machine. This chat only talks with the person. Do not build a slice here, launch a chat yourself, or use subagents for it.
+
+1. Run `ppc parallel run --json` in the background, and stop until it ends: do not look at it in between. If it refuses, put to the person what it names
+   (`ppc ask cost`, `ppc ask test --command "<command>"`, `ppc ask install`; a figure they name goes as `ppc ask cost --cost <usd>`), then run it again.
+2. When it ends, say in a few lines what was joined, what waits and why, and what was spent (say that it is estimated when `spent.estimated` is true).
+   - `decide`: put the decisions to them with `ppc ask inbox --all`, as in step 1 above, then run it again. If their answers changed files under
+     `.sddpp/` in this folder, commit those first, as `chore: record decisions`: nothing is joined over uncommitted changes.
+   - `waiting`: each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
+     tried again, run it with `--retry <slice>`; never on your own. With `limit`, only they raise it: `ppc ask cost`.
+   - `finished` or `stopped`: say so and stop.
+3. When they ask to stop, `ppc parallel stop`. The folders stay, and `ppc parallel run` goes on later.
+
+Never repair, join or remove the folder of a slice that stopped: it is kept for them.
 
 ## When the person decides
 

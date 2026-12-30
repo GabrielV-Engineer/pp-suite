@@ -32,8 +32,9 @@ import { buildPrompts, resolveTarget, writePrompts } from './prompts.mjs';
 import { openReview, recordOutside } from './reviewfile.mjs';
 import { renderGuide } from './guide.mjs';
 import { renderInbox, askInbox } from './inbox.mjs';
-import { askAll, renderAll, shortHead } from './inboxall.mjs';
-import { askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage } from './pace.mjs';
+import { askAll, leave, renderAll, shortHead } from './inboxall.mjs';
+import { render as renderRun, run as runChats, status as runStatus, stop as stopChats } from './coordinator.mjs';
+import { askCost, askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage } from './pace.mjs';
 import { finishFolder } from './join.mjs';
 import { installFromLocks, proposeFor, renderProposal, startFolders } from './parallel.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
@@ -192,9 +193,15 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: what ppc parallel start runs in a new folder, for its dependencies and for a port and a database of
                                          its own (ppc ask install, ppc ask prepare --command "<command>"); and --test, what ppc parallel finish runs before it joins
                                          (ppc ask test)
+    ppc pace (--cost <usd> | --chats <1-3> | --sessions <n>) [--by <name>]
+                                         HUMAN ONLY: the most one run of the automatic pace may spend (ppc ask cost), its chats at once (2) and in all (10)
     ppc parallel [--json]                which slices are under way in other folders, and which can go beside them
     ppc parallel start <slice>...        in the assisted and automatic paces: a folder beside the project for each, on its branch, with its ignored files
                                          (.worktreeinclude) and its dependencies. Repeat it for a slice whose folder was not finished
+    ppc parallel run [--retry <slice>]   in the automatic pace: launch a chat for each approved slice, join what is closed, and end when the person is
+                                         needed. --retry: once the person says a slice that stopped may go on
+    ppc parallel status [--json]         what it launched, what waits for the person and what was spent
+    ppc parallel stop                    launch nothing more and end the chats it launched; the folders stay
     ppc parallel finish <slice> [--keep-folder]
                                          join a closed slice to the local main branch, only with no conflict, all the tests passing and 0 errors of
                                          check-git; then keep its captures and remove its folder, unless something would be lost. It pushes nothing
@@ -222,12 +229,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup', '--red'],
-  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test'], parallel: ['--json', '--keep-folder'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--all', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--all', '--leave', '--cost', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--deploy', '--verify', '--rollback', '--ready', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -335,8 +342,8 @@ switch (command) {
   case 'pace': {
     const root = resolve('.');
     const command = (name) => (flags.has(`--no-${name}`) ? false : options.has(name) ? options.get(name) ?? '' : undefined);
-    if (positionals.length || command('install') !== undefined || command('prepare') !== undefined || command('test') !== undefined) {
-      transition(() => setPace(root, positionals, { by: options.get('by') ?? gitUserName(root), install: command('install'), prepare: command('prepare'), test: command('test') }));
+    if (positionals.length || command('install') !== undefined || command('prepare') !== undefined || ['test', 'chats', 'cost', 'sessions'].some((n) => options.has(n))) {
+      transition(() => setPace(root, positionals, { by: options.get('by') ?? gitUserName(root), install: command('install'), prepare: command('prepare'), test: command('test'), chats: options.get('chats'), cost: options.get('cost'), sessions: options.get('sessions') }));
       break;
     }
     const { problem, ...now } = readPace(root);
@@ -349,6 +356,10 @@ switch (command) {
   }
   case 'parallel': {
     const root = resolve('.');
+    if (process.env.PP_CHAT && positionals.length) {
+      console.error('this chat was launched by ppc parallel run, which is the one that makes the folders, launches and joins');
+      process.exit(1);
+    }
     if (positionals[0] === 'start') {
       let problems = [];
       transition(() => {
@@ -363,12 +374,24 @@ switch (command) {
       }
       break;
     }
+    if (['run', 'stop', 'status'].includes(positionals[0])) {
+      try {
+        const said = positionals[0] === 'run' ? await runChats(root, { retry: (options.get('retry') ?? '').split(',').filter(Boolean) }) : positionals[0] === 'stop' ? await stopChats(root) : runStatus(root);
+        if (!said) console.log('Nothing was launched here.');
+        else console.log(flags.has('--json') ? JSON.stringify(said, null, 2) : said.text ?? renderRun(said));
+      } catch (error) {
+        if (!(error instanceof LifecycleError)) throw error;
+        console.error(error.message);
+        process.exit(1);
+      }
+      break;
+    }
     if (positionals[0] === 'finish') {
       transition(() => finishFolder(root, positionals.slice(1), { keepFolder: flags.has('--keep-folder') }));
       break;
     }
     if (positionals.length) {
-      console.error('usage: ppc parallel [--json] | ppc parallel start <slice>... | ppc parallel finish <slice> [--keep-folder]');
+      console.error('usage: ppc parallel [--json] | ppc parallel start <slice>... | ppc parallel finish <slice> [--keep-folder] | ppc parallel run [--retry <slice>] | ppc parallel status | ppc parallel stop');
       process.exit(2);
     }
     const { model, proposal, pace } = proposeFor(root);
@@ -506,7 +529,7 @@ switch (command) {
   case 'ask': {
     const FOLDER = ['install', 'prepare', 'test'];
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|cost$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');
@@ -518,7 +541,7 @@ switch (command) {
     let question;
     try {
       if (FOLDER.includes(id) && options.has('command') && commandProblem(options.get('command'))) throw new DecisionError(`--command: ${commandProblem(options.get('command'))}`);
-      question = FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready') }) : null;
+      question = FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready') }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);
@@ -527,6 +550,15 @@ switch (command) {
     if (!question) {
       console.error(id ? `${id}: there is nothing to decide on that id right now` : 'usage: ppc ask <id> [dir]');
       process.exit(1);
+    }
+    if (flags.has('--leave')) {
+      if (!/^SL-/.test(id) || !options.size) {
+        console.error('--leave is for a question about a slice that nothing on disk says: --budget-reason, --mutation-reason or --add-component');
+        process.exit(1);
+      }
+      leave(root, id, { budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), addComponent: options.get('add-component') });
+      console.log(`Left for the person, who sees it with ppc inbox --all: ${question.questions[0].question}`);
+      break;
     }
     process.stdout.write(`${JSON.stringify(question, null, 2)}\n`);
     break;

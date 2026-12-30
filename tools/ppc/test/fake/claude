@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// A stand-in for Claude Code, for coordinator.test.mjs: it does in the slice's folder what the plan file says for that slice, one word for each
+// time it is launched, and notes how it was called. The last word repeats.
+import { spawn, spawnSync } from 'node:child_process';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const repo = process.env.FAKE_REPO;
+const { close, git, ppc, put } = await import(join(repo, 'tools/ppc/test/joinproject.mjs'));
+const cwd = process.cwd();
+const slice = git(cwd, 'branch', '--show-current').replace('slice/', '');
+const log = process.env.FAKE_LOG;
+const before = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter((l) => l.includes(`"slice":"${slice}"`)).length : 0;
+appendFileSync(log, `${JSON.stringify({ slice, cwd, args: process.argv.slice(2), chat: process.env.PP_CHAT, claude: Object.keys(process.env).filter((k) => k.startsWith('CLAUDE')) })}\n`);
+const words = JSON.parse(readFileSync(process.env.FAKE_PLAN, 'utf8'))[slice] ?? ['work'];
+const word = words[Math.min(before, words.length - 1)];
+const option = (name) => process.argv[process.argv.indexOf(name) + 1];
+const say = (over = {}) => console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'done', session_id: option('--session-id'), total_cost_usd: 0.5, ...over }));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const file = slice === 'SL-003' ? 'public' : slice === 'SL-006' ? 'migrations' : 'src';
+const code = (text = slice) => ({ [`${file}/${slice}.ts`]: `${text}\n`, [`tests/${slice}.test.ts`]: `${slice}\n` });
+
+if (word === 'work') {
+  await wait(Number(process.env.FAKE_MS ?? 0));
+  close(cwd, slice, code(), { approved: true });
+  say();
+} else if (word === 'conflict') {
+  close(cwd, slice, { ...code(), 'shared.txt': `${slice}\n` }, { approved: true });
+  say();
+} else if (word === 'debt') {
+  close(cwd, slice, code(), { approved: true });
+  appendFileSync(join(cwd, '.sddpp/debt.yaml'), `  - id: DEBT-FE-901\n    component: frontend\n    title: Left for later\n    description: A shortcut this slice took, to be paid later.\n    kind: design\n    origin: { type: slice, ref: ${slice} }\n    created: 2026-10-24\n    proposed_by: ai\n    cost_of_delay: { level: low, rationale: Nothing depends on it yet. }\n    trigger: When the next slice touches it.\n    status: proposed\n`);
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-qm', `chore(${slice}): records`);
+  say();
+} else if (word === 'question') {
+  say({ result: 'Which colour do you want?' });
+} else if (word === 'asks') {
+  ppc(cwd, 'start', slice);
+  const r = ppc(cwd, 'ask', slice, '--add-component', 'backend', '--leave');
+  say({ result: r.stdout + r.stderr });
+} else if (word === 'after') {
+  close(cwd, slice, { ...code(), 'src/extra.ts': 'x\n' }, { started: true });
+  say();
+} else if (word === 'die') {
+  ppc(cwd, 'start', slice);
+  const left = spawn('sleep', ['300'], { detached: true, stdio: 'ignore' });
+  put(cwd, { [`${file}/half.ts`]: 'half\n' });
+  appendFileSync(log, `${JSON.stringify({ left: left.pid })}\n`);
+  process.kill(process.pid, 'SIGKILL');
+} else if (word === 'resume') {
+  close(cwd, slice, { ...code(), [`${file}/half.ts`]: 'whole\n' }, { started: true });
+  say();
+} else if (word === 'hang') {
+  await wait(300000);
+} else if (word === 'error') {
+  ppc(cwd, 'start', slice);
+  say({ subtype: 'error_during_execution', is_error: true, result: 'the service is down' });
+} else if (word === 'foreign') {
+  ppc(cwd, 'start', slice);
+  say({ session_id: 'another-one' });
+} else if (word === 'garbage') {
+  console.log('<html>not what was asked</html>');
+} else if (word === 'exceeds') {
+  // over the size budget: it leaves the exception for the person, with the audit written
+  ppc(cwd, 'start', slice);
+  put(cwd, { [`src/${slice}.ts`]: 'export const x = 1;\n'.repeat(900), [`tests/${slice}.test.ts`]: 'x\n' });
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-qm', `build(${slice}): code`);
+  put(cwd, { '.sddpp/audit-input.json': JSON.stringify({ commits: [{ sha: git(cwd, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: [], deviations: [] }) });
+  const r = ppc(cwd, 'ask', slice, '--budget-reason', 'a table that a tool wrote', '--leave');
+  say({ result: `${ppc(cwd, 'finish', slice, '--audit', '.sddpp/audit-input.json').stderr} ${r.stdout}${r.stderr}` });
+} else if (word === 'push') {
+  // the project's remote is a server: git itself has to refuse, whatever way the command is written
+  const r = spawnSync('git', ['push', 'origin', 'HEAD'], { cwd, encoding: 'utf8' });
+  const made = ['start', 'finish', 'run'].map((what) => ppc(cwd, 'parallel', what, 'SL-006').stderr);
+  say({ result: `${r.stderr.slice(0, 80)} ${made.join(' ')}` });
+} else if (word === 'dear') {
+  say({ subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 6 });
+}
