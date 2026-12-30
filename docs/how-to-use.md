@@ -539,7 +539,7 @@ permissions, real load and legal duties. pp-suite does not look at those.
 **Putting it in service.** Optional. Say in the chat how your project is deployed (or ask Claude to propose it from what the project has): it is
 kept as the [production rule](standards.md#production-the-optional-standard). From then on `/pp` tells you which closed slices are not in
 service yet, and `/pp-release` takes them there: it checks first, **you click**, it looks at the errors after, and if something is wrong it
-offers to go back before looking for the cause. This is new and **has not deployed a real project yet**.
+offers to go back before looking for the cause. This is new: it has made [one deploy of a pilot project](operations.md#pp-release-in-real-sessions), on one laptop.
 
 **By name.** `/pp-maturity database` grades one part, and `ppc maturity` shows the grades. To have the whole product judged as a user would
 see it, ask for a review in the chat: you choose how it is done, and `/pp-experience` carries it out. `ppc map` draws the project as a
