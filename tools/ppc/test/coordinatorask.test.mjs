@@ -77,3 +77,15 @@ test('a chat that ends with an error, or with the report of another chat, is not
   assert.match(held['SL-004'], /died twice: its report was not understood/);
   assert.equal(p.launches('SL-003').length, 1);
 });
+
+// PAR-34, seen with real chats: a chat that had built a part ended with its question, and another was launched that could only ask it again.
+test('a chat that built a part and ends with a question goes to the person at once, with the question in what they read', (t) => {
+  const p = automatic(t, { 'SL-003': ['halfway'] });
+  p.run();
+  p.yes('SL-003');
+  const [held] = p.settle().held;
+  assert.equal(p.launches('SL-003').length, 1);
+  assert.match(held.why, /^its chat ended with a question: Half of it is built\./);
+  assert.match(held.why, /How many decimals do you want\?$/);
+  assert.ok(held.why.length < 700);
+});
