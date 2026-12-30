@@ -14,7 +14,7 @@ import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
 import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
-import { PACE_FILE, PACES, paceFolder, readPace, renderPace } from './pace.mjs';
+import { PACE_FILE, PACES, commandProblem, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
@@ -144,6 +144,7 @@ export function start(root, id) {
     // Another chat may have it, in a worktree of its own (docs/parallel-plan.md, PAR-02).
     const taken = slicesElsewhere(root).get(id);
     if (taken?.status === 'in_progress') fail(`${id} is already in progress in ${taken.folder}: go on with it there, or start another slice here. If that work was abandoned: ppc stop ${id} there, while it has no commits${taken.removable ? `, or git worktree remove ${taken.removable}` : ''}`);
+    if (taken?.status === 'prepared') fail(`${id} has a folder of its own, ${taken.folder}: start it there`);
     if (taken) fail(`${id} is already closed in ${taken.folder}: bring that branch in instead of building it again`);
     // A slice is checked against the blueprint: one changed since the last slice without a person's decision is not its design (R1).
     const undecided = blueprintChanges(model, root);
@@ -1109,19 +1110,27 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
   return recordToolAnswers(root, roles.map((role) => ({ role, answer: { decision: 'not_needed', reason: reason.trim() } })), { by, today });
 }
 
-/** `ppc pace <pace>`: how much of the parallel work pp-suite does. A person's choice, written in the repository's main folder. */
-export function setPace(root, words, { by, today = new Date().toISOString().slice(0, 10) } = {}) {
+/**
+ * `ppc pace <pace> [--install|--no-install] [--prepare|--no-prepare]`: how much of the parallel work pp-suite does, and what a new folder needs.
+ * A person's choice, written in the repository's main folder. `install` and `prepare` are a command, or false for none needed.
+ */
+export function setPace(root, words, { by, install, prepare, today = new Date().toISOString().slice(0, 10) } = {}) {
   const [pace] = words;
-  if (words.length !== 1 || !Object.hasOwn(PACES, pace)) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
+  const given = Object.entries({ install, prepare }).filter(([, v]) => v !== undefined);
+  if (words.length > 1 || (words.length ? !Object.hasOwn(PACES, pace) : !given.length)) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
   if (!by?.trim()) fail('--by <name> is required (or set git config user.name): a person decides the pace');
+  for (const [name, command] of given) {
+    const problem = command === false ? null : commandProblem(command);
+    if (problem) fail(`--${name}: ${problem}`);
+  }
   const main = paceFolder(root);
   if (main !== root) fail(`the pace is the project's, so it is changed in its main folder: ${main}`);
-  const now = readPace(root);
-  if (now.problem) fail(`fix this file by hand first: ${now.problem}`);
-  if (now.pace === pace) return { text: `The pace is already ${pace}; nothing was written.` };
+  const { problem, chosen, ...now } = readPace(root);
+  if (problem) fail(`fix this file by hand first: ${problem}`);
+  const next = { ...now, ...(pace ? { pace } : {}), ...Object.fromEntries(given), decided_by: by.trim(), decided_on: today };
+  if (['pace', 'install', 'prepare'].every((k) => next[k] === now[k])) return { text: `The pace is already ${next.pace}${given.length ? ', with that setting' : ''}; nothing was written.` };
   if (!existsSync(join(root, '.architect/blueprint.yaml'))) fail('there is no design yet (.architect/blueprint.yaml); the pace is decided after it');
-  const next = { pace, decided_by: by.trim(), decided_on: today };
   mkdirSync(join(root, '.sddpp'), { recursive: true });
-  writeFileSync(join(root, PACE_FILE), stringify(next));
+  writeFileSync(join(root, PACE_FILE), stringify(next, { lineWidth: 0 }));
   return { text: `${renderPace(next)}Recorded in ${PACE_FILE}, which goes in git with the next commit of the project's records.` };
 }

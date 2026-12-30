@@ -32,13 +32,14 @@ export function readPace(root) {
   }
   const [found] = schemaFindings('parallel', data, file);
   if (found) return { pace: 'manual', chosen: false, problem: `${file}: ${found.message}` };
-  return { pace: data.pace, chosen: true, decided_by: data.decided_by, decided_on: data.decided_on };
+  return { chosen: true, ...data };
 }
 
-// what each later part of the plan builds takes its pace out of this note
-const NOT_YET = 'pp-suite does not act on it yet: for now the work is as in the manual pace.';
+// what each later part of the plan builds is taken out of this note
+const NOT_YET = 'So far it proposes the slices and prepares the folders (ppc parallel); joining them, and opening the chats, is still by hand.';
+const setting = (name, value) => (value === undefined ? '' : `${name}: ${value === false ? 'nothing to run' : value}\n`);
 
-export const renderPace = ({ pace, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${pace === 'manual' ? '' : `${NOT_YET}\n`}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
+export const renderPace = ({ pace, install, prepare, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${pace === 'manual' ? '' : `${NOT_YET}\n`}${setting('Dependencies of a new folder', install)}${setting('Port and database of a new folder', prepare)}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
 
 /** The question that changes it: the paces it does not have, each with its command. */
 export function askPace(root) {
@@ -50,6 +51,33 @@ export function askPace(root) {
     options: [
       ...Object.entries(PACES).filter(([p]) => p !== pace).map(([p, does]) => ({ label: `${p[0].toUpperCase()}${p.slice(1)} — ppc pace ${p}`, description: `${does}${p === 'manual' ? '' : `. ${NOT_YET}`}` })),
       { label: `Leave it ${pace}`, description: 'Nothing changes' },
+    ],
+  }] };
+}
+
+/**
+ * Why a command cannot be kept, or null. It travels between double quotes from the panel to a shell, which would change `$`, `` ` ``, `\\`, `!`
+ * and `"` on the way: what needs them goes in a script of the project.
+ */
+export function commandProblem(command) {
+  if (typeof command !== 'string' || !command.trim()) return 'it needs a command';
+  return /^[^\r\n"$`\\!]{2,300}$/.test(command) ? null : 'a command is one line of 2 to 300 characters, without " $ ` \\ or !; put a longer one in a script of the project, such as sh scripts/prepare-folder.sh';
+}
+
+/** What a new folder needs, one question each. `command` is the one proposed: from the lock files for `install`, from the agent for `prepare`. */
+export function askFolder(id, command) {
+  const words = {
+    install: { question: 'How does a new folder of this project get its dependencies?', header: 'Dependencies', why: 'git does not copy them, so without them the tests fail there. The command runs in each folder that ppc parallel start makes.', none: 'Nothing to install' },
+    prepare: { question: 'How does a new folder get a port and a local database of its own?', header: 'Folder setup', why: 'folders share them, so two copies of the app can clash. The command runs in each new folder, with PP_FOLDER_NUMBER (1 to 3), PP_SLICE and PP_MAIN_FOLDER to work from.', none: 'It needs none' },
+  }[id];
+  return { questions: [{
+    question: `${words.question} Why: ${words.why}`,
+    header: words.header,
+    multiSelect: false,
+    options: [
+      ...(command ? [{ label: `Run this — ppc pace --${id} "${command}"`, description: 'Recorded in .sddpp/parallel.yaml with your name and the date' }] : []),
+      { label: `${words.none} — ppc pace --no-${id}`, description: 'Recorded, and it is not asked again' },
+      { label: 'Not yet', description: 'Nothing is decided; to name another command, choose Other' },
     ],
   }] };
 }
