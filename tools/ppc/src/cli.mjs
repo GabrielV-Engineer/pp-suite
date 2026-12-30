@@ -31,7 +31,8 @@ import { buildPrompts, resolveTarget, writePrompts } from './prompts.mjs';
 import { openReview, recordOutside } from './reviewfile.mjs';
 import { renderGuide } from './guide.mjs';
 import { renderInbox, askInbox } from './inbox.mjs';
-import { askPace, readPace, renderPace } from './pace.mjs';
+import { askFolder, askPace, commandProblem, readPace, renderPace } from './pace.mjs';
+import { installFromLocks, proposeFor, renderProposal, startFolders } from './parallel.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
@@ -182,6 +183,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc pace [--json]                    how much of the work with several slices at once pp-suite does: manual (the default), assisted or automatic
     ppc pace <manual|assisted|automatic> [--by <name>]
                                          HUMAN ONLY: change it, in the project's main folder (ppc ask pace puts it in the panel)
+    ppc pace (--install "<command>" | --no-install | --prepare "<command>" | --no-prepare) [--by <name>]
+                                         HUMAN ONLY: what ppc parallel start runs in a new folder, for its dependencies and for a port and a database of
+                                         its own (ppc ask install, ppc ask prepare --command "<command>")
+    ppc parallel [--json]                which slices are under way in other folders, and which can go beside them
+    ppc parallel start <slice>...        in the assisted and automatic paces: a folder beside the project for each, on its branch, with its ignored files
+                                         (.worktreeinclude) and its dependencies. Repeat it for a slice whose folder was not finished
     ppc overview [dir]                   where the project stands: slices, capabilities, debt, contract
     ppc release-check [dir] [--json]     what holds the project up before production, what is worth a look and what pp-suite cannot check;
                                          reads only, runs no test. Exit code: 0 nothing holds it up, 1 something does, 2 it cannot be checked
@@ -201,12 +208,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--install', '--prepare', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--add-component', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--mockup'],
-  pace: ['--json', '--by'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare'], parallel: ['--json'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: [], asked: ['--json'], ask: ['--command', '--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--add-component', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--deploy', '--verify', '--rollback', '--ready', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -313,8 +320,9 @@ switch (command) {
   }
   case 'pace': {
     const root = resolve('.');
-    if (positionals.length) {
-      transition(() => setPace(root, positionals, { by: options.get('by') ?? gitUserName(root) }));
+    const command = (name) => (flags.has(`--no-${name}`) ? false : options.has(name) ? options.get(name) ?? '' : undefined);
+    if (positionals.length || command('install') !== undefined || command('prepare') !== undefined) {
+      transition(() => setPace(root, positionals, { by: options.get('by') ?? gitUserName(root), install: command('install'), prepare: command('prepare') }));
       break;
     }
     const { problem, ...now } = readPace(root);
@@ -323,6 +331,34 @@ switch (command) {
       console.error(`The pace cannot be read, so it counts as manual. ${problem}`);
       process.exit(1);
     }
+    break;
+  }
+  case 'parallel': {
+    const root = resolve('.');
+    if (positionals[0] === 'start') {
+      let problems = [];
+      transition(() => {
+        const made = startFolders(root, positionals.slice(1));
+        problems = made.problems;
+        return made;
+      });
+      for (const p of problems) console.error(p);
+      if (problems.length) {
+        console.error('Fix the cause, then run ppc parallel start again for that slice.');
+        process.exit(1);
+      }
+      break;
+    }
+    if (positionals.length) {
+      console.error('usage: ppc parallel [--json] | ppc parallel start <slice>...');
+      process.exit(2);
+    }
+    const { model, proposal, pace } = proposeFor(root);
+    if (!model.blueprint) {
+      console.error('there is no design yet (.architect/blueprint.yaml), so there are no slices');
+      process.exit(1);
+    }
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify({ pace, ...proposal }, null, 2)}\n` : renderProposal(model, proposal, pace));
     break;
   }
   case 'start':
@@ -451,7 +487,7 @@ switch (command) {
   }
   case 'ask': {
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');
@@ -462,7 +498,8 @@ switch (command) {
     const knownInstalled = known ? hasTool(readInventory({ home: homedir(), root }), known.kind, known.name) : undefined;
     let question;
     try {
-      question = id === 'pace' ? askPace(root) : id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready') }) : null;
+      if (['install', 'prepare'].includes(id) && options.has('command') && commandProblem(options.get('command'))) throw new DecisionError(`--command: ${commandProblem(options.get('command'))}`);
+      question = ['install', 'prepare'].includes(id) ? askFolder(id, options.get('command') ?? (id === 'install' ? installFromLocks(root) : null)) : id === 'pace' ? askPace(root) : id === 'inbox' ? askInbox(loadProject(root)) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), payIn: options.get('pay-in'), addComponent: options.get('add-component'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready') }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);

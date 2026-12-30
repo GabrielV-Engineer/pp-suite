@@ -333,8 +333,9 @@ people who use it. pp-suite does not deploy and has no hosting of its own: it ke
 
 - **The agent proposes the commands and a person records them.** `ppc ask production --deploy "<command>" ...` shows each one as it
   will run, and says so when there is no way back or no check. The guard refuses the fields from an agent.
-- **No secrets.** The file is in git, so a command that seems to carry a token, a password or a key is refused; the name of a variable
-  (`$DEPLOY_TOKEN`) is accepted. It recognizes the usual shapes, not every one.
+- **No secrets.** The file is in git, so a command that seems to carry a token, a password or a key is refused. It
+  recognizes the usual shapes, not every one. A variable (`$DEPLOY_TOKEN`) is refused too: the shell would replace it with its value on
+  the way from the panel to the file. Put the command in a script of the project that reads the environment.
 - **Recommended:** `platform` when the repository has `vercel.json`, `netlify.toml` or `render.yaml`; otherwise `on-approval`. A file
   does not prove that the platform is connected, so the person confirms it.
 

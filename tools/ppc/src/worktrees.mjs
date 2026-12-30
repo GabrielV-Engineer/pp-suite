@@ -2,8 +2,8 @@
 // uncommitted for its close, so a chat in one worktree sees nothing of what another is building. git has the list of worktrees and each
 // folder has its own state, so nothing is kept here.
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { git } from './gitmeasure.mjs';
 
 /** Each other worktree of the repository: its top folder, the project's folder in it, and whether it is the main one. Empty outside git, or with a single worktree. */
@@ -22,11 +22,30 @@ export function otherWorktrees(root) {
   }
 }
 
+// What `ppc parallel start` notes about a folder it made (PAR-10): its slice, its number and whether it is ready. In git's own folder for that
+// worktree, like the seal, so it is never committed and goes when the folder goes.
+const recordPath = (folder) => join(git(folder, ['rev-parse', '--absolute-git-dir']).trim(), 'sddpp/folder.json');
+
+/** { slice, number, ready } of a folder `ppc parallel start` made; null for any other. */
+export function folderRecord(folder) {
+  try {
+    return JSON.parse(readFileSync(recordPath(folder), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export function writeFolderRecord(folder, record) {
+  const path = recordPath(folder);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(record)}\n`);
+}
+
 const field = (text, name) => new RegExp(`^${name}:\\s*["']?([\\w-]+)`, 'm').exec(text)?.[1];
 
 /**
- * The slices in progress or done in another worktree: id → { status, folder }, with `removable`, the folder to
- * remove, unless it is the main one. One in progress wins over one done. The two lines are read as
+ * The slices in progress or done in another worktree, and those `ppc parallel start` made a folder for (`prepared`, until they start):
+ * id → { status, folder }, with `removable`, the folder to remove, unless it is the main one. One in progress wins over the others. The two lines are read as
  * text, so a file that a merge left with conflict marks still counts; a folder that is gone has no slices.
  */
 export function slicesElsewhere(root) {
@@ -39,6 +58,7 @@ export function slicesElsewhere(root) {
     } catch {
       // the folder was deleted without telling git, or has no plan
     }
+    const made = main ? null : folderRecord(folder)?.slice;
     for (const name of names) {
       let text;
       try {
@@ -47,8 +67,9 @@ export function slicesElsewhere(root) {
         continue;
       }
       const id = field(text, 'id');
-      const status = field(text, 'status');
-      if (id && (status === 'in_progress' || (status === 'done' && !found.has(id)))) found.set(id, { status, folder, ...(main ? {} : { removable: top }) });
+      let status = field(text, 'status');
+      if (id && id === made && ['planned', 'ready'].includes(status)) status = 'prepared';
+      if (id && (status === 'in_progress' || (['done', 'prepared'].includes(status) && !found.has(id)))) found.set(id, { status, folder, ...(main ? {} : { removable: top }) });
     }
   }
   return found;
@@ -67,8 +88,10 @@ export function behindDesign(model) {
   };
 }
 
+/** What a slice's state in another worktree is called. */
+export const stateWords = (status) => ({ done: 'closed', prepared: 'waiting to start' })[status] ?? 'in progress';
 /** "SL-001 is in progress in <folder>", for each of them. */
-export const whereabouts = (elsewhere) => elsewhere.map((e) => `${e.slice} is ${e.status === 'done' ? 'closed' : 'in progress'} in ${e.folder}`).join('; ');
+export const whereabouts = (elsewhere) => elsewhere.map((e) => `${e.slice} is ${stateWords(e.status)} in ${e.folder}`).join('; ');
 
 const BLUEPRINT = '.architect/blueprint.yaml';
 const REQUESTS = '.sddpp/change-requests';

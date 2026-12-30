@@ -38,7 +38,8 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
   has (its `package.json` scripts, workflows, the platform's file, its README) and propose the commands that already exist; never invent
   one. Without any command, run `ppc ask production`. With them, `ppc ask production --deploy "<command>" --verify "<command>" --rollback
   "<command>"`, leaving out what the project does not have and `--deploy` when a platform deploys by itself. Say what each command does
-  before the panel. A command never carries a secret: it names a variable of the environment. Deciding this deploys nothing.
+  before the panel. A command never carries a secret or a `$variable`: what needs one goes in a
+  script of the project that reads the environment. Deciding this deploys nothing.
 - Only these seven standards. Anything else the person wants recorded about how they work (a commit message style, a review
   rule) goes in their own part of `CLAUDE.md`, outside the pp-suite block.
 

@@ -4,6 +4,7 @@
 // The aim: a person who comes back to the project after an hour or a month is told, without reading anything,
 // whose turn it is and which command to run.
 
+import { stateWords } from './worktrees.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { modeOf, testPolicy, screenApproved, redrawFirst, touchesDebt, PAYERS } from './policy.mjs';
@@ -147,7 +148,7 @@ export function nextSteps(model, subjects, errors = [], facts = {}) {
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
-  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -329,7 +330,7 @@ function stepsOf(model, subjects, errors, facts) {
 
   if (live.every((s) => s.status === 'done')) return { ...result('Every slice is done. Plan the next capability, or decide on the debt that is waiting.', []), release: true };
   const taken = live.filter((s) => ['planned', 'ready'].includes(s.status) && !unfinished(s, byId).length).map((s) => s.id);
-  if (taken.length) return result(`Nothing can start here: ${taken.join(', ')} ${taken.length === 1 ? 'is' : 'are'} in progress or closed in another worktree, and everything else waits for unfinished work.`, []);
+  if (taken.length) return result(`Nothing can start here: ${taken.join(', ')} ${taken.length === 1 ? 'is' : 'are'} in progress or closed${taken.some((id) => facts.elsewhere?.get(id)?.status === 'prepared') ? ', or waiting to start,' : ''} in another worktree, and everything else waits for unfinished work.`, []);
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
 
@@ -348,7 +349,8 @@ export function renderNext(next, { suggest = true } = {}) {
   if (inbox.length) out.push(`${inbox.length} ${inbox.length === 1 ? 'thing waits' : 'things wait'} for your look (${inboxSummary(inbox)}); none holds the work up. See them, oldest first:`, '      ppc inbox', '');
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
-  if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${e.status === 'done' ? 'closed' : 'in progress'} in ${e.folder}`), '');
+  if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
+  if (next.parallel) out.push('Can go side by side, each in a folder of its own:', `  ${next.parallel.group.join(', ')}`, `      ${next.parallel.command}`, '');
   if (next.answered?.length) {
     const time = (at) => new Date(at * 1000).toTimeString().slice(0, 5);
     out.push('Answered in the panel but not carried out:', ...next.answered.map((a) => `  ${a.decision.id ?? a.decision.type}: "${a.label.split(' — ')[0]}" at ${time(a.at)}, ${a.fresh ? 'still valid: run it now' : 'expired: ask again'}\n      ${a.command}`), '');
@@ -443,6 +445,8 @@ export function nextJson(next) {
     blocked: next.blocked,
     // the slices another worktree of this clone has: only there when there are some
     ...(next.elsewhere ? { elsewhere: next.elsewhere } : {}),
+    // only in the assisted and automatic paces, and in the main folder (docs/parallel-plan.md, PAR-10)
+    ...(next.parallel ? { parallel: next.parallel } : {}),
     // every slice is done: /pp runs it and tells the person what is missing for production
     release_check: next.release ? RELEASE_CHECK : null,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),

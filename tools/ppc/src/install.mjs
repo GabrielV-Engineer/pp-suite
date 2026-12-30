@@ -43,6 +43,7 @@ export const DROPPED_SKILLS = ['speckit-specify', 'speckit-plan', 'speckit-tasks
 const OLD_PRESET = 'sddpp-slices';
 // The captures of the real app are looked at on the machine that took them; the text beside them (a summary) stays in git.
 const CAPTURES = ['png', 'jpg', 'jpeg', 'webp'].map((ext) => `.sddpp/ui-checks/**/*.${ext}`);
+const CACHES = '.specify/**/__pycache__/';
 const CAPTURES_MARK = '# pp-suite: captures of the real app, kept on the machine that took them';
 export const CAPTURES_BLOCK = `${CAPTURES_MARK} (to keep them in git, take out the lines below and leave this one)
 ${CAPTURES.join('\n')}
@@ -334,13 +335,24 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   if (capturesOut && probe('git', ['ls-files', '--', ...inGit], { cwd: root })?.stdout?.trim()) {
     add({ id: 'captures-in-git', label: 'Captures of the real app already in git, which ignoring them does not change', status: 'info', found: `to take them out: git rm -r --cached --quiet --ignore-unmatch -- ${inGit.map((c) => `'${c}'`).join(' ')} and commit. They stay on this disk, but going back to an older commit and returning deletes them: copy the folder first` });
   }
+  const withCaptures = capturesSaid ? withAnswers : `${withAnswers}${withAnswers && !withAnswers.endsWith('\n') ? '\n' : ''}${CAPTURES_BLOCK}`;
   steps.push({
     id: 'ignore-captures',
     title: 'Keep the captures of the real app (.sddpp/ui-checks/) out of git: they are for looking at on this machine, and they weigh more than the code',
     target: gitignore,
-    content: capturesSaid ? withAnswers : `${withAnswers}${withAnswers && !withAnswers.endsWith('\n') ? '\n' : ''}${CAPTURES_BLOCK}`,
+    content: withCaptures,
     mode: 0o644,
     done: capturesSaid,
+  });
+  // Python leaves one beside each script a hook runs. Git shows them as changes, so a slice's folder is never clean (docs/parallel-plan.md, PAR-30).
+  const cachesIgnored = withCaptures.split(/\r?\n/).some((l) => [CACHES, `/${CACHES}`, '__pycache__/', '__pycache__', '**/__pycache__/'].includes(l.trim()));
+  steps.push({
+    id: 'ignore-caches',
+    title: `Keep the caches that the hooks leave (${CACHES}) out of git`,
+    target: gitignore,
+    content: cachesIgnored ? withCaptures : `${withCaptures}${withCaptures && !withCaptures.endsWith('\n') ? '\n' : ''}${CACHES}\n`,
+    mode: 0o644,
+    done: cachesIgnored,
   });
   // What pp-suite copies or generates is collapsed in a pull request, on GitHub and GitLab, so the review shows the code and the decisions.
   // The guard stays open: a change to it is one to read. Written once: a person may edit the block, and it does not come back.

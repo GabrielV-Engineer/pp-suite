@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { commandProblem } from './pace.mjs';
 
 // How a project handles security, observability, git, CI, experience and code review (`.sddpp/standards.yaml`). pp-suite does not prescribe the
 // answer: it makes sure each one is asked, recorded, and read by the rest of the flow. See docs/standards.md.
@@ -95,20 +96,20 @@ export const PRODUCTION_COMMANDS = [
   { flag: 'rollback', field: 'rollback_command', label: 'Returns with', words: 'goes back to the previous version' },
   { flag: 'ready', field: 'ready_command', label: 'Asks first', words: 'says whether the commit may be deployed' },
 ];
-// A value written in the command, where the name of a variable ($DEPLOY_TOKEN) belongs. It catches the usual shapes, not every one.
+// The usual shapes of a secret written in a command; it does not know every one.
 const SECRET = [
-  /(token|secret|passw(or)?d|api[_-]?key)\s*=\s*(?!["']?\$)\S/i,
-  /--?(token|secret|passw(or)?d|api-?key)\s+(?!["']?\$)[^\s-]/i,
-  /\bbearer\s+(?!["']?\$)\S/i,
-  /:\/\/[^\s/:@]+:(?!\$)[^\s/@]+@/,
+  /(token|secret|passw(or)?d|api[_-]?key)\s*=\s*\S/i,
+  /--?(token|secret|passw(or)?d|api-?key)\s+[^\s-]/i,
+  /\bbearer\s+\S/i,
+  /:\/\/[^\s/:@]+:[^\s/@]+@/,
 ];
-/** Why a command cannot be recorded, or null. */
-export function commandProblem(text) {
-  const command = String(text).trim();
-  if (/[\r\n]/.test(command)) return 'the command is one line';
-  if (command.length < 3 || command.length > 300) return 'the command needs 3 to 300 characters';
-  if (SECRET.some((s) => s.test(command))) return 'it seems to carry a secret, and .sddpp/standards.yaml is in git: leave the value in the environment and name its variable';
-  return null;
+/**
+ * Why a production command cannot be recorded, or null. A variable (`$DEPLOY_TOKEN`) is refused too (commandProblem): between the double
+ * quotes of the panel's command the shell would put its value there, and the value would end up in git.
+ */
+export function productionProblem(command) {
+  if (SECRET.some((x) => x.test(String(command)))) return 'it seems to carry a secret, and .sddpp/standards.yaml is in git: put the command in a script of the project that reads it from the environment';
+  return commandProblem(String(command).trim());
 }
 export const CUSTOM = 'custom';
 

@@ -78,8 +78,12 @@ test('production: a command that carries a secret or a second line is refused', 
     assert.throws(() => decideStandard(dir, 'production', { adopt: 'on-approval', deploy, by: 'Ana' }), /secret/, deploy);
   }
   assert.throws(() => decideStandard(dir, 'production', { adopt: 'on-approval', deploy: 'npm run deploy\nrm -rf x', by: 'Ana' }), /one line/);
-  decideStandard(dir, 'production', { adopt: 'on-approval', deploy: 'deploy --token $DEPLOY_TOKEN', by: 'Ana' });
-  assert.equal(saved(dir).deploy_command, 'deploy --token $DEPLOY_TOKEN', 'the name of a variable is not a secret');
+  // between the quotes of the panel's command the shell would write the variable's value, and the value would be in git
+  for (const deploy of ['deploy --key $DEPLOY_KEY', 'deploy `cat key`']) {
+    assert.throws(() => decideStandard(dir, 'production', { adopt: 'on-approval', deploy, by: 'Ana' }), /script of the project/, deploy);
+    assert.throws(() => askFor(loadProject(dir), 'production', { deploy }), /script of the project/, deploy);
+  }
+  assert.equal(saved(dir), undefined);
 });
 
 test('production: not needed and later are answers too', (t) => {

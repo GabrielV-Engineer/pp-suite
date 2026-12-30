@@ -13,7 +13,7 @@ import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
-import { ASKED, PRODUCTION_COMMANDS, commandProblem, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -380,9 +380,9 @@ function askExperienceExtras(model, { measure, tools, addTool, noMeasure }) {
 function askProduction(model, commands) {
   const own = standardsOf(model).find((x) => x.id === 'production' && x.decision === 'adopt');
   const given = PRODUCTION_COMMANDS.filter((c) => commands[c.flag] !== undefined).map((c) => {
-    const problem = commandProblem(commands[c.flag]);
+    const problem = productionProblem(commands[c.flag]);
     if (problem) throw new DecisionError(`--${c.flag}: ${problem}`);
-    return { ...c, command: carriedValue(`--${c.flag}`, commands[c.flag], { min: 3, max: 300 }) };
+    return { ...c, command: commands[c.flag].trim() };
   });
   const NotYet = { label: 'Not yet', description: 'Nothing is decided; it waits for you' };
   if (given.length) {
