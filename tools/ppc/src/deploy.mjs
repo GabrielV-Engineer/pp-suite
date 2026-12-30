@@ -13,7 +13,7 @@ import { git, resolve } from './gitmeasure.mjs';
 import { LifecycleError } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
 import { closedInOrder } from './release.mjs';
-import { isAncestor, mainBranch } from './worktrees.mjs';
+import { mainBranch } from './worktrees.mjs';
 
 const fail = (message) => {
   throw new LifecycleError(message);
@@ -73,8 +73,33 @@ export function releaseState(root, model = loadProject(root)) {
     else [current, previous] = [r, current && current.commit !== r.commit ? current : previous];
   }
   const unfinished = readMarker(root);
-  const waiting = current ? closedInOrder(root, model).filter((c) => !isAncestor(root, c.sha, current.commit)).map((c) => c.slice.id) : null;
+  const newer = current && new Set(git(root, ['rev-list', 'HEAD', `^${current.commit}`]).split('\n'));
+  const waiting = current ? closedInOrder(root, model).filter((c) => newer.has(c.sha)).map((c) => c.slice.id) : null;
   return { releases, current, previous, broken: broken || Boolean(unfinished), unfinished, waiting };
+}
+
+/**
+ * What is in service and what waits, in a line, or null where no command of the project deploys. `pending`: there is something closed that is
+ * not deployed. `broken`: what is in service is not certain.
+ */
+export function releaseNotice(root, model) {
+  const own = production(model);
+  if (own?.decision !== 'adopt' || !own.deploy_command || !headSha(root)) return null;
+  const { releases, current, broken, unfinished, waiting } = releaseState(root, model);
+  // the version that was taken out must not be offered again as if it were news
+  const back = releases.at(-1)?.kind === 'rollback' ? ', after going back; the version taken out needs its fix first' : '';
+  const now = current ? `in service: ${short(current.commit)}${back}` : `no release on record${back}`;
+  if (broken) return { broken, pending: true, waiting: waiting ?? [], text: `${unfinished ? `a ${unfinished.kind} started and did not end` : 'the last try did not end well'}, so what is in service is not certain` };
+  const pending = current ? waiting.length > 0 : model.slices.some((s) => s.data.status === 'done');
+  return { broken, pending, waiting: waiting ?? [], text: `${now}${waiting?.length ? `; closed and not deployed: ${named(waiting)}` : ''}` };
+}
+
+/** What `ppc next` says about it: an uncertain service always; slices that wait, only on the main branch and with nothing in progress. */
+export function releaseFact(root, model) {
+  const notice = model?.blueprint ? releaseNotice(root, model) : null;
+  if (!notice?.pending) return {};
+  if (!notice.broken && (model.slices.some((s) => s.data.status === 'in_progress') || currentBranch(root) !== mainBranch(root))) return {};
+  return { release: { command: '/pp-release', why: notice.text, waiting: notice.waiting, urgent: notice.broken } };
 }
 
 // ── the two commands ─────────────────────────────────────────────
@@ -196,7 +221,7 @@ export function deployQuestion(root, model) {
       `Deploy ${short(commit)} "${subject}"? ${what}`,
       ...(broken ? ['The last try did not end well, so what is in service is not certain.'] : []),
       `It runs \`${own.deploy_command}\`.`,
-      own.rollback_command ? 'You can go back after; going back does not undo a change to the database.' : 'There is no command to go back.',
+      !own.rollback_command ? 'There is no command to go back.' : current ? 'You can go back after; going back does not undo a change to the database.' : 'No earlier version is on record, so going back may have nothing to go back to.',
     ].join(' '),
   };
 }

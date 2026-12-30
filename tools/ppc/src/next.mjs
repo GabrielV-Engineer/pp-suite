@@ -148,7 +148,7 @@ export function nextSteps(model, subjects, errors = [], facts = {}) {
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
-  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -349,7 +349,8 @@ const RELEASE_CHECK = 'ppc release-check';
 
 export function renderNext(next, { suggest = true } = {}) {
   const line = (a) => `  [${a.who}${a.optional ? ', optional' : ''}] ${a.what}\n      ${a.command}`;
-  const out = [next.headline, ''];
+  const production = (d) => [`Production: ${d.why}.`, `      ${d.command}`, ''];
+  const out = [...(next.deploy?.urgent ? production(next.deploy) : []), next.headline, ''];
   if (next.actions.length) out.push('Next:', ...next.actions.map(line), '');
   // not at the session start: there it would be read out every time
   if (suggest && next.release) out.push('To see what holds the project up before production:', `      ${RELEASE_CHECK}`, '');
@@ -358,6 +359,7 @@ export function renderNext(next, { suggest = true } = {}) {
   if (waiting.length) out.push('Also waiting for a person:', ...waiting.map(line), '');
   const inbox = inboxOf(next);
   if (inbox.length) out.push(`${inbox.length} ${inbox.length === 1 ? 'thing waits' : 'things wait'} for your look (${inboxSummary(inbox)}); none holds the work up. See them, oldest first:`, '      ppc inbox', '');
+  if (suggest && next.deploy && !next.deploy.urgent) out.push(...production(next.deploy));
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
   if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
@@ -461,6 +463,8 @@ export function nextJson(next) {
     ...(next.elsewhere ? { elsewhere: next.elsewhere } : {}),
     // only in the assisted and automatic paces, and in the main folder (docs/parallel-plan.md, PAR-10)
     ...(next.parallel ? { parallel: next.parallel } : {}),
+    // the production standard has a command that deploys: what waits, or that what is in service is not certain (`urgent`)
+    deploy: next.deploy ?? null,
     // every slice is done: /pp runs it and tells the person what is missing for production
     release_check: next.release ? RELEASE_CHECK : null,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),

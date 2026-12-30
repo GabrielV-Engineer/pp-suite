@@ -48,6 +48,7 @@ export const SHORT_SKILLS = [
   },
   { name: 'pp-audit', parts: [part(CYCLE, 'audit', 'sddpp-cycle', 'audit')] },
   { name: 'pp-pr', parts: [part(CYCLE, 'pull-request', 'sddpp-cycle', 'pull-request')] },
+  { name: 'pp-release', parts: [part(CYCLE, 'release', 'sddpp-cycle', 'release')] },
   { name: 'pp-maturity', parts: [part(CYCLE, 'maturity', 'sddpp-cycle', 'maturity')] },
   { name: 'pp-change', effort: 'high', parts: [part(ARCHITECT, 'apply-change', 'architect-pp', 'change')] },
   { name: 'pp-red', parts: [part(CYCLE, 'red', 'sddpp-cycle', 'red')] },

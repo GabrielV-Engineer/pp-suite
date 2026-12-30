@@ -316,7 +316,7 @@ is a conflict with the main branch. **It never merges without your yes.** The ne
 
 **If you close the chat in the middle,** type `/pp`: it goes back to the pull request. To go back to it by name: `/pp-pr SL-004`.
 
-This is new: its steps were done by hand in a trial, and `/pp-pr` itself **has not been seen in a real session yet**.
+This is new. It was seen in [real sessions of one pilot project](operations.md#pp-pr-in-real-sessions); not yet with a conflict, with comments from other people or on GitLab.
 
 **By name.** `/pp-audit` writes the record of the slice and closes it. `ppc show DEBT-WEB-001` explains one debt in plain words.
 
@@ -536,6 +536,11 @@ when it falls due: `DEBT-WEB-004` says "before the site is put online", so this 
 **How you know it went well.** There is nothing left to settle, and you have checked by yourself the last list: backups, servers,
 permissions, real load and legal duties. pp-suite does not look at those.
 
+**Putting it in service.** Optional. Say in the chat how your project is deployed (or ask Claude to propose it from what the project has): it is
+kept as the [production rule](standards.md#production-the-optional-standard). From then on `/pp` tells you which closed slices are not in
+service yet, and `/pp-release` takes them there: it checks first, **you click**, it looks at the errors after, and if something is wrong it
+offers to go back before looking for the cause. This is new and **has not deployed a real project yet**.
+
 **By name.** `/pp-maturity database` grades one part, and `ppc maturity` shows the grades. To have the whole product judged as a user would
 see it, ask for a review in the chat: you choose how it is done, and `/pp-experience` carries it out. `ppc map` draws the project as a
 picture, in `.sddpp/map/map.md`.
@@ -669,6 +674,7 @@ You do not need to say whether it is a bug, a design change or a new slice. That
 | `/pp-build` | Writes the code and the tests of the slice in progress | `/pp-build` | 7 |
 | `/pp-audit` | Records what was found and closes the slice | `/pp-audit` | 8 |
 | `/pp-pr` | Opens the slice's pull request, gets its checks green and asks you to merge it. Only with a pull request per slice | `/pp-pr SL-004` | 8 |
+| `/pp-release` | Puts what is closed in service with your click, looks at how it went and goes back if it failed. Only if you told pp-suite how your project deploys | `/pp-release` · `/pp-release back` | 14 |
 | `/pp-change` | Carries out a design change you accepted | `/pp-change CR-0004` | 9 |
 | `/pp-practices` | Changes how a kind of work is done | `/pp-practices tests` | 12 |
 | `/pp-red` | Strict cycle: writes the tests and stops | `/pp-red` | 12 |

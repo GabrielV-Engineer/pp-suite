@@ -267,3 +267,13 @@ test('CLI: deploy, releases and rollback, and a failed deploy ends with 1', (t) 
   assert.equal(failed.status, 1);
   assert.match(failed.stdout + failed.stderr, /ppc ask rollback/);
 });
+
+test('the first deploy does not promise a way back: no earlier version is on record', (t) => {
+  const p = project(t);
+  const asked = () => askFor(loadProject(p.dir), 'deploy').questions[0].question;
+  assert.match(asked(), /No earlier version is on record/);
+  assert.doesNotMatch(asked(), /You can go back after/);
+  deploy(p.dir, p.git('rev-parse', 'HEAD'), { by: 'Ana', quiet: true });
+  p.commit('feat: more', { 'more.txt': 'x\n' });
+  assert.match(asked(), /You can go back after/);
+});

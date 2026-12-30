@@ -4,6 +4,7 @@ import { checkGit, headSha } from './gitcheck.mjs';
 import { git, isBookkeeping, resolve } from './gitmeasure.mjs';
 import { pendingGlances } from './glance.mjs';
 import { pendingOutside } from './guide.mjs';
+import { releaseNotice } from './deploy.mjs';
 import { maturityOverview } from './maturity.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
 import { ASKED } from './standards.mjs';
@@ -26,7 +27,7 @@ export function closedInOrder(root, model) {
   const placed = [];
   for (const { file, data } of model.slices) {
     if (data.status !== 'done' || !data.audit) continue;
-    const own = (data.audit.commits ?? []).map((c) => resolve(root, String(c.sha))).filter((sha) => position.has(sha));
+    const own = (data.audit.commits ?? []).map((c) => (position.has(String(c.sha)) ? String(c.sha) : resolve(root, String(c.sha)))).filter((sha) => position.has(sha));
     // squashed: its commits are not in this history, but the commit that brought its record is
     const landed = own.length ? own : [git(root, ['log', '-1', '--format=%H', '--', file]).trim()].filter((sha) => position.has(sha));
     if (!landed.length) continue;
@@ -136,6 +137,15 @@ function waiting(model, warnings) {
   if (looks.length) warnings.push(`Waiting for a person's eyes: ${looks.map(([n, one, many]) => plural(n, one, many)).join(', ')}`);
 }
 
+/** What is in service, only where the project has a command that deploys. */
+function production(root, model, warnings) {
+  const own = model.standards?.data?.standards?.find((s) => s.id === 'production');
+  if (!own || ['pending', 'later'].includes(own.decision)) warnings.push('How a version reaches people is not decided (optional): ppc ask production');
+  const notice = releaseNotice(root, model);
+  if (!notice) return null;
+  return { topic: 'Production', state: notice.broken ? 'blocks' : 'ok', text: notice.text, command: notice.pending || notice.broken ? '/pp-release' : null };
+}
+
 /** Whether the project can be checked at all, as a reason why not, or null. */
 export function cannotCheck(root, model) {
   if (!model.blueprint) return 'there is no design here (.architect/blueprint.yaml)';
@@ -166,6 +176,8 @@ export function releaseFacts(root, model, findings = []) {
       ? { topic: 'Contract', state: 'blocks', text: `${plural(broken, 'audit fact')} that git does not back`, command: 'ppc check-git' }
       : { topic: 'Contract', state: 'ok', text: 'the files are valid and the audits match git', command: null },
   ].filter(Boolean);
+  const service = production(root, model, warnings);
+  if (service) checks.push(service);
   waiting(model, warnings);
   return { project, holds_up: checks.filter((c) => c.state === 'blocks').length, checks, warnings, not_checked: NOT_CHECKED };
 }

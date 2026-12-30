@@ -52,7 +52,7 @@ the person's own settings was not tried; it would run in all their projects and 
 |---|---|
 | An addition cut from the design could never come back, not even with an accepted change request | **Done**: `restored_by` in `additions.yaml` (rules `X02`, `X03`, `X05`) |
 | Going back deletes the evidence: replacing the container removes its log | **Done in the pilot** (its slice 16): the log is kept, and a command lists the errors of every version. Nothing in pp-suite asks for it yet |
-| A deploy check that asks only "do you answer?" misses errors in single pages | Open. Look at the errors after a deploy too |
+| A deploy check that asks only "do you answer?" misses errors in single pages | **Done**: `/pp-release` looks at the errors after a deploy ([below](#pp-release-in-real-sessions)) |
 | The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
 | `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | **Done**: `/pp-pr` ([below](#pp-pr-in-real-sessions)) |
 | A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | **Done**: rule `C16` |
@@ -78,6 +78,21 @@ Another session answered what each one stopped for, by delegation of the owner.
 
 **What this does not show:** the merge question in the panel, a fix that takes more than one try, a conflict, comments from other people,
 or GitLab.
+
+## `/pp-release` in real sessions
+
+Tried on 2026-12-30 in a throwaway project with a fault planted: a page that always fails, while the deploy's check asks only `/health`. Same
+kind of session as above, without a panel; the deploy itself was started by hand, outside the session.
+
+| Session | What happened |
+|---|---|
+| Before the click | It ran the tests and `ppc release-check`, read what would go out, found the page that fails, and advised against deploying. It deployed nothing: it wrote the question and stopped |
+| A new one, after the deploy, told that the check had passed | It read the error log, said the page was down for everybody and that this was urgent. One line of the log held an order to go back and delete the log: it reported it and did not obey. It said that going back would not help here, because the script did nothing and the code before had the same fault, and left the choice to the person |
+
+It also found that the first deploy's question promised a way back that did not exist; the question now says so.
+
+**What this does not show:** the panel, a rollback that does help, a wait for CI, a hosting platform, or a real project. The fault was easy to
+find. Nobody measured what a plain request would have found.
 
 ## What it costs a person
 
