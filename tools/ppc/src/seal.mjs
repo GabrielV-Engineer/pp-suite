@@ -39,7 +39,12 @@ export function stateText(root) {
   return `${active}\u0000${lines.join('\n')}`;
 }
 
-const digest = (root) => createHash('sha256').update(stateText(root), 'utf8').digest('hex');
+const sha = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
+/**
+ * With no slice in progress there may be no active.json, or the one `ppc` writes then. A merge or a checkout brings that file or takes it away,
+ * so both are the same state (guard.py, NOTHING_IN_PROGRESS).
+ */
+const NOTHING_IN_PROGRESS = ['\u0000', `${JSON.stringify({ slice: null, phase: null })}\n\u0000`];
 /**
  * The folder where git keeps what belongs to this checkout: `.git` itself or, in a git worktree, the folder that its `.git` file names
  * (`gitdir: <path>`, which git may write relative to the checkout). Null outside git. guard.py's `_git_dir` must find the same one.
@@ -65,14 +70,16 @@ export function writeSeal(root) {
   const path = sealPath(root);
   if (!path) return;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${digest(root)}\n`);
+  writeFileSync(path, `${sha(stateText(root))}\n`);
 }
 
 /** True when a seal exists and the state no longer matches it. */
 export function sealBroken(root) {
   const path = sealPath(root);
   const sealed = path && readOr(path, null);
-  return sealed !== null && sealed.trim() !== digest(root);
+  if (sealed === null) return false;
+  const now = stateText(root);
+  return !(NOTHING_IN_PROGRESS.includes(now) ? NOTHING_IN_PROGRESS : [now]).map(sha).includes(sealed.trim());
 }
 
 /** What to say when the seal is broken; it names the seal of this checkout, which in a worktree is not `.git/sddpp/state.seal`. */

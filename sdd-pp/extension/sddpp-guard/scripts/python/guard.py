@@ -117,6 +117,8 @@ MATURITY_DIR = ".sddpp/maturity/"
 # A git worktree has its own, in the folder its `.git` file names (`.git/worktrees/<name>/sddpp/`).
 SEAL_FILE = "sddpp/state.seal"
 SEAL_PLACE = re.compile(r"\.git/(?:[^\s'\"]*/)?sddpp/")
+# With no slice in progress there may be no active.json, or the one `ppc` writes then: a merge or a checkout brings it or takes it away (as in seal.mjs).
+NOTHING_IN_PROGRESS = ("\0", '{"slice":null,"phase":null}\n\0')
 SEAL_LINE = re.compile(r"(status|phase|mode|started_at|red_approved_at):")
 LIFECYCLE = (
     # (folder, pattern for one line of the file, pattern for a command line that writes it)
@@ -314,7 +316,11 @@ def _git_dir(root: Path) -> Path:
 def seal_broken(root: Path) -> bool:
     """True when `ppc` sealed the state and it no longer matches. No seal: nothing is known, and the state is trusted as before."""
     sealed = _read(_git_dir(root) / SEAL_FILE, None)
-    return sealed is not None and sealed.strip() != hashlib.sha256(_state_text(root).encode("utf-8")).hexdigest()
+    if sealed is None:
+        return False
+    now = _state_text(root)
+    same = NOTHING_IN_PROGRESS if now in NOTHING_IN_PROGRESS else (now,)
+    return sealed.strip() not in [hashlib.sha256(text.encode("utf-8")).hexdigest() for text in same]
 
 
 def read_phase(root: Path):
