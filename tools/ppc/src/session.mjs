@@ -13,6 +13,7 @@ import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch } from './gitcheck.mjs';
 import { sliceBranch } from './standards.mjs';
+import { waitingElsewhere } from './inboxall.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
 
 // What a session is told when it starts: whose turn it is. A hook runs `ppc session` and Claude Code adds the output to the
@@ -55,8 +56,9 @@ export function buildFacts(root, testPaths = []) {
 /** The slices that can go side by side, for the main folder and only when the pace is not manual. */
 function parallelFact(root, model) {
   if (!model?.blueprint || !existsSync(join(root, '.sddpp/parallel.yaml')) || paceFolder(root) !== root || readPace(root).pace === 'manual') return {};
+  const waiting = waitingElsewhere(root);
   const parallel = worthSaying(propose(model));
-  return parallel ? { parallel } : {};
+  return parallel || waiting ? { parallel: { ...parallel, ...(waiting ? { waiting } : {}) } } : {};
 }
 
 /** The closed slice whose own folder this is, and how it is joined (docs/parallel-plan.md, PAR-11). */

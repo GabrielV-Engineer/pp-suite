@@ -198,6 +198,35 @@ class LedgerTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(self.decide(root, command)[0], (2, guard.ASK))
 
+    def test_an_answer_that_names_no_slice_is_never_spent(self):
+        # docs/parallel-plan.md, PAR-33: a yes to the tests of one slice let the tests of another through, in its folder
+        for command in ("ppc approve", "ppc approve-red", "ppc reread --all", "ppc approve ../app-SL-004", "ppc reread ../app-SL-004 --all"):
+            with self.subTest(command=command):
+                root = self.project()
+                self.record(root, {"Tests?": f"Yes — {command}"})
+                self.assertIn(self.decide(root, command)[0], (2, guard.ASK))
+                code, message = self.decide(root, command, mode="bypassPermissions")
+                self.assertEqual(code, 2)
+                self.assertIn("does not name", message)
+
+    def test_a_yes_to_start_a_slice_is_not_a_yes_to_its_red_tests(self):
+        root = self.project()
+        self.record(root, {"Approve SL-001?": SLICE_YES})
+        (root / ".sddpp" / "active.json").write_text('{"slice": "SL-001", "phase": "red"}')
+        self.assertIn(self.decide(root, "ppc approve SL-001")[0], (2, guard.ASK))
+        self.record(root, {"Tests?": "Yes — ppc approve SL-001 --red abc123def456"})
+        self.assertIn(self.decide(root, "ppc approve SL-001 --red 000000000000")[0], (2, guard.ASK), "other tests")
+        self.assertEqual(self.decide(root, "ppc approve SL-001 --red abc123def456")[0], 0)
+
+    def test_an_answer_for_one_folder_is_not_spent_in_another(self):
+        root = self.project()
+        self.record(root, {"Approve SL-003?": "Yes — ppc approve SL-003 ../app-SL-003"})
+        self.assertIn(self.decide(root, "ppc approve SL-003")[0], (2, guard.ASK))
+        self.assertIn(self.decide(root, "ppc approve SL-003 ../app-SL-004")[0], (2, guard.ASK))
+        self.assertIn(self.decide(root, "ppc approve SL-003 ../app-SL-003", session="S2")[0], (2, guard.ASK), "another chat")
+        self.assertEqual(self.decide(root, "ppc approve SL-003 ../app-SL-003")[0], 0)
+        self.assertIn(self.decide(root, "ppc approve SL-003 ../app-SL-003")[0], (2, guard.ASK), "once")
+
     def test_the_options_of_one_debt_entry_are_not_interchangeable(self):
         root = self.project()
         self.record(root, {"Debt?": DEBT_DROP})

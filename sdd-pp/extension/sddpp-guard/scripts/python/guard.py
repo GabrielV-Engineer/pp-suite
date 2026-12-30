@@ -48,6 +48,8 @@ APPROVAL = re.compile(
     re.IGNORECASE,
 )
 
+NAMED = re.compile(r"^[A-Z]+-[\w-]+$")  # SL-003, DEBT-BE-001, SCR-02: an id, and not a folder
+
 # A script that carries the text `ppc reread` may also run it, so it is stopped like the command; this says how to write the text.
 ONLY_TEXT = "(If the command only writes text that names one, the agent writes that text with the Write tool instead.)"
 
@@ -631,6 +633,20 @@ def _written_record(payload):
     return None
 
 
+def _names_nothing(invocation: str, roots) -> bool:
+    """An approval that does not say what it approves: a yes to it could be spent on another slice, in another folder (docs/parallel-plan.md, PAR-33)."""
+    words = invocation.split()[1:]
+    if words[:1] == ["approve-red"] or (words[:1] == ["reread"] and "--all" in words):
+        return True
+    if words[:1] != ["approve"]:
+        return False
+    names = [w for w in words[1:] if NAMED.match(w)]
+    if not names:
+        return True
+    # a yes to start a slice is written like this too, so for one in progress the tests that were seen have to be named
+    return "--red" not in words and any(ledger.active_slice(r) == names[0] for r in roots)
+
+
 def decide(payload, root: Path, approvals: bool = True):
     """Return (exit_code, message) for one PreToolUse payload; the code is ASK when the person should be asked."""
     # The proof that a person decided is theirs alone: the agent writes neither the ledger nor the answers to its own question.
@@ -648,7 +664,12 @@ def decide(payload, root: Path, approvals: bool = True):
         command = without_help_and_searches(without_inert_text((payload.get("tool_input") or {}).get("command", "")))
         if APPROVAL.search(command):
             needed = [inv for inv in ledger.invocations(command) if APPROVAL.search(inv)]
-            if not (needed and ledger.consume(root, needed, payload.get("session_id"), payload.get("tool_use_id"))):
+            if any(_names_nothing(inv, [root, *_roots(payload)]) for inv in needed) and payload.get("permission_mode") not in ASKABLE_MODES:
+                return 2, (
+                    "SDD.PP guard: approvals are human decisions, and this one does not name what it approves, so no answer in the question panel counts for it. Run `ppc ask <id>` and "
+                    "the option the person picks has the whole command."
+                )
+            if any(_names_nothing(inv, [root, *_roots(payload)]) for inv in needed) or not (needed and ledger.consume(root, needed, payload.get("session_id"), payload.get("tool_use_id"))):
                 if payload.get("permission_mode") in ASKABLE_MODES:
                     return ASK, f"SDD.PP guard: approvals are human decisions. Approve this only if you decided it yourself. {ONLY_TEXT}"
                 return 2, (

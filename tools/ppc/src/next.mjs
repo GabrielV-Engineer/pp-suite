@@ -357,6 +357,7 @@ export function renderNext(next, { suggest = true } = {}) {
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
   if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
+  if (next.parallel?.waiting) out.push(`${next.parallel.waiting} ${next.parallel.waiting === 1 ? 'decision waits' : 'decisions wait'} for you in the folders of other slices:`, '      ppc inbox --all', '');
   if (next.parallel?.finish) out.push('Closed in a folder of its own; once its chat is closed, join it and clear up:', ...next.parallel.finish.map((id) => `  ${id}\n      ppc parallel finish ${id}`), '');
   if (next.parallel?.group) out.push('Can go side by side, each in a folder of its own:', `  ${next.parallel.group.join(', ')}`, `      ${next.parallel.command}`, '');
   if (next.answered?.length) {
