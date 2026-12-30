@@ -10,7 +10,7 @@ import { RUBRIC_VERSION } from './maturity-rubric.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
 
 const SCHEMA_DIR = new URL('../../../contract/v0.1/schemas/', import.meta.url);
-const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review', 'maturity'];
+const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review', 'maturity', 'parallel'];
 const WORK_TYPES = ['skeleton', 'feature', 'fix'];
 /** Heuristic budgets by declared level, a guard against over-engineering. They are defaults, not findings of any study. */
 const LEVEL_LIMITS = {
@@ -124,7 +124,7 @@ function validators() {
   return compiled;
 }
 
-function schemaFindings(name, data, file) {
+export function schemaFindings(name, data, file) {
   const validate = validators()[name];
   if (validate(data)) return [];
   return validate.errors
@@ -596,6 +596,8 @@ export function validateModel(model, { now = new Date() } = {}) {
       if (owner && owner !== data.component) error('V01', file, `${c.file} belongs to ${owner}, not ${data.component}: its candidates go in .sddpp/maturity/${owner}.yaml`);
     }
   }
+
+  if (model.parallel) out.push(...schemaFindings('parallel', model.parallel.data, model.parallel.file));
 
   // ── tools: K01 to K03 (warnings, but K01). The file is optional: a project that never made one gets nothing. Whether a tool is
   // installed on this machine is not judged here: CI runs this on machines that are not the person's.

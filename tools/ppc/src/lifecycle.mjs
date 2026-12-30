@@ -14,6 +14,7 @@ import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
 import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
+import { PACE_FILE, PACES, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
@@ -1106,4 +1107,21 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
   if (!notNeeded) fail('--roles goes with --not-needed --reason <why>; to adopt a tool for each role, use --use');
   if (!(reason?.trim().length >= 5)) fail('--not-needed needs a --reason of at least 5 characters: why these roles do not apply here');
   return recordToolAnswers(root, roles.map((role) => ({ role, answer: { decision: 'not_needed', reason: reason.trim() } })), { by, today });
+}
+
+/** `ppc pace <pace>`: how much of the parallel work pp-suite does. A person's choice, written in the repository's main folder. */
+export function setPace(root, words, { by, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const [pace] = words;
+  if (words.length !== 1 || !Object.hasOwn(PACES, pace)) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
+  if (!by?.trim()) fail('--by <name> is required (or set git config user.name): a person decides the pace');
+  const main = paceFolder(root);
+  if (main !== root) fail(`the pace is the project's, so it is changed in its main folder: ${main}`);
+  const now = readPace(root);
+  if (now.problem) fail(`fix this file by hand first: ${now.problem}`);
+  if (now.pace === pace) return { text: `The pace is already ${pace}; nothing was written.` };
+  if (!existsSync(join(root, '.architect/blueprint.yaml'))) fail('there is no design yet (.architect/blueprint.yaml); the pace is decided after it');
+  const next = { pace, decided_by: by.trim(), decided_on: today };
+  mkdirSync(join(root, '.sddpp'), { recursive: true });
+  writeFileSync(join(root, PACE_FILE), stringify(next));
+  return { text: `${renderPace(next)}Recorded in ${PACE_FILE}, which goes in git with the next commit of the project's records.` };
 }

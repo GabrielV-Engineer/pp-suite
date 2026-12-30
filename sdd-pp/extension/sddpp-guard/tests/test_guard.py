@@ -332,6 +332,37 @@ class GuardTest(unittest.TestCase):
             with self.subTest(tool=data["tool_name"], input=data["tool_input"]):
                 self.assertEqual(self.code(root, data), 0)
 
+    # ── the pace of the parallel work: only a person changes it (docs/parallel-plan.md, PAR-31) ──
+    def test_the_agent_reads_the_pace_and_cannot_change_it(self):
+        root = self.project()
+        for command in ("ppc pace", "ppc pace --json", "ppc pace --json | head -3", "ppc pace; ppc next", "ppc pace 2>&1", "echo $(ppc pace --json)",
+                        "node tools/ppc/bin/ppc.mjs pace --json && ppc next", "ppc ask pace", "ppc pace --help"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        for command in ("ppc pace automatic", "ppc pace assisted --by me", "ppc pace --by me automatic", "ppc  pace  'automatic'", "ppc pace --json automatic",
+                        "P=automatic; ppc pace $P", "node tools/ppc/bin/ppc.mjs pace manual", "ppc pace \\\n automatic", "ppc pace 2>&1 automatic"):
+            with self.subTest(command=command):
+                code, message = guard.decide(payload("Bash", command=command), root)
+                self.assertEqual(code, 2)
+                self.assertIn("human", message)
+
+    def test_the_agent_cannot_write_the_pace_file(self):
+        root = self.project()
+        (root / ".sddpp" / "parallel.yaml").write_text("pace: manual\n")
+        for data in (payload("Edit", file_path=".sddpp/parallel.yaml", old_string="manual", new_string="automatic"),
+                     payload("Write", file_path=str(root / ".sddpp" / "parallel.yaml"), content="pace: automatic\n"),
+                     payload("Bash", command="sed -i s/manual/automatic/ .sddpp/parallel.yaml"),
+                     payload("Bash", command="cd .sddpp && echo 'pace: automatic' > parallel.yaml"),
+                     payload("Bash", command="cp /tmp/x.yaml .sddpp/parallel.yaml")):
+            with self.subTest(input=data["tool_input"]):
+                code, message = guard.decide(data, root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc ask pace", message)
+        for data in (payload("Read", file_path=".sddpp/parallel.yaml"), payload("Bash", command="cat .sddpp/parallel.yaml"),
+                     payload("Bash", command="git add .sddpp/parallel.yaml"), payload("Edit", file_path="docs/parallel.yaml", old_string="a", new_string="b")):
+            with self.subTest(input=data["tool_input"]):
+                self.assertEqual(self.code(root, data), 0)
+
     # ── an approval asks the person in Claude Code's own permission prompt, where that was tested ──
     # Tried with the real Claude Code on 2026-10-30 (docs/ask-spike.md): a hook answer of "ask" kept the command from running in
     # the default and accept-edits modes even when `Bash` was allowed. Any other mode, or an unknown one, keeps the block.

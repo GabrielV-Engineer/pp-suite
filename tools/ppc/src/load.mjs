@@ -48,6 +48,7 @@ export function loadProject(root) {
     additions: null,
     standards: null,
     tools: null,
+    parallel: null,
     ui: null,
     uiFiles: {},
   };
@@ -127,6 +128,15 @@ export function loadProject(root) {
       model.tools = { file: '.sddpp/tools.yaml', data: parseYaml(read('.sddpp/tools.yaml')) };
     } catch (e) {
       fail('.sddpp/tools.yaml', `invalid YAML: ${e.message}`);
+    }
+  }
+
+  // How much of the parallel work pp-suite does (ppc pace). No file is the manual pace.
+  if (existsSync(join(root, '.sddpp/parallel.yaml'))) {
+    try {
+      model.parallel = { file: '.sddpp/parallel.yaml', data: parseYaml(read('.sddpp/parallel.yaml')) };
+    } catch (e) {
+      fail('.sddpp/parallel.yaml', `invalid YAML: ${e.message}`);
     }
   }
 
