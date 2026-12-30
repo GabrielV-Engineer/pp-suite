@@ -48,7 +48,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-13 | urgent | Where the project has a `.venv`, Spec Kit writes the hooks with the relative path `.venv/bin/python`. In a new worktree, or from a subfolder, **also with one chat**, the hook does not start and the guard is off | Trial: the hook run by hand gives exit 127 in both cases. Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on 2026-12-29: "The action proceeds" | `ppc init` writes `python3` in pp-suite's hooks, and reports a project that has the other | S | — | done | [#50](https://github.com/GabrielV-Engineer/pp-suite/pull/50) |
 | PAR-14 | improvement | `.sddpp/map/map.md`, a generated file, conflicts when the main branch comes in, and the skill stops for the person | Trial: one of two slices stopped there, on the line of the counts | See [below](#what-the-trial-with-real-chats-showed) | S | PAR-03 | done | [#52](https://github.com/GabrielV-Engineer/pp-suite/pull/52) |
 | PAR-15 | improvement | The guard refuses commands that write nothing: `git stash list` or `show` and a `grep` for `>>>` next to `active.json`, and reading ppc's guide for the map descriptions | Trial: four refusals in 168 calls | Those three are read as what they are; a script that carries the text `ppc reread` is still stopped, and the refusal says how to write it | S | — | done | [#53](https://github.com/GabrielV-Engineer/pp-suite/pull/53) |
-| PAR-30 | necessary for the automatic pace | Nobody knows whether a chat launched by a program can ask, be answered, be watched and keep the guard | Partly from Claude Code's pages and a lab without sessions | A trial in a throwaway project: [below](#par-30-the-trial-before-the-automatic-pace) | S, no product code | — | pending | |
+| PAR-30 | necessary for the automatic pace | Nobody knows whether a chat launched by a program can ask, be answered, be watched and keep the guard | Partly from Claude Code's pages and a lab without sessions | A trial in a throwaway project: [below](#par-30-the-trial-before-the-automatic-pace) | S, no product code | — | done | |
 | PAR-31 | improvement | The pace has nowhere to live | — | One file and one command: [below](#par-31-the-pace-as-a-setting) | S | — | pending | |
 | PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | pending | |
 | PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | pending | |
@@ -311,6 +311,29 @@ stops there and the owner gets the alternatives. PAR-31, PAR-10 and PAR-11 do no
 
 **Cost, a guess:** 2 to 4 USD, stopping at 6. Two slices of the example cost 0.77 USD in the spike.
 
+**Results, 2026-12-30.** Eleven short chats (Claude Sonnet 5.6, Claude Code 2.1.358) in four folders of a throwaway copy of the example. About 2 USD, partly estimated from the
+tokens. **Nothing rules the automatic pace out.** No slice was built: that is PAR-34.
+
+| # | Question | `claude --bg` | `claude -p` |
+|---|---|---|---|
+| 1 | Can it ask? | **Yes.** It asked the question of `ppc ask`, and the owner answered from `claude agents` without opening the whole chat | **No**: the question tool is not there. The chat said so and ended |
+| 2 | Are the states told apart? | Working, waiting for an answer, waiting for a permission, done and stopped: yes. **Not always**: a chat that was killed, restarted and finished stayed `working`, with `status: idle` | It is listed as `interactive` and `busy`, and leaves the list when it ends. Its exit code and its report say how it ended |
+| 3 | Does the guard start, and does an answer count? | The edit of a locked test was refused. The owner's yes let `ppc approve SL-002` through in that folder, was used up, and no other permission was asked | The edit of a locked test and an approval with no answer were refused |
+| 4 | Permission mode | `auto`, and `acceptEdits` with a list of commands, did these short tasks. `manual` stops at each command | The same two |
+| 5 | Does it go on after a decision made elsewhere? | A stopped chat goes on under its id. One still running, or stopped an instant before, is **copied** instead | Yes: resumed, it read the approval recorded meanwhile |
+| 6 | What did it spend? | Not in `claude agents`. Only the tokens, in the chat's own file, whose format is not documented | `total_cost_usd`, which on a resumed chat includes what it had spent before |
+
+What the coordinator has to count on:
+
+- **Trust.** `--bg` refuses a folder nobody accepted. Accepting the main folder once was enough for its worktrees; accepting a folder above it was not. `-p` does not ask.
+- **The cost limit can be passed.** With a limit of 0.02 USD, `-p` spent 0.11 before it stopped. Starting a chat cost between 0.11 and 0.19 USD here, whatever it did.
+- **A killed chat.** Claude Code restarted the `--bg` one by itself in about 12 seconds, and it ran its command again. The `-p` one stays dead until resumed, and then remembered. The command it was running
+  **went on alive** without it, and what it had spent is in no report.
+- **Loose files.** The hooks leave `__pycache__` folders under `.specify/`, which git shows as changes. PAR-11 would refuse to join because of them, so `ppc init` has to ignore them first.
+
+**Chosen: `-p`**, as agreed for the case where both work: it is the only one with a cost limit and a cost to show. What is given up is the panel inside each chat; the question goes to the one inbox.
+Not tried: a chat of either kind for a whole slice in this trial, a restart of the machine, and an answer given from the chat of another folder in a real session (only in the lab).
+
 ### PAR-31: the pace as a setting
 
 `.sddpp/parallel.yaml`, in git, with a schema. No file means manual. `ppc pace [--json]` reads it and `ppc pace <manual|assisted|automatic>` changes it. The same file holds the limits
@@ -335,6 +358,7 @@ stops there and the owner gets the alternatives. PAR-31, PAR-10 and PAR-11 do no
 - **Port and database.** No tool can know how a project reads them. The project may declare a command that prepares a folder; it receives the folder's number, 1 to 3, to choose a port and a
   database. With none, `ppc` warns that the folders share them.
 - **The approval is given in the new folder,** because it waits uncommitted for the close (#37). The main folder stays clean.
+- **`ppc init` ignores the `__pycache__`** that the hooks leave, as PAR-30 found.
 - **Risk:** medium: it runs the project's commands and copies secrets. **Tests**, with real worktrees: a dependency, a shared component, a dirty plan, an existing folder or branch, a failed install
   (it says so and keeps the folder), a path or link that leaves the project, and a fake secret that must not appear in any output.
 
@@ -372,7 +396,8 @@ The chat that asks is the one that runs each approval, in the slice's folder. Th
 - **It keeps little.** What each slice needs is read from git and the folders. Only the id of each chat and what it spent go in a file outside git, because nothing else knows them. After a restart it reads them again.
 - **Limits:** two chats at once, three at most, with a limit per run of chats and of cost. If the cost cannot be read, it says so and limits by chats and time.
 - **`ppc parallel stop`** launches nothing more and stops only the chats it launched. Their folders stay.
-- **A chat that dies** is relaunched once, from the state of its folder. The second time, that slice waits for the person.
+- **A chat that dies** is resumed once, after ending the commands it left running. The second time, that slice waits for the person. What it spent is estimated and shown as such.
+- **Whether a slice is finished is read from its folder**, never from what Claude Code says of the chat.
 - **Light slices only at first.** No strict slice has been built with parallel real chats.
 - **Risk:** high, and it depends on Claude Code's formats. **Tests:** a fake `claude` that works, asks, dies, hangs or gives output that is not understood (which never counts as finished); a kill at every step and a new
   start; the limits; and that no path calls `push`, `gh`, `claude rm` or an approval.
@@ -384,11 +409,13 @@ Real chats on a throwaway project: two slices at once, one that conflicts, one t
 
 The README, the tutorial, how it works and the settings plan are not touched here: the text for them, with the section "One loop, not a team of agents", is handed to the owner.
 
-### Decisions for the owner
+### Decisions of the owner on the three paces
+
+The four recommendations were accepted on 2026-12-30.
 
 | # | Decision | Recommended |
 |---|---|---|
-| 7 | How to launch: `--bg` or `-p` | Decide after PAR-30. If both work, **`-p`**: it is the one with a real cost limit. You would answer in the one inbox, and could still open that chat |
+| 7 | How to launch: `--bg` or `-p` | Decide after PAR-30. If both work, **`-p`**: it is the one with a real cost limit. You would answer in the one inbox, and could still open that chat. **Both work: `-p`** |
 | 8 | Strict slices in the automatic pace | Not at first |
 | 9 | The slice's branch after joining | Keep it. Today's tutorial deletes it; keeping it loses nothing |
 | 10 | Slices that share a component | Show them apart, and let the person choose |
@@ -456,3 +483,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-29 | PAR-07, PAR-08 and PAR-09 written as one page, now [step 13 of the tutorial](how-to-use.md#step-13-build-several-slices-at-once), with what the trial added: ignored files a new folder lacks, and changing the design with slices open |
 | 2026-12-29 | PAR-07 to PAR-09 and PAR-15 merged (#53, #54). A second trial with two real chats: both slices closed, no conflict and no refusal |
 | 2026-12-30 | The owner reopened PAR-10 and PAR-11 and asked for three paces and a coordinator. PAR-30 to PAR-34 planned. A lab without chats showed that a yes to red tests is not tied to its slice (PAR-33). Nothing built |
+| 2026-12-30 | The owner accepted the plan. PAR-30 done with real chats: both ways to launch work, and `claude -p` is chosen for its cost limit |
