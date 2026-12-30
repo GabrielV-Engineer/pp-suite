@@ -313,7 +313,7 @@ a review at the close finds what the tests miss, and at what cost per slice.
 ## Production: the optional standard
 
 Added 2026-12-30, after a deploy done by hand on a small project ([operations](operations.md)). It records how a version reaches the
-people who use it. pp-suite does not deploy and has no hosting of its own: it keeps the project's commands and who starts them.
+people who use it. pp-suite has no hosting of its own and calls no service: it keeps the project's commands, and a person starts them.
 
 | Choice | Who deploys |
 |---|---|
@@ -339,5 +339,27 @@ people who use it. pp-suite does not deploy and has no hosting of its own: it ke
 - **Recommended:** `platform` when the repository has `vercel.json`, `netlify.toml` or `render.yaml`; otherwise `on-approval`. A file
   does not prove that the platform is connected, so the person confirms it.
 
-**Status (2026-12-30).** The standard, its schema, its question and its guard are built and tested. **Nothing runs these commands yet**:
-`ppc deploy` and `ppc rollback` are planned.
+### Deploying and going back
+
+`ppc ask deploy` puts the question: which commit, what it adds to what is in service, the command that will run and whether there is a way
+back. The option carries the commit, `ppc deploy <commit>`, so if the main branch moves in between nothing is deployed.
+
+| `ppc deploy` | `ppc rollback` |
+|---|---|
+| Only the main branch, with nothing uncommitted | From any branch and with changes at hand: it is for an emergency |
+| Runs `ready_command` first, and stops if it fails | — |
+| Runs `deploy_command`, then `verify_command` | Runs `rollback_command`, then `verify_command` |
+| If either fails, says to go back before looking for the cause | If either fails, says to see to the service by hand |
+
+- **Each try is an annotated tag**, `pp-release/001`, on the version it was about, with how it ended, who picked it and when. A file would
+  need a commit, and where a platform deploys on every commit that commit would start another deploy. `ppc` does not push the tags: until
+  someone does (`git push origin pp-release/001`), another clone does not know them, and two clones can give the same number.
+- **The output of the commands is shown and never kept**: it may hold secrets.
+- **A try that was cut** (the laptop slept, the session was closed) counts as not certain until the next one ends well.
+- **`ppc releases`** says what is in service by these records. A deploy made any other way is not in them.
+- **`verify_command` runs once.** If a version takes time to start, the project's command is the one that waits.
+- The guard refuses `ppc deploy` and `ppc rollback` without the person's answer, and the project's own two commands when the agent runs
+  them directly. It reads the text of the command: a script that runs them inside is not seen, so a protected environment of the
+  hosting platform is still worth having.
+
+**Status (2026-12-30).** Built and tested, with scripts that only write a line. **Not yet used to deploy a real project.**

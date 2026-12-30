@@ -21,7 +21,7 @@ const some = (names) => `${names.slice(0, NAMED).join(', ')}${names.length > NAM
 const LIVE_DEBT = new Set(['proposed', 'open', 'scheduled']);
 
 /** The closed slices with an audit, oldest first by git: `closed_on` is a day, and older slices do not have it. */
-function closedInOrder(root, model) {
+export function closedInOrder(root, model) {
   const position = new Map(git(root, ['rev-list', '--topo-order', 'HEAD']).trim().split('\n').map((sha, i) => [sha, -i]));
   const placed = [];
   for (const { file, data } of model.slices) {

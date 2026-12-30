@@ -22,6 +22,7 @@ import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
+import { deploy, releaseState, renderReleases, rollback } from './deploy.mjs';
 import { cannotCheck, releaseFacts, renderRelease } from './release.mjs';
 import { changedFiles, renderAllChanges, renderChanges } from './changed.mjs';
 import { generatedGlobs, testGlobs } from './testpaths.mjs';
@@ -195,6 +196,11 @@ const USAGE = `ppc — pp-suite contract tool
                                          join a closed slice to the local main branch, only with no conflict, all the tests passing and 0 errors of
                                          check-git; then keep its captures and remove its folder, unless something would be lost. It pushes nothing
     ppc overview [dir]                   where the project stands: slices, capabilities, debt, contract
+    ppc deploy <commit> [--by <name>] [dir]
+                                         HUMAN ONLY: put that commit in service with the project's own command, check it and record it in a tag
+                                         (ppc ask deploy gives the exact command; docs/standards.md, "Production")
+    ppc rollback [--by <name>] [dir]     HUMAN ONLY: go back with the project's own command (ppc ask rollback)
+    ppc releases [dir] [--json]          what is in service by the records, the closed slices that wait, and every try
     ppc release-check [dir] [--json]     what holds the project up before production, what is worth a look and what pp-suite cannot check;
                                          reads only, runs no test. Exit code: 0 nothing holds it up, 1 something does, 2 it cannot be checked
     ppc map [dir] [--stdout | --html | --open]
@@ -224,7 +230,7 @@ const OPTIONS = {
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--deploy', '--verify', '--rollback', '--ready', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], refactor: [],
-  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -497,7 +503,7 @@ switch (command) {
   case 'ask': {
     const FOLDER = ['install', 'prepare', 'test'];
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');
@@ -787,6 +793,28 @@ switch (command) {
   case 'mutation':
     transition(() => mutate(dirAt(0), { files: options.get('files')?.split(',').filter(Boolean), slice: options.get('slice') }));
     break;
+  // both run a command of the project: a person picks them in the panel (`ppc ask deploy`, `ppc ask rollback`)
+  case 'deploy':
+  case 'rollback': {
+    const root = dirAt(command === 'deploy' ? 1 : 0);
+    const by = options.get('by') ?? gitUserName(root);
+    transition(() => {
+      const done = command === 'deploy' ? deploy(root, positionals[0], { by }) : rollback(root, { by });
+      if (!done.ok) process.exitCode = 1;
+      return done;
+    });
+    break;
+  }
+  case 'releases': {
+    const root = dirAt(0);
+    if (!headSha(root)) {
+      console.error('ppc releases: this is not a git repository with a commit');
+      process.exit(1);
+    }
+    const state = releaseState(root);
+    process.stdout.write(flags.has('--json') ? `${JSON.stringify(state, null, 2)}\n` : renderReleases(state));
+    break;
+  }
   case 'release-check': {
     const root = dirAt(0);
     const model = loadProject(root);
