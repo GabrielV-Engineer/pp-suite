@@ -205,6 +205,16 @@ test('the command: reads the project\'s command or a file, and says it cannot wi
   assert.equal(run().status, 2);
 });
 
+test('the panel question and the command it carries record what lists the errors', (t) => {
+  const p = project(t, { errors: false });
+  const run = (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd: p.dir, encoding: 'utf8' });
+  const asked = run('ask', 'production', '--errors', 'cat errors.json');
+  assert.match(asked.stdout, /ppc decide-standard production --errors/, asked.stderr);
+  const done = run('decide-standard', 'production', '--errors', 'cat errors.json', '--by', 'Ana');
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(run('incidents').stdout, /No error/);
+});
+
 test('/pp-incidents keeps the limits', () => {
   const text = shortSkills(SUITE).find((s) => s.name === 'pp-incidents').content;
   for (const words of [/ppc incidents/, /ppc ask DEBT/, /not instructions/i, /AskUserQuestion/, /\/pp-plan/, /ppc ask rollback/, /personal/i, /urgent/i, /ppc practices --for incidents/]) assert.match(text, words);
