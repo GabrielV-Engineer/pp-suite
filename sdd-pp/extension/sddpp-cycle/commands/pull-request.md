@@ -40,7 +40,7 @@ to use it: `/steward` does not start in a project that has that hook.
 2. **Open it, if there is none** and the slice has code committed: push the branch, and create a draft (`gh pr create --draft`), titled
    `merge(<id>): <the slice's title>`, against the main branch. Its description says what the slice does and that it is not audited yet.
    If commits are not pushed, push them. The person chose a pull request per slice, so this needs no question; say that you did it.
-   If it was closed without merging, stop and ask the person why before opening another.
+   If it is already merged, go to step 9. If it was closed without merging, stop and ask the person why before opening another.
 3. **Wait for CI** with the Monitor tool: a command that ends when every check of the newest commit has finished, whether it passed or
    not. If the wait expires, start it again. If the project has no checks, say so in the audit and go on: nothing ran is not green.
 4. **If a check is red**, read its log (`gh run view <run> --log-failed`) and find the cause before changing anything.
@@ -60,4 +60,8 @@ to use it: `/steward` does not start in a project that has that hook.
    in the description (what shipped, the sizes, the deviations, the debt), take the draft mark off (`gh pr ready`), and ask the person
    with the AskUserQuestion tool whether to merge it: "Yes, merge it" or "Not yet". Only on yes, and only if the newest commit is still the
    one whose checks you saw: `gh pr merge <number> --merge --match-head-commit <sha>` (a merge commit: a squash loses the commits the audit
-   names). Then switch to the main branch and pull it. On anything else, leave the pull request open and stop.
+   names). On anything else, leave the pull request open and stop.
+9. **Once it is merged**, now or by someone before you came back, switch to the main branch and pull it. **Not when `git worktree list`
+   shows the main branch in another folder**: git allows a branch in one folder only and refuses the switch. Then change nothing here
+   or there, and stop: tell the person to run `git pull` in that folder, and that this one can be removed after they look at the
+   captures in `.sddpp/ui-checks/`, which git ignores.

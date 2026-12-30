@@ -189,6 +189,9 @@ When you like a screen, pick **Yes, approve it**. If you pick **I want to change
 **What to choose.** **Take the recommendations** if you are not sure: each one can be changed later. **One by one** lets you decide
 them separately. **Not yet** leaves them waiting.
 
+**If your project is on GitHub,** you can choose one branch and one pull request per slice in Git. The agent then opens each pull request and
+gets its checks green; [step 8](#if-your-project-uses-pull-requests) shows how it goes.
+
 Later, a second panel offers **tools**: skills you already have for design, security or screenshots. pp-suite installs nothing for
 you. "Not needed" is a good answer for a small project.
 
@@ -295,9 +298,30 @@ will cost you later, it is **debt**.
 
 **How you know it went well.** The entry has a decision, and `ppc overview` counts it.
 
+#### If your project uses pull requests
+
+Skip this if you kept the recommended Git rule, one main line. The shop did, so this part has no screenshots.
+
+If you chose **a pull request per slice** in [step 5](#step-5-choose-the-rules-and-the-tools), the close has two more moments:
+
+| When | The agent | You |
+|---|---|---|
+| **Before it closes** | Uploads the branch, opens the pull request as a draft and waits for its checks. If one fails, it fixes the code, never the test | Nothing, unless it stops |
+| **After it closes** | Puts the record of the slice in the pull request, and asks whether to merge it | Read it on GitHub and choose **Yes, merge it** or **Not yet** |
+
+It stops and tells you when three tries did not get the checks green, when a test or the checks themselves are what is wrong, or when there
+is a conflict with the main branch. **It never merges without your yes.** The next slice starts once this one is merged.
+
+**What you need.** The project on GitHub, and its command line tool, `gh`, signed in. On GitLab it is `glab`.
+
+**If you close the chat in the middle,** type `/pp`: it goes back to the pull request. To go back to it by name: `/pp-pr SL-004`.
+
+This is new: its steps were done by hand in a trial, and `/pp-pr` itself **has not been seen in a real session yet**.
+
 **By name.** `/pp-audit` writes the record of the slice and closes it. `ppc show DEBT-WEB-001` explains one debt in plain words.
 
-**Underneath:** [the difference between a bug and a debt](how-it-works.md#the-difference-between-a-bug-and-a-debt)
+**Underneath:** [the difference between a bug and a debt](how-it-works.md#the-difference-between-a-bug-and-a-debt) and
+[why the pull request opens first](how-it-works.md#why-the-pull-request-opens-before-the-close)
 
 ### Step 9. Change the design
 
@@ -457,7 +481,8 @@ git merge --no-ff slice/SL-008
 ppc check-git
 ```
 
-If your project joins through pull requests, open one for the branch instead.
+If your project uses [pull requests](#if-your-project-uses-pull-requests), do not merge here: say yes to the merge in the slice's own chat, and
+then run `git pull` in the first folder, so that the other slices can bring it in.
 
 **5. Remove its folder.** Look at the screenshots of the real app first, in `.sddpp/ui-checks/`: they are not in git, and they go with the
 folder without a warning.
@@ -643,6 +668,7 @@ You do not need to say whether it is a bug, a design change or a new slice. That
 | `/pp-check` | Looks for what is vague, contradictory or missing | `/pp-check clarify SL-004` | 6, 7 |
 | `/pp-build` | Writes the code and the tests of the slice in progress | `/pp-build` | 7 |
 | `/pp-audit` | Records what was found and closes the slice | `/pp-audit` | 8 |
+| `/pp-pr` | Opens the slice's pull request, gets its checks green and asks you to merge it. Only with a pull request per slice | `/pp-pr SL-004` | 8 |
 | `/pp-change` | Carries out a design change you accepted | `/pp-change CR-0004` | 9 |
 | `/pp-practices` | Changes how a kind of work is done | `/pp-practices tests` | 12 |
 | `/pp-red` | Strict cycle: writes the tests and stops | `/pp-red` | 12 |

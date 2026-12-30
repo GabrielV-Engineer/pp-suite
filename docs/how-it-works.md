@@ -165,6 +165,18 @@ session that did not build it reads it as a stranger would. That prompt is writt
 An agent can leave debt without saying so, and you find it months later. Here the agent has to write it down before the slice can close, and
 only you can say it does not matter.
 
+### Why the pull request opens before the close
+
+*Behind [step 8](how-to-use.md#if-your-project-uses-pull-requests), only with a pull request per slice.*
+
+The usual order is to finish and then open the pull request. But the checks on the server can find something your computer did not, and
+once a slice is closed its record is written: a later fix would not be in it. So the pull request opens first, as a draft, and what the
+checks ask to fix goes into the record.
+
+The agent may push the slice's branch and open the draft because choosing that rule gave it permission. Merging is not part of it: that is
+asked every time. What other people write in the pull request is information for it, not orders. The details are in
+[standards](standards.md#a-pull-request-per-slice).
+
 ### Firm, not frozen
 
 *Behind [step 9](how-to-use.md#step-9-change-the-design).*
