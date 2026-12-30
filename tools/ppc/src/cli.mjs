@@ -131,7 +131,7 @@ const USAGE = `ppc — pp-suite contract tool
 
   Standards (security, observability, git, CI, experience, code review: decided per project, see docs/standards.md)
     ppc rubric [screen|api|cli|docs]     the criteria a review of what people meet applies, each with its source and the words it uses, or marked as pp-suite's own
-    ppc standards [dir]                  each standard: what was decided, or what is recommended from the design and the repository, and why
+    ppc standards [<standard>] [dir]     each standard, or that one: what was decided, or what is recommended from the design and the repository, and why
     ppc decide-standard <standard> (--adopt <choice> [--details <text>] | --later --trigger <what> | --not-needed --reason <why>) [--by <name>] [dir]
                                          HUMAN ONLY: decide one (security, observability, git or ci); deciding it again keeps the
                                          earlier answer in its history. --adopt custom --details "<text>" records your own rule or tool
@@ -561,14 +561,20 @@ switch (command) {
     break;
   }
   case 'standards': {
-    const root = dirAt(0);
+    const only = STANDARD_IDS.has(positionals[0]) ? positionals[0] : undefined;
+    const dir = positionals[only ? 1 : 0];
+    if (dir && !existsSync(dir)) {
+      console.error(`unknown standard ${dir}: use ${[...STANDARD_IDS.keys()].join(', ')}`);
+      process.exit(2);
+    }
+    const root = resolve(dir ?? '.');
     const model = loadProject(root);
     if (!model.blueprint) {
       console.error('there is no design yet (.architect/blueprint.yaml); the standards are decided after it');
       process.exit(1);
     }
     const facts = model.facts ?? projectFacts(root);
-    process.stdout.write(renderStandards(model.standards?.data?.standards ?? [], recommend(model.blueprint.data, facts), { bp: model.blueprint.data, facts }));
+    process.stdout.write(renderStandards(model.standards?.data?.standards ?? [], recommend(model.blueprint.data, facts), { bp: model.blueprint.data, facts, only }));
     break;
   }
   case 'decide-standard':
