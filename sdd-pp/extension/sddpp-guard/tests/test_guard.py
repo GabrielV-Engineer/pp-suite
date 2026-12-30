@@ -87,6 +87,21 @@ class GuardTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
 
+    # ── refusals that stopped real chats for nothing (docs/parallel-plan.md, PAR-15) ──
+    def test_listing_or_showing_a_stash_writes_nothing(self):
+        for root in (self.project({"slice": "SL-083", "phase": "build"}), self.project({"slice": "SL-002", "phase": "green"})):
+            for command in ("git stash list --format='%H %gd'; for f in .sddpp/active.json; do git diff --quiet stash@{0} -- $f && echo same; done; git stash show --name-only stash@{0}",
+                            "git -C /x stash show -p stash@{0} -- tests/a.test.ts", "git stash list; cat tests/a.test.ts .sddpp/active.json"):
+                with self.subTest(command=command):
+                    self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for command in ("git stash push tests/a.test.ts", "git stash -- tests/a.test.ts", "git stash pop; cat tests/a.test.ts", "git stash; cat tests/a.test.ts",
+                        "git stash list; git stash pop; cat tests/a.test.ts", "git stash push -m list tests/a.test.ts", "git stash list-x tests/a.test.ts",
+                        "git stash show -p --output=tests/a.test.ts", "git stash show -p --outp tests/a.test.ts", "git stash show -p > tests/a.test.ts",
+                        "git stash apply; cat .sddpp/active.json"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 2)
+
     def test_git_writing_its_output_to_a_file_is_a_write(self):
         root = self.project({"slice": "SL-002", "phase": "green"})
         for command in ("git diff --output=tests/a.test.ts HEAD HEAD", "git log -1 --output tests/a.test.ts", "git -C /x show --outpu=tests/a.test.ts HEAD",
@@ -96,6 +111,45 @@ class GuardTest(unittest.TestCase):
         for command in ("git log --oneline -- tests/a.test.ts", "git diff --output-indicator-new=x -- tests/a.test.ts"):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+
+    def test_what_grep_searches_for_is_not_a_redirection(self):
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for command in (r"grep -c '^<<<<<<<\|^>>>>>>>' .sddpp/map/map.md; cat .sddpp/active.json", "cat tests/a.test.ts | grep '=>' | head -3", "f=x; echo \"same $f\"; grep '=>' tests/a.test.ts", 'cat tests/a.test.ts; grep ">" x'):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        for command in ("grep '>' x > tests/a.test.ts", "bash -c 'true; grep a '\">\"' tests/a.test.ts'", "echo \\'; grep '; echo x > tests/a.test.ts; echo '",
+                        "cat <<E\n'\nE\ngrep '\necho x > tests/a.test.ts\necho '", "echo # '\ngrep '\necho x > tests/a.test.ts #'", "echo \"$(echo '\"')\"; grep '; echo x > tests/a.test.ts; '",
+                        "echo $'\\''; grep '; echo x > tests/a.test.ts; echo '", "greppy 'x > tests/a.test.ts'",
+                        # quotes that a hasty reading would pair the other way round, so that the redirection looked like grep's pattern
+                        "echo \\' '; grep ' > tests/a.test.ts ''", "cat <<E\n'\nE\necho '; grep ' > tests/a.test.ts ''", "echo # '\necho '; grep ' > tests/a.test.ts ''",
+                        "echo \\' '; grep ' > tests/a.test.ts \\'", "cat <<E\n'\nE\necho '; grep ' > tests/a.test.ts; cat <<E\n'\nE",
+                        "echo # '\necho '; grep ' > tests/a.test.ts # '",
+                        "echo $'\\'' '; grep ' > tests/a.test.ts ''", "echo \"$(echo \"'\")\" '; grep ' > tests/a.test.ts \"$(echo \"'\")\"",
+                        "echo \"${x:-\"'\"}\" '; grep ' > tests/a.test.ts \"${x:-\"'\"}\"", "rg --pre 'tee tests/a.test.ts' x"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 2)
+
+    def test_reading_a_page_of_ppcs_folder_loads_no_code(self):
+        root, guide = self.project(), "/x/pp-suite/abc/tools/ppc/vendor/floorplan/references/writing-descriptions.md"
+        script = "python3 - <<'EOF'\nimport json,glob\nprint(json)\nEOF"
+        for command in (f"sed -n 1,60p {guide}; {script}", f"{script}\ncat {guide} | head -40", f"cat {guide}\n{script}"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        for command in (f"cat {guide}; node -e \"import('/x/tools/ppc/src/lifecycle.mjs')\"", "node -e \"import('/x/tools/ppc/a.md'.replace('a.md','src/lifecycle.mjs'))\"",
+                        "node -e \"import('/x/tools/ppc/a.md/../src/lifecycle.mjs')\"", "cd /x/tools/ppc && node -e \"import('./src/lifecycle.mjs')\"",
+                        "node -e \"import(process.argv[1].replace('a.md','src/lifecycle.mjs'))\" /x/tools/ppc/a.md",
+                        "node -e \"import(process.argv[2].replace('a.md','src/lifecycle.mjs'))\" cat /x/tools/ppc/a.md",
+                        "ls /x/tools/ppc/a.md /x/tools/ppc/src; node -e \"import(x)\"",
+                        "P=/x/tools/ppc/a.md node -e \"import(process.env.P)\"", "cat /x/tools/ppc/a.md | node -e \"import(x)\""):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 2)
+
+    def test_the_refusal_of_an_approval_says_how_to_write_text_that_names_one(self):
+        command = "python3 - <<'EOF'\nopen('.sddpp/audit-input.json','w').write('read again with ppc reread')\nEOF"
+        for data in (payload("Bash", command=command), in_mode("auto", "Bash", command=command)):
+            code, message = guard.decide(data, self.project())
+            self.assertIn(code, (2, guard.ASK), "a script may run what it names, so it is still stopped")
+            self.assertIn("Write tool", message)
 
     def test_many_options_are_read_quickly(self):
         import time

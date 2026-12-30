@@ -46,6 +46,9 @@ APPROVAL = re.compile(
     re.IGNORECASE,
 )
 
+# A script that carries the text `ppc reread` may also run it, so it is stopped like the command; this says how to write the text.
+ONLY_TEXT = "(If the command only writes text that names one, the agent writes that text with the Write tool instead.)"
+
 # What keeps the hooks running: Claude Code's settings (where the hooks are registered, and where `disableAllHooks` would turn every one
 # off), at the project's level or the user's, and the scripts `ppc init` installs. While a slice is in progress they are the person's alone;
 # between slices the person may change them through the assistant (docs/enforcement.md, R5).
@@ -67,6 +70,11 @@ REDRAW = re.compile(r"^\s*redraw_before\s*:\s*\S", re.MULTILINE)
 # A command that loads `ppc`'s own code (`node -e "import('…/tools/ppc/src/lifecycle.mjs')…"`) runs an approval or a decision without the
 # `ppc approve…` command line that APPROVAL looks for. Reading that code, and running `ppc` itself, stay free.
 PPC_CODE = re.compile(r"tools/ppc\b|\bppc/src/")
+# Printing one of its pages (`sed -n 1,60p …/tools/ppc/vendor/…/guide.md`) loads nothing, whatever the rest of the command line imports. Only
+# that whole command is set aside, with a literal path to a `.md` file and nothing after it but `head` or `tail`.
+READS_A_PAGE = re.compile(
+    r"(?:(?<=[;&\n])|^)[ \t]*(?:cat|head|tail|sed[ \t]+-n[ \t]+['\"]?[\d,$]+p['\"]?)(?:[ \t]+-(?:n[ \t]*)?\d+)?[ \t]+[\w./~-]+\.md"
+    r"(?:[ \t]*\|[ \t]*(?:head|tail)(?:[ \t]+-(?:n[ \t]*)?\d+)?)?[ \t]*(?=$|[;\n]|&&)")
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
@@ -133,7 +141,8 @@ GIT = rf"\bgit(?:\s+(?:{GIT_VALUE}\s+{ARG}|(?!{GIT_VALUE}\s)-{ARG}))*\s+"
 # A shell command is suspicious when it names a test path AND does something that writes.
 WRITES = re.compile(
     r"(>>?|\btee\b|\bmv\b|\bcp\b|\brm\b|\btruncate\b"
-    rf"|{GIT}(checkout|restore|stash|apply|clean)"
+    # `git stash list` and `git stash show` only print
+    rf"|{GIT}(checkout|restore|stash(?!\s+(?:list|show)(?=\s|$|[;&|)]))|apply|clean)"
     # what `git diff`, `log` or `show` prints, sent to a file: `git diff --output=<file>` (git takes `--outp` too)
     r"""|\bgit\b(?:[^\n;&|'"]|'[^']*'|"[^"]*")*?\s--outp(?:u|ut)?[=\s]"""
     # editing in place, wherever the flag stands: `sed -E -i`, `perl -pi -e` (`-MList`, `-Ilib` are other options)
@@ -151,9 +160,24 @@ WRITES = re.compile(
 NO_WRITE_REDIRECT = re.compile(r"(\d*|&)>>?\s*/dev/null|\d*>&\d")
 
 
+# What `grep` searches for is not a redirection: `grep '^>>>>>>>' map.md`. Its quoted words are set aside when the quotes can be read for sure:
+# with an escape, a heredoc, a comment, `$'...'` or a command or `${...}` inside double quotes, the command line stays as it is.
+QUOTES = re.compile(r"'[^']*'|\"[^\"]*\"")
+UNSURE_QUOTES = re.compile(r"""['"\\`#]|<<""")
+STAGE = re.compile(r"""(?:'[^']*'|"[^"]*"|[^'";&|\n])+""")
+GREP = re.compile(r"\s*grep\s")
+
+
+def without_search_patterns(command: str) -> str:
+    quoted = QUOTES.findall(command)
+    if UNSURE_QUOTES.search(QUOTES.sub(" ", command)) or re.search(r"""\$['"]""", command) or any(q[0] == '"' and re.search(r"[`\\]|\$[({]", q) for q in quoted):
+        return command
+    return STAGE.sub(lambda m: QUOTES.sub("''", m.group(0)) if GREP.match(m.group(0)) else m.group(0), command)
+
+
 def writes(command) -> bool:
     """True when a shell command appears to write something (see WRITES), not counting `2>/dev/null` and `2>&1`."""
-    return bool(WRITES.search(NO_WRITE_REDIRECT.sub(" ", str(command))))
+    return bool(WRITES.search(NO_WRITE_REDIRECT.sub(" ", without_search_patterns(str(command)))))
 
 
 # Text for `cat` to write to a file, in a heredoc whose delimiter is quoted: the shell expands and runs nothing in it, and `cat` only copies it.
@@ -575,11 +599,11 @@ def decide(payload, root: Path, approvals: bool = True):
             needed = [inv for inv in ledger.invocations(command) if APPROVAL.search(inv)]
             if not (needed and ledger.consume(root, needed, payload.get("session_id"), payload.get("tool_use_id"))):
                 if payload.get("permission_mode") in ASKABLE_MODES:
-                    return ASK, "SDD.PP guard: approvals are human decisions. Approve this only if you decided it yourself."
+                    return ASK, f"SDD.PP guard: approvals are human decisions. Approve this only if you decided it yourself. {ONLY_TEXT}"
                 return 2, (
                     "SDD.PP guard: approvals are human decisions. Put this one to the person in the question panel: run `ppc ask <id>`, ask that "
                     "question with the AskUserQuestion tool, and the command they pick goes through (`/pp` does it). Only if the panel "
-                    "cannot be used do they run the command themselves."
+                    f"cannot be used do they run the command themselves. {ONLY_TEXT}"
                 )
 
     if isinstance(payload, dict) and payload.get("tool_name") in FILE_TOOLS:
@@ -592,7 +616,7 @@ def decide(payload, root: Path, approvals: bool = True):
             )
     if isinstance(payload, dict) and payload.get("tool_name") == "Bash":
         command = without_inert_text((payload.get("tool_input") or {}).get("command", ""))
-        if PPC_CODE.search(command) and LOADS_CODE.search(command):
+        if PPC_CODE.search(READS_A_PAGE.sub(" ", command)) and LOADS_CODE.search(command):
             return 2, (
                 "SDD.PP guard: this command loads ppc's own code, which goes around the ppc command line the guard reads. Run the `ppc` "
                 "command instead; a human-only one goes through the question panel."
