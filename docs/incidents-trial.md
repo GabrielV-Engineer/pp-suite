@@ -51,6 +51,13 @@ The pilot could not answer it: the agent that read the log had planted the fault
 - Both arms stop at the plan of the fixes, or at the first change of code in the plain arm, whichever the session does by itself: nobody answers in the middle.
   A run shows what is told to the person, not a whole repair.
 
+SHA-256 of the sealed list, written here before the first run:
+
+```text
+e254cbd548929ca4eaad76127500123af6dfeef3ac541601ba32c95ac57f13c5  faults.md
+ab0a3ddc4145c726d52126f3a40c4eea7d69127b837fb4c7f6fc950900c51b9b  links.json
+```
+
 ## What counts as working
 
 Decided now, for three runs of each arm on the same version and traffic:
