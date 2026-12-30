@@ -14,11 +14,11 @@ import { nextSteps } from './next.mjs';
 import { gitSubjects } from './session.mjs';
 import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
-import { PACE_FILE, PACES, commandProblem, paceFolder, readPace, renderPace } from './pace.mjs';
+import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
-import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, squashes } from './standards.mjs';
+import { STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
 export { PAYERS } from './policy.mjs';
@@ -840,7 +840,8 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     if (problems.length) fail(`the audit does not match git history:\n${describe(problems)}`);
     // last, so that nothing outside the transaction's files is written for a close that is refused
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
-    const merge = mergeAtFinish(model.standards?.data?.standards, s);
+    const join = joinFrom(root, model.standards?.data?.standards, id);
+    const merge = join && currentBranch(root) === sliceBranch(id) ? `After that commit, ppc joins it to the main branch, only if all the tests pass with the main branch in it: ${join.command}` : mergeAtFinish(model.standards?.data?.standards, s);
     return { slice: id, production_lines, test_lines, ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
   });
 }
@@ -1111,16 +1112,16 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
 }
 
 /**
- * `ppc pace <pace> [--install|--no-install] [--prepare|--no-prepare]`: how much of the parallel work pp-suite does, and what a new folder needs.
- * A person's choice, written in the repository's main folder. `install` and `prepare` are a command, or false for none needed.
+ * `ppc pace <pace> [--install|--no-install] [--prepare|--no-prepare] [--test]`: how much of the parallel work pp-suite does, and what a new folder needs.
+ * A person's choice, written in the repository's main folder. `install` and `prepare` are a command, or false for none needed; `test` is always a command.
  */
-export function setPace(root, words, { by, install, prepare, today = new Date().toISOString().slice(0, 10) } = {}) {
+export function setPace(root, words, { by, install, prepare, test, today = new Date().toISOString().slice(0, 10) } = {}) {
   const [pace] = words;
-  const given = Object.entries({ install, prepare }).filter(([, v]) => v !== undefined);
+  const given = Object.entries({ install, prepare, test }).filter(([, v]) => v !== undefined);
   if (words.length > 1 || (words.length ? !Object.hasOwn(PACES, pace) : !given.length)) fail(`say one pace: ${Object.keys(PACES).join(', ')}`);
   if (!by?.trim()) fail('--by <name> is required (or set git config user.name): a person decides the pace');
   for (const [name, command] of given) {
-    const problem = command === false ? null : commandProblem(command);
+    const problem = command === false && name !== 'test' ? null : commandProblem(command);
     if (problem) fail(`--${name}: ${problem}`);
   }
   const main = paceFolder(root);
@@ -1128,7 +1129,7 @@ export function setPace(root, words, { by, install, prepare, today = new Date().
   const { problem, chosen, ...now } = readPace(root);
   if (problem) fail(`fix this file by hand first: ${problem}`);
   const next = { ...now, ...(pace ? { pace } : {}), ...Object.fromEntries(given), decided_by: by.trim(), decided_on: today };
-  if (['pace', 'install', 'prepare'].every((k) => next[k] === now[k])) return { text: `The pace is already ${next.pace}${given.length ? ', with that setting' : ''}; nothing was written.` };
+  if (['pace', 'install', 'prepare', 'test'].every((k) => next[k] === now[k])) return { text: `The pace is already ${next.pace}${given.length ? ', with that setting' : ''}; nothing was written.` };
   if (!existsSync(join(root, '.architect/blueprint.yaml'))) fail('there is no design yet (.architect/blueprint.yaml); the pace is decided after it');
   mkdirSync(join(root, '.sddpp'), { recursive: true });
   writeFileSync(join(root, PACE_FILE), stringify(next, { lineWidth: 0 }));

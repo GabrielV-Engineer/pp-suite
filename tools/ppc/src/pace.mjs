@@ -4,8 +4,9 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { howJoined, sliceBranch } from './standards.mjs';
 import { schemaFindings } from './validate.mjs';
-import { otherWorktrees } from './worktrees.mjs';
+import { isAncestor, mainBranch, otherWorktrees } from './worktrees.mjs';
 
 export const PACE_FILE = '.sddpp/parallel.yaml';
 export const PACES = {
@@ -35,11 +36,18 @@ export function readPace(root) {
   return { chosen: true, ...data };
 }
 
+/** How the chat of a slice's own folder joins it: { main, command, joined }, or null when a person or a pull request does. */
+export function joinFrom(root, list, id) {
+  const main = paceFolder(root);
+  if (main === root || howJoined(list) !== 'here' || readPace(root).pace === 'manual') return null;
+  return { main, command: `cd "${main.replace(/["$`\\]/g, '\\$&')}" && ppc parallel finish ${id} --keep-folder`, joined: isAncestor(root, `refs/heads/${sliceBranch(id)}`, `refs/heads/${mainBranch(root)}`) };
+}
+
 // what each later part of the plan builds is taken out of this note
-const NOT_YET = 'So far it proposes the slices and prepares the folders (ppc parallel); joining them, and opening the chats, is still by hand.';
+const NOT_YET = 'So far it proposes the slices, prepares the folders and joins them (ppc parallel); opening the chats is still by hand.';
 const setting = (name, value) => (value === undefined ? '' : `${name}: ${value === false ? 'nothing to run' : value}\n`);
 
-export const renderPace = ({ pace, install, prepare, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${pace === 'manual' ? '' : `${NOT_YET}\n`}${setting('Dependencies of a new folder', install)}${setting('Port and database of a new folder', prepare)}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
+export const renderPace = ({ pace, install, prepare, test, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${pace === 'manual' ? '' : `${NOT_YET}\n`}${setting('Dependencies of a new folder', install)}${setting('Port and database of a new folder', prepare)}${setting('All the tests', test)}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
 
 /** The question that changes it: the paces it does not have, each with its command. */
 export function askPace(root) {
@@ -64,11 +72,22 @@ export function commandProblem(command) {
   return /^[^\r\n"$`\\!]{2,300}$/.test(command) ? null : 'a command is one line of 2 to 300 characters, without " $ ` \\ or !; put a longer one in a script of the project, such as sh scripts/prepare-folder.sh';
 }
 
-/** What a new folder needs, one question each. `command` is the one proposed: from the lock files for `install`, from the agent for `prepare`. */
+/** The project's own script for its tests, or null. */
+export function testFromPackage(root) {
+  try {
+    const script = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.test;
+    return script && !/no test specified/.test(script) ? 'npm test' : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a folder needs, one question each. `command` is the one proposed: from the project's files for `install` and `test`, or from the agent. */
 export function askFolder(id, command) {
   const words = {
     install: { question: 'How does a new folder of this project get its dependencies?', header: 'Dependencies', why: 'git does not copy them, so without them the tests fail there. The command runs in each folder that ppc parallel start makes.', none: 'Nothing to install' },
     prepare: { question: 'How does a new folder get a port and a local database of its own?', header: 'Folder setup', why: 'folders share them, so two copies of the app can clash. The command runs in each new folder, with PP_FOLDER_NUMBER (1 to 3), PP_SLICE and PP_MAIN_FOLDER to work from.', none: 'It needs none' },
+    test: { question: 'Which command runs all the tests of this project?', header: 'All the tests', why: 'ppc parallel finish runs it in the slice\'s folder, with the main branch in it, and joins the slice only if it ends well.' },
   }[id];
   return { questions: [{
     question: `${words.question} Why: ${words.why}`,
@@ -76,7 +95,7 @@ export function askFolder(id, command) {
     multiSelect: false,
     options: [
       ...(command ? [{ label: `Run this — ppc pace --${id} "${command}"`, description: 'Recorded in .sddpp/parallel.yaml with your name and the date' }] : []),
-      { label: `${words.none} — ppc pace --no-${id}`, description: 'Recorded, and it is not asked again' },
+      words.none ? { label: `${words.none} — ppc pace --no-${id}`, description: 'Recorded, and it is not asked again' } : { label: 'I join them by hand', description: 'Nothing is recorded: ppc joins nothing without the tests' },
       { label: 'Not yet', description: 'Nothing is decided; to name another command, choose Other' },
     ],
   }] };
