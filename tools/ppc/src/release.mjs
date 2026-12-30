@@ -84,8 +84,14 @@ function debt(model, warnings) {
   const live = model.debt.flatMap((d) => d.data.entries).filter((e) => LIVE_DEBT.has(e.status));
   const at = (level) => live.filter((e) => e.cost_of_delay?.level === level);
   const high = at('high');
-  const lower = ['medium', 'low'].map((l) => [at(l).length, l]).filter(([n]) => n);
-  if (lower.length) warnings.push(`Debt with a lower cost of waiting: ${lower.map(([n, l]) => `${n} ${l}`).join(', ')}`);
+  const lower = ['medium', 'low'].flatMap((l) => at(l));
+  if (lower.length) {
+    warnings.push(`Debt with a lower cost of waiting: ${['medium', 'low'].filter((l) => at(l).length).map((l) => `${at(l).length} ${l}`).join(', ')}`);
+    // when it falls due is free text ("before the site is online"), so it is shown for the person to judge and never interpreted
+    const line = (s) => String(s).replace(/\s+/g, ' ').trim();
+    for (const e of lower.slice(0, NAMED)) warnings.push(`${e.id} (${e.cost_of_delay.level}${e.status === 'scheduled' && e.paid_by ? `, ${e.paid_by} pays it` : ''}), due: ${line(e.trigger)}`);
+    if (lower.length > NAMED) warnings.push(`and ${lower.length - NAMED} more in .sddpp/debt.yaml`);
+  }
   return high.length
     ? { topic: 'Technical debt', state: 'blocks', text: `${plural(high.length, 'entry', 'entries')} with a high cost of waiting: ${some(high.map((e) => (e.status === 'scheduled' && e.paid_by ? `${e.id} (${e.paid_by} pays it)` : e.id)))}`, command: `ppc show ${high[0].id}` }
     : { topic: 'Technical debt', state: 'ok', text: 'nothing with a high cost of waiting is unpaid', command: null };
