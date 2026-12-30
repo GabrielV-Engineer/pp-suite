@@ -2,7 +2,7 @@
 // through mutation.mjs, in a checkout where nothing was installed.
 
 import { execFileSync } from 'node:child_process';
-import { isGeneratedPath, isTestPath } from './testpaths.mjs';
+import { isDocumentation, isGeneratedPath, isTestPath } from './testpaths.mjs';
 
 const SHA = /^[0-9a-f]{7,40}$/;
 /** Contract bookkeeping is neither code nor tests: it is never measured and never trips C02/C03. */
@@ -42,11 +42,16 @@ export function allPaths(root, full) {
   return git(root, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', '--no-renames', '-z', full]).split('\0').filter(Boolean);
 }
 
-/** What one commit changed, or null if it does not exist. `generated` and `tests` are the globs the blueprint declares. */
-export function measure(root, sha, generated = [], tests = []) {
+/**
+ * What one commit changed, or null if it does not exist. `generated`, `tests` and `claimed` (the components' files) are the globs the
+ * blueprint declares. Documentation no component claims has its own count.
+ */
+export function measure(root, sha, generated = [], tests = [], claimed = []) {
   const full = resolve(root, sha);
   if (!full) return null;
   const files = changes(root, full, generated);
   const lines = (list) => list.reduce((sum, f) => sum + f.lines, 0);
-  return { full, files, production_lines: lines(files.filter((f) => !isTestPath(f.path, tests))), test_lines: lines(files.filter((f) => isTestPath(f.path, tests))) };
+  const rest = files.filter((f) => !isTestPath(f.path, tests));
+  const documentation_lines = lines(rest.filter((f) => isDocumentation(f.path, claimed)));
+  return { full, files, production_lines: lines(rest) - documentation_lines, test_lines: lines(files) - lines(rest), documentation_lines };
 }

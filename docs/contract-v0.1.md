@@ -279,7 +279,9 @@ of the repository the project lives in, for every slice that has an audit:
   (`C04`). Contract bookkeeping (`.sddpp/`, `.architect/`), generated lockfiles (`package-lock.json`, `uv.lock`, `Cargo.lock` and
   the other well-known names) and the globs in `budgets.generated_paths` (for a lock the project writes itself, such as `models.lock.json`,
   or a cache folder; `*` stays inside one folder and `**` crosses folders) are neither measured nor checked, and mutation testing
-  leaves them out. **Only `production_lines` counts against the budget** (`max_slice_production_lines` in the
+  leaves them out. Documentation (`.md`, `.markdown`, `.rst`, `.adoc`) that no
+  component claims in its `paths` is not production code either, and `ppc finish` reports its lines apart; an audit written before 2026-12-30,
+  which counted it, stays valid. **Only `production_lines` counts against the budget** (`max_slice_production_lines` in the
   blueprint): a slice may carry large tests, but then `test_lines` tells the reviewer how much there is to read;
 - a test file is one whose path has a well-known name (`tests/`, `*.test.*`, `*.spec.*`, `test_*` and the like) or matches a glob of
   `test_paths` in the blueprint, for a project that names its tests another way (`e2e/**`, `**/*.feature`). The globs are added to the
