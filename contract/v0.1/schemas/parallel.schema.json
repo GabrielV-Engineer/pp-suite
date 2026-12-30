@@ -10,6 +10,7 @@
     "pace": { "enum": ["manual", "assisted", "automatic"], "description": "manual: the person makes the folders, opens the chats and joins the work. assisted: pp-suite proposes the slices, prepares the folders and joins them. automatic: it also launches the chats." },
     "install": { "$ref": "#/$defs/command", "description": "Installs the dependencies in a new folder; false when there is nothing to install." },
     "prepare": { "$ref": "#/$defs/command", "description": "Gives a new folder its own port, database or whatever two copies of the project would share; false when it needs none." },
+    "test": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Runs all the tests of the project. `ppc parallel finish` joins nothing without it." },
     "decided_by": { "type": "string", "minLength": 1 },
     "decided_on": { "type": "string", "format": "date" }
   },

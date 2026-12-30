@@ -211,12 +211,17 @@ export const keepRef = (id) => `${KEEP_REFS}/${id}`;
 export const byPullRequest = (list) => branchChoice(list) === 'branch-per-slice-pr';
 export const squashes = (list) => branchChoice(list) === 'branch-per-slice-squash';
 
+/** How a slice gets to the main branch: `request` or `squash` (a pull request), `custom` (the person's own words), or `here`, with a merge on this machine. */
+export const customGit = (list = []) => list.find((s) => s.id === 'git' && s.decision === 'adopt' && s.choice === CUSTOM)?.details;
+export const howJoined = (list) => (byPullRequest(list) ? 'request' : squashes(list) ? 'squash' : customGit(list) !== undefined ? 'custom' : 'here');
+/** The subject of a slice's merge commit. The title goes into a shell command between double quotes. */
+export const mergeSubject = ({ id, title }) => `merge(${id}): ${String(title ?? '').replace(/["`$\\!]/g, '').replace(/\s+/g, ' ').trim()}`;
+
 /** What `ppc finish` says about bringing the slice to the main branch, or undefined without a branch per slice. */
 export function mergeAtFinish(list, { id, title }) {
   const choice = branchChoice(list);
   if (!choice) return undefined;
-  // the title goes into a shell command between double quotes
-  const subject = `merge(${id}): ${String(title ?? '').replace(/["`$\\!]/g, '').replace(/\s+/g, ' ').trim()}`;
+  const subject = mergeSubject({ id, title });
   if (choice === 'branch-per-slice-squash') return `After that commit: git push origin ${sliceBranch(id)} ${keepRef(id)}, and a pull request squashed under the title "${subject}" (a title such as build(${id}) would name code the audit does not list, C10). Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
   if (choice === 'branch-per-slice-pr') return `After that commit: push it and run /pp-pr ${id}, which puts the slice's audit in the pull request from ${sliceBranch(id)}, titled "${subject}" (it opens the request if there is none), and asks the person whether to merge it with a merge commit. Start the next slice from the main branch once it is merged: until then the main branch does not know this one is closed`;
   return `After that commit, on the main branch: git merge --no-ff ${sliceBranch(id)} -m "${subject}"`;

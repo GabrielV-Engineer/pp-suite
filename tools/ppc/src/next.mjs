@@ -307,6 +307,13 @@ function stepsOf(model, subjects, errors, facts) {
     ]);
   }
 
+  // The same in the folder of a slice that ppc joins (docs/parallel-plan.md, PAR-11): what comes next is in the main folder.
+  if (facts.join) {
+    const { slice, main, command, joined } = facts.join;
+    if (joined) return result(`${slice} is closed and joined to the main branch. Nothing is left to do in this folder: close this chat, and go on in ${main}.`, []);
+    return result(`${slice} is closed and waits to be joined to the main branch.`, [{ who: 'agent', what: 'Join it on this machine, only if all the tests pass with the main branch in it; nothing is pushed', command }]);
+  }
+
   // what another worktree of the clone has open or closed is not offered here: `ppc start` would refuse it
   const free = (s) => !unfinished(s, byId).length && !facts.elsewhere?.has(s.id);
   const ready = live.find((s) => s.status === 'ready' && free(s));
@@ -350,7 +357,8 @@ export function renderNext(next, { suggest = true } = {}) {
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
   if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
-  if (next.parallel) out.push('Can go side by side, each in a folder of its own:', `  ${next.parallel.group.join(', ')}`, `      ${next.parallel.command}`, '');
+  if (next.parallel?.finish) out.push('Closed in a folder of its own; once its chat is closed, join it and clear up:', ...next.parallel.finish.map((id) => `  ${id}\n      ppc parallel finish ${id}`), '');
+  if (next.parallel?.group) out.push('Can go side by side, each in a folder of its own:', `  ${next.parallel.group.join(', ')}`, `      ${next.parallel.command}`, '');
   if (next.answered?.length) {
     const time = (at) => new Date(at * 1000).toTimeString().slice(0, 5);
     out.push('Answered in the panel but not carried out:', ...next.answered.map((a) => `  ${a.decision.id ?? a.decision.type}: "${a.label.split(' — ')[0]}" at ${time(a.at)}, ${a.fresh ? 'still valid: run it now' : 'expired: ask again'}\n      ${a.command}`), '');

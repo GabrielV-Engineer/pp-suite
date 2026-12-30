@@ -133,7 +133,7 @@ work up, and "later" is always an answer.
 ## Pace of the parallel work (`.sddpp/parallel.yaml`)
 
 Optional: no file is the `manual` pace. It says how much of the work with several slices at once pp-suite does (`parallel.schema.json`): `manual`, `assisted` or `automatic`, with who
-decided it and when. So far `assisted` and `automatic` do the same: `ppc parallel` proposes slices and prepares their folders; the rest is
+decided it and when. So far `assisted` and `automatic` do the same: `ppc parallel` proposes slices, prepares their folders and joins them; opening the chats is
 still by hand ([plan](parallel-plan.md#three-paces)). `ppc pace` reads it and `ppc pace <pace>` changes it. It is a
 person's choice, so the guard asks for their answer (`ppc ask pace`) and refuses any other write to the file. With several worktrees, the file of the repository's main folder is the one
 that counts. A file the contract rejects is an error, and is read as `manual`.
@@ -142,6 +142,8 @@ It also holds what a new folder needs: `install`, the command for its dependenci
 Both run in the new folder with `PP_FOLDER_NUMBER` (from 1), `PP_SLICE` and `PP_MAIN_FOLDER`. A command is one line without `"`, `$`, `` ` ``, `\` or `!`, which a shell would change on
 the way from the panel: a longer one goes in a script of the project. `ppc parallel start` notes the slice, the number and whether the folder is ready in git's own folder for that worktree,
 never in the project.
+
+`test` is the command that runs all the tests. `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
 
 ## Tools (`.sddpp/tools.yaml`)
 

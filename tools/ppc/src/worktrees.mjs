@@ -41,6 +41,29 @@ export function writeFolderRecord(folder, record) {
   writeFileSync(path, `${JSON.stringify(record)}\n`);
 }
 
+/** The branch every slice starts from and is joined to, or null when git does not say which it is. */
+export function mainBranch(root) {
+  const ask = (...args) => {
+    try {
+      return git(root, args).trim();
+    } catch {
+      return '';
+    }
+  };
+  const remote = ask('symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD').replace(/^origin\//, '');
+  return [remote, 'main', 'master'].find((b) => b && ask('rev-parse', '--verify', '--quiet', `refs/heads/${b}`)) ?? null;
+}
+
+/** Whether commit `a` is in the history of `b`. */
+export function isAncestor(root, a, b) {
+  try {
+    git(root, ['merge-base', '--is-ancestor', a, b]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const field = (text, name) => new RegExp(`^${name}:\\s*["']?([\\w-]+)`, 'm').exec(text)?.[1];
 
 /**
