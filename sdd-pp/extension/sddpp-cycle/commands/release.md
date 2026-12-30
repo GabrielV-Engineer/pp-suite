@@ -56,7 +56,8 @@ It takes the closed slices to the people who use the project, with the project's
    the AskUserQuestion tool, as printed. Run exactly the command they picked. It can take minutes: give it a long timeout, or run it in the background and
    wait for it to end; do not start another. "Not yet": stop.
    If `ppc` refuses, it says why and nothing was deployed.
-5. **After.** The practice says what to look at. Read the errors since the deploy, compare them with those of before, and tell the person
+5. **After.** The practice says what to look at. If the project has a command that lists its errors, run `ppc incidents`: it says which are new with
+   this version, and `/pp-incidents` puts them to the person. Otherwise read the errors since the deploy and compare them with those of before. Tell the person
    what you looked at, what you found and what nobody looked at.
    - Nothing new: go to step 7.
    - Something new: say who it affects and how badly by the practice. If it is urgent, step 6. If not, propose a `fix` slice or a debt entry; the

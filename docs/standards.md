@@ -331,6 +331,7 @@ people who use it. pp-suite has no hosting of its own and calls no service: it k
 | `verify_command` | says whether the version in service answers |
 | `rollback_command` | goes back to the previous version. It does not undo a change to a database |
 | `ready_command` | says whether the commit may be deployed, such as its CI being green |
+| `errors_command` | lists the errors in service as JSON, only reading ([incidents](incidents.md)) |
 
 - **The agent proposes the commands and a person records them.** `ppc ask production --deploy "<command>" ...` shows each one as it
   will run, and says so when there is no way back or no check. The guard refuses the fields from an agent.

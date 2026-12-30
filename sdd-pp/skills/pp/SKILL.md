@@ -36,6 +36,8 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    If `deploy` is there, this project has a command that deploys. With `urgent` true, what is in service is not certain: say it before
    anything else and ask whether to see to it now with `/pp-release`. Otherwise, say `deploy.why` once per run in a line and offer
    `/pp-release` when you stop; never run it in the middle of the work or without their yes.
+   If `incidents` is there, it is time to look at the errors in service, which only reads: say `incidents.why` in a line and run `/pp-incidents` now, before
+   the next step. With a slice in progress, do not stop its work for one that can wait: say it, and leave its question for when the slice closes.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a

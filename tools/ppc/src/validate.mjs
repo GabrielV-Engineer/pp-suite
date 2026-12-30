@@ -413,7 +413,8 @@ export function validateModel(model, { now = new Date() } = {}) {
   }
 
   // ── debt: T09, L05 ────────────────────────────────────────────
-  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), shortcut: (r) => sliceById.has(r), maturity: (r) => comps.has(r) };
+  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), shortcut: (r) => sliceById.has(r), maturity: (r) => comps.has(r), incident: () => true };
+  const unsettled = new Map(); // an incident is one thing to decide, so it has one entry that is not settled
   for (const df of debtFiles) {
     for (const e of df.data.entries) {
       const comp = comps.get(e.component);
@@ -423,6 +424,10 @@ export function validateModel(model, { now = new Date() } = {}) {
       }
       if (!new RegExp(`^DEBT-${comp.code}-\\d{3,}$`).test(e.id)) error('T09', df.file, `${e.id} must use prefix DEBT-${comp.code}-, the code of its component ${comp.id}`);
       if (!originOk[e.origin.type](e.origin.ref)) error('T09', df.file, `${e.id} has unknown ${e.origin.type} origin "${e.origin.ref}"`);
+      if (e.origin.type === 'incident' && ['proposed', 'open', 'scheduled'].includes(e.status)) {
+        if (unsettled.has(e.origin.ref)) error('T09', df.file, `${e.id} is about the same incident as ${unsettled.get(e.origin.ref)}, which is not settled`);
+        else unsettled.set(e.origin.ref, e.id);
+      }
       for (const other of e.also_affects ?? []) if (!comps.has(other) || other === comp.id) error('T09', df.file, `${e.id} also_affects invalid component ${other}`);
       if (e.paid_by) {
         const payer = sliceById.get(e.paid_by)?.data;

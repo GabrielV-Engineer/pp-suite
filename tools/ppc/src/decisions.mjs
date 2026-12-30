@@ -596,11 +596,11 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;
@@ -689,6 +689,14 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'Accepted for good: it is recorded and will not be paid'),
       choose('Drop it', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Discarded: a later decision covers it, or it was not a real debt'),
       { label: 'Keep it open', description: 'Nothing changes; it waits for a slice to pay it' },
+    ] }] };
+  }
+  if (debt?.status === 'proposed' && debt.origin?.type === 'incident') {
+    return { questions: [{ question: `${id} "${debt.title}" fails in service. What do we do?`, header: 'Incident', multiSelect: false, options: [
+      choose('Fix it', `ppc approve ${id}`, 'A fix slice is planned for it, with a test that reproduces it first; nothing is deployed without you'),
+      choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'It is recorded with its reason, and it is not brought up again'),
+      choose('It is not a fault', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Recorded as dropped, and it is not brought up again'),
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
   if (debt?.status === 'proposed') {

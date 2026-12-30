@@ -675,6 +675,7 @@ You do not need to say whether it is a bug, a design change or a new slice. That
 | `/pp-audit` | Records what was found and closes the slice | `/pp-audit` | 8 |
 | `/pp-pr` | Opens the slice's pull request, gets its checks green and asks you to merge it. Only with a pull request per slice | `/pp-pr SL-004` | 8 |
 | `/pp-release` | Puts what is closed in service with your click, looks at how it went and goes back if it failed. Only if you told pp-suite how your project deploys | `/pp-release` · `/pp-release back` | 14 |
+| `/pp-incidents` | Looks at the errors in service and asks you what to do with each new one. Only if you told pp-suite which command lists them | `/pp-incidents` | 14 |
 | `/pp-change` | Carries out a design change you accepted | `/pp-change CR-0004` | 9 |
 | `/pp-practices` | Changes how a kind of work is done | `/pp-practices tests` | 12 |
 | `/pp-red` | Strict cycle: writes the tests and stops | `/pp-red` | 12 |

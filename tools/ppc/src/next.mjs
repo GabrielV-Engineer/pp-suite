@@ -148,7 +148,7 @@ export function nextSteps(model, subjects, errors = [], facts = {}) {
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
-  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -356,6 +356,7 @@ export function renderNext(next, { suggest = true } = {}) {
   const inbox = inboxOf(next);
   if (inbox.length) out.push(`${inbox.length} ${inbox.length === 1 ? 'thing waits' : 'things wait'} for your look (${inboxSummary(inbox)}); none holds the work up. See them, oldest first:`, '      ppc inbox', '');
   if (suggest && next.deploy && !next.deploy.urgent) out.push(...production(next.deploy));
+  if (suggest && next.incidents) out.push(...production(next.incidents));
   if (next.changes.length) out.push('Design changes:', ...next.changes.map((a) => (a.command ? line(a) : `  ${a.what}`)), '');
   if (next.blocked.length) out.push('Blocked:', ...next.blocked.map((b) => `  ${b.slice} waits for ${b.waits_for.join(', ')}`), '');
   if (next.elsewhere?.length) out.push('In another worktree:', ...next.elsewhere.map((e) => `  ${e.slice} is ${stateWords(e.status)} in ${e.folder}`), '');
@@ -460,6 +461,8 @@ export function nextJson(next) {
     ...(next.parallel ? { parallel: next.parallel } : {}),
     // the production standard has a command that deploys: what waits, or that what is in service is not certain (`urgent`)
     deploy: next.deploy ?? null,
+    // the production standard has a command that lists the errors in service, and it is time to look
+    incidents: next.incidents ?? null,
     // every slice is done: /pp runs it and tells the person what is missing for production
     release_check: next.release ? RELEASE_CHECK : null,
     answered: (next.answered ?? []).map((a) => ({ decision: a.decision, command: a.command, label: a.label, at: a.at, fresh: a.fresh })),
