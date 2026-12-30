@@ -128,7 +128,9 @@ a command to type in a terminal. Instead:
    **Steps.** Run each command the card lists under "Steps", in its order, with the Skill tool (`/code-review low` is the skill
    `code-review` with the argument `low`). Fix what `/code-review` finds inside the slice, or record it as debt (step 4); `/simplify`
    edits only files of the slice's components; `/run` opens the app on the slice's screens and says what you saw. A step you did not
-   run, and why, is a deviation. ppc notes which ran and writes it into the audit (`steps`): do not write `steps` yourself. Never
+   run, and why, is a deviation. `/pp-pr` goes last, after every code commit of the audit; if you commit code after it, run it again.
+   What it fixed is in the audit: its commits in the list, and each red check with its cause in the deviations. If it stopped with CI red,
+   do not close the slice: tell the person. ppc notes which ran and writes it into the audit (`steps`): do not write `steps` yourself. Never
    run `/code-review` at `max` or `ultra`: those are the person's to ask for.
 6. Write the audit input as `.sddpp/audit-input.json`:
 
@@ -194,4 +196,5 @@ a command to type in a terminal. Instead:
 11. **Back to the main branch**, after the commit of step 10. If the main branch has commits this branch lacks (it was
    left in step 1, or it moved again since), merge it into this branch first and run the tests again: two slices can merge without a conflict and
    still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, do as in step 1.
-   Then, when `ppc finish` printed `merge`, do what it says. Pushing, and opening or merging a pull request, are the person's to ask for.
+   Then, when `ppc finish` printed `merge`, do what it says. Unless the card lists `/pp-pr` under "Steps", pushing, and opening
+   or merging a pull request, are the person's to ask for.

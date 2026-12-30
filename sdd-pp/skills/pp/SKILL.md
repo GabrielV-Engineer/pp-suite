@@ -35,7 +35,8 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    - **`human-step`**: tell the person what to do (for example The Architect's interview) and stop. Do not run it.
    - **`none`**: say what the headline says and stop. If `release_check` is not null, every slice is done: run it first and tell
      them what it says (below).
-3. Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed
+3. After `/pp-pr`, if the person did not merge the pull request, or it waits for something only they can do, stop: do not go back to
+   step 1, which would name it again. Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed
    (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice.
    Give them the list of files `ppc finish` printed, with every link, if the message that closed the slice did not already.
    When `map` in `ppc next --json` is not null, give its link, `[map](<map.page>)`, so they can see the project and what the
