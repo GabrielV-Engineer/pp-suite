@@ -8,6 +8,7 @@ import { validateModel } from '../src/validate.mjs';
 import { nextSteps, nextJson, renderNext } from '../src/next.mjs';
 import { reread, LifecycleError } from '../src/lifecycle.mjs';
 import { renderDecision, askFor } from '../src/decisions.mjs';
+import { behindDesign } from '../src/worktrees.mjs';
 import { CLI, repo } from './helpers.mjs';
 
 const slice = (dir, id) => loadProject(dir).slices.find((s) => s.data.id === id).data;
@@ -91,12 +92,12 @@ test('show reread: says what changed in the design and which slices were planned
   assert.equal(renderDecision(loadProject(repo(t).dir), 'reread'), null, 'nothing is behind');
 });
 
-test('ask reread: one option reads them all, and it names the exact command', (t) => {
+test('ask reread: one option reads them all, and its command names each slice', (t) => {
   const r = moved(t);
   const ask = askFor(loadProject(r.dir), 'reread');
   const q = ask.questions[0];
   assert.ok(q.header.length <= 12);
-  assert.deepEqual(q.options.filter((o) => o.label.includes(' — ppc ')).map((o) => o.label.split(' — ').at(-1)), ['ppc reread --all']);
+  assert.deepEqual(q.options.filter((o) => o.label.includes(' — ppc ')).map((o) => o.label.split(' — ').at(-1)), [`ppc reread ${behindDesign(loadProject(r.dir)).here.map((s) => s.data.id).join(' ')}`]);
   assert.ok(q.options.some((o) => !o.label.includes(' — ppc ')));
   assert.equal(askFor(loadProject(repo(t).dir), 'reread'), null);
 });

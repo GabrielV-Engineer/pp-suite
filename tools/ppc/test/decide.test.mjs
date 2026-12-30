@@ -350,12 +350,12 @@ test('ask: a change request is accepted or rejected, and a rejection carries its
   assert.deepEqual(withCommand(ask).map((o) => o.label.split(' — ').at(-1)), ['ppc decide-change CR-0001 --accept', 'ppc decide-change CR-0001 --reject --reason "rejected in the panel"']);
 });
 
-test('ask: the tests of a slice in red are approved with the command that has no id', (t) => {
+test('ask: the tests of a slice in red are approved with a command that names the slice and the commit the person saw', (t) => {
   const r = repo(t);
   start(r.dir, 'SL-001');
-  const ask = askFor(loadProject(r.dir), 'SL-001', { redFiles: ['tests/health.test.js'] });
+  const ask = askFor(loadProject(r.dir), 'SL-001', { redFiles: ['tests/health.test.js'], redHead: 'abc123def456' });
   assert.match(ask.questions[0].question, /tests\/health\.test\.js/);
-  assert.deepEqual(withCommand(ask).map((o) => o.label.split(' — ').at(-1)), ['ppc approve']);
+  assert.deepEqual(withCommand(ask).map((o) => o.label.split(' — ').at(-1)), ['ppc approve SL-001 --red abc123def456']);
 });
 
 test('ask: an unknown id, or one with nothing left to decide, has no question', (t) => {
