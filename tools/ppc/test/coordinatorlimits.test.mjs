@@ -103,4 +103,5 @@ test('folders the person made themselves do not raise how many chats work at onc
   assert.ok(await until(() => p.log().length === 1));
   await new Promise((r) => setTimeout(r, 2500));
   assert.equal(p.log().length, 1);
+  p.stop();
 });
