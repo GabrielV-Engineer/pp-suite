@@ -1,0 +1,77 @@
+# After the build: pull request, deploy and incidents
+
+pp-suite designs, builds and audits. It does not deploy, does not know what is in service and does not read errors. This page
+reports a pilot done by hand on 2026-12-29 and 2026-12-30, to learn what would be worth building. **Nothing on this page is a
+feature of pp-suite, except the one fix marked as done.**
+
+The pilot was a private copy of the ticket shop used in the documentation: a small web shop that runs in a container on one
+laptop, reached from that laptop only. One person, one agent, fictional data. It says nothing about a hosting platform, a team or
+real traffic.
+
+## What was done
+
+1. A change request brought deployment into a design that excluded it, and a slice built it: a command that puts one commit in
+   service, one that goes back, `/health` with the running commit, and a CI workflow for the project's own tests.
+2. The pull request was opened as a draft **before** the audit. A fault was pushed on purpose, CI went red, and an agent fixed it.
+3. Two incidents went through the whole cycle, each with an issue, a `fix` slice, a test that failed first, a pull request and a new
+   deploy:
+   - **The shop.** A fault planted on purpose: buyers whose name is one word paid and then got an error page.
+   - **The deploy commands.** A real fault, found by the code review of the first slice: after a failed redeploy of the same version,
+     going back gave a version older than the last good one.
+
+## What was seen
+
+| Question | Answer |
+|---|---|
+| Does fixing red CI before the audit work? | Yes, once. One commit of one line; the audit listed it. The rules it had to follow were in a file of the project, and it followed them |
+| Can `/steward` do it? | **No.** It did not start: the checkout sets a `PreToolUse` hook that could answer for a command, and the guard is one ([below](#steward-does-not-start-where-the-guard-is)) |
+| What does it instead? | An ordinary session: `gh` reads the checks and the `Monitor` tool waits for them. The guard stays on |
+| Did the tests catch the planted fault? | No. All 73 passed with it, and so did CI |
+| Did the health check catch it? | No. `/health` answered `ok` while 2 of 4 paid orders ended in an error page |
+| What did? | The container's log. Grouped by error and first line of the project's code, 2 errors became one entry that named the file and the line |
+| Did going back repair the service? | Yes. The affected orders were intact and opened again |
+| Did the error come back after the fix? | No, with the same purchases repeated on the fixed version |
+
+**What this does not show.** The agent that read the log had planted the fault, so finding it was not a blind test. The traffic was
+a script, and the shop is small enough to read its whole log.
+
+## `/steward` does not start where the guard is
+
+Claude Code's `/steward` watches a pull request and fixes its CI. It refuses to start when the project's `.claude/settings.json` has
+a hook that could approve commands, whatever the hook does. From its
+[troubleshooting page](https://code.claude.com/docs/en/ship-command-troubleshooting), read on 2026-12-29: "it doesn't start where a
+project's hook could approve commands".
+
+The guard is a `PreToolUse` hook on every tool. It has to see shell commands, so a narrower matcher does not help. **Do not remove
+the guard to use `/steward`**: it is what keeps approvals with the person, and a watch works while nobody looks. Moving the hook to
+the person's own settings was not tried; it would run in all their projects and each person would have to install it.
+
+## Friction found
+
+| Found | State |
+|---|---|
+| An addition cut from the design could never come back, not even with an accepted change request | **Done**: `restored_by` in `additions.yaml` (rules `X02`, `X03`, `X05`) |
+| Going back deletes the evidence: replacing the container removes its log | Open. Save the log before replacing a version |
+| A deploy check that asks only "do you answer?" misses errors in single pages | Open. Look at the errors after a deploy too |
+| The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
+| `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | Open. A draft pull request before the audit worked in three slices |
+| A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | Open |
+| `ppc finish` refuses the reason for an unused tool when the hook recorded nothing, and `W11` then warns that the reason is missing (seen in different slices) | Open |
+| `U06` asks for a screen when a slice adds an address without one, such as `/health` | Open |
+| An infrastructure behavior needs a capability in the design before a feature slice can deliver it | Open; perhaps right as it is |
+| `ppc init --update` needs a clean tree, while the workflow it writes depends on a decision not yet committed | Open |
+| A `fix` written three times measured 125 lines and changed 9 net: the size adds up the commits, not the result | Open; perhaps right as it is |
+
+A `fix` slice in its own worktree, while another was in progress, gave no trouble: main was merged in before the close and all the
+tests passed.
+
+## What it costs a person
+
+For the two incidents: two issues to read, two slices to approve, six new tests to read in two rounds, two debts to schedule and one
+to decide, and one permission to merge and deploy, given in advance. The deploy fix was rewritten twice because `/code-review low`
+found cases the first two versions left wrong.
+
+## What follows
+
+Planned, in this order, each a decision of its own ([roadmap](../ROADMAP.md#next)): the pull request and its CI, then the deploy,
+then incidents, and last watching without being asked.
