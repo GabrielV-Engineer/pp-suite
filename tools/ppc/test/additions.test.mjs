@@ -84,6 +84,43 @@ test('X02: a decision that is still standing is found too', () => {
   assert.ok(has(run(m), 'X02', 'error'));
 });
 
+// ── a cut that a later design change brings back ─────────────────
+// Found in the deploy pilot: a health check cut from the first version could never enter the design again, not even through a change
+// request the person accepted, because X03 went on asking for its non-goal and a decided addition cannot be decided again.
+const withRequest = (over, status) => {
+  const m = withAdditions([cut({ applied: true, affects: ['CAP-001'], restored_by: 'CR-0001', ...over })]);
+  m.changeRequests = status ? [{ file: '.sddpp/change-requests/CR-0001-x.md', data: { id: 'CR-0001', title: 'Bring it back', status, raised_by: 'design', blueprint_revision: 1, affects: {}, decided_by: 'owner' } }] : [];
+  return m;
+};
+
+test('restored_by: a cut brought back by a change request a person accepted asks for no non-goal and may be in the design', () => {
+  for (const status of ['accepted', 'applied']) {
+    const found = run(withRequest({}, status));
+    for (const rule of ['X02', 'X03', 'X05', 'SCHEMA']) assert.ok(!found.some((f) => f.rule === rule && f.file === '.architect/additions.yaml'), `${status}: ${rule}`);
+  }
+});
+
+test('restored_by: what comes back may have other ids than what was cut', () => {
+  assert.ok(!has(run(withRequest({ affects: ['CAP-099'] }, 'applied')), 'X05'));
+});
+
+test('X05: restored_by names a change request that exists and that a person accepted', () => {
+  assert.ok(has(run(withRequest({}, null)), 'X05', 'error'), 'no such request');
+  assert.ok(has(run(withRequest({}, 'open')), 'X05', 'error'), 'nobody accepted it yet');
+  assert.ok(has(run(withRequest({}, 'rejected')), 'X05', 'error'), 'a person said no');
+});
+
+test('X02, X03: a restored_by nobody accepted does not lift the cut', () => {
+  const found = run(withRequest({}, 'open'));
+  assert.ok(has(found, 'X02', 'error'));
+  assert.ok(has(found, 'X03', 'error'));
+});
+
+test('SCHEMA: only an applied cut can be brought back', () => {
+  assert.ok(has(run(withAdditions([addition({ restored_by: 'CR-0001' })])), 'SCHEMA', 'error'), 'pending');
+  assert.ok(has(run(withAdditions([cut({ applied: false, restored_by: 'CR-0001' })])), 'SCHEMA', 'error'), 'the cut was never applied');
+});
+
 test('X03: an applied cut must appear among the non-goals', () => {
   const m = withAdditions([cut({ applied: true, affects: [] })]);
   assert.ok(has(run(m), 'X03', 'error'));

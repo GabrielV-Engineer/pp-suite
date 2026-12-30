@@ -74,8 +74,8 @@ export const RULES = {
   W08: 'An unfinished slice depends on a slice it shares no component with, so the dependency may be only the planning order.',
   W09: 'An open debt entry was to be paid by a slice that closed without paying it, and no slice is to pay it now.',
   X01: 'An addition is still undecided (a warning while the design is drafted, an error once slices exist).',
-  X02: 'A cut addition was applied but something that only it justified is still in the design.',
-  X03: 'A cut addition was applied but the non-goal it becomes is not among the non-goals.',
+  X02: 'A cut addition was applied but something that only it justified is still in the design, and no accepted change request brought it back.',
+  X03: 'A cut addition was applied but the non-goal it becomes is not among the non-goals, and no accepted change request brought it back.',
   X04: 'An addition was decided to be cut but the cut was not applied (a warning while the design is drafted, an error once slices exist).',
   U01: 'The design has a frontend component and no interface document (.architect/ui.md).',
   U02: 'A capability the design puts in a frontend component has no screen in the interface document.',
@@ -99,7 +99,7 @@ export const RULES = {
   W14: 'A component that a closed slice reaches declares no paths, so ppc check-git cannot tell a slice that changes its files without listing it (C09).',
   W11: 'A slice closed after a tool was adopted for a role it called for, and its audit says the tool was not used with no reason, or has no account of it.',
   K03: 'The tools file exists, a role applies to a slice that is not closed (by what it touches), and the role has no decision.',
-  X05: 'An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated.',
+  X05: 'An addition points at something that does not exist (a design id, another addition it overlaps, or the accepted change request that brought it back), or its id is duplicated.',
   V01: 'A maturity file names a component the design does not have or is not named after its component, lists a candidate twice or in a file another component owns, or was written under a rubric version newer than this ppc.',
 };
 
@@ -511,13 +511,16 @@ export function validateModel(model, { now = new Date() } = {}) {
         ids.add(a.id);
         for (const other of a.overlaps ?? []) if (other === a.id || !model.additions.data.additions.some((x) => x.id === other)) error('X05', file, `${a.id} overlaps ${other}, which is not another addition`);
         const applied = a.decision === 'cut' && a.applied === true;
+        // a person cut it, and later accepted a design change that brings it back: the request is that second decision
+        const restored = a.restored_by !== undefined && crs.some((c) => c.data.id === a.restored_by && ['accepted', 'applied'].includes(c.data.status));
+        if (a.restored_by !== undefined && !restored) error('X05', file, `${a.id} says ${a.restored_by} brought it back, which is not a change request a person accepted`);
         if (a.decision === 'pending') (planned ? error : warn)('X01', file, `${a.id} is undecided: ${a.what}`);
         if (a.decision === 'cut' && !applied) (planned ? error : warn)('X04', file, `${a.id} was decided to be cut but the cut was not applied`);
-        if (applied) {
+        if (applied && !restored) {
           const left = (a.affects ?? []).filter((id) => standing.has(id));
           if (left.length) error('X02', file, `${a.id} is cut but ${left.join(', ')} is still in the design`);
           if (!bp.non_goals.some((g) => g.trim() === a.non_goal.trim())) error('X03', file, `${a.id} is cut but its non-goal "${a.non_goal}" is not among the non-goals`);
-        } else {
+        } else if (!applied) {
           for (const id of a.affects ?? []) if (!standing.has(id)) error('X05', file, `${a.id} points at ${id}, which does not exist`);
         }
       }

@@ -240,10 +240,10 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `W13` | warning | A component declares `contracts` (globs of the files that state its data contracts: an OpenAPI file, a JSON Schema, the migrations), one of its slices has closed, and no file in git matches one of the globs. Git is asked only when some component declares `contracts`; outside a git repository nothing is said. |
 | `W14` | warning | A component declares no `paths`, and one of its slices has closed. Without `paths`, `C09` cannot tell a slice that changes the component's files without listing it. Before a slice of it closes nothing is said: where its files will live may not be known yet. |
 | `X01` | warning / error | An addition is still undecided (a warning while the design is drafted, an error once slices exist). |
-| `X02` | error | A cut addition was applied but something that only it justified is still in the design. |
-| `X03` | error | A cut addition was applied but the non-goal it becomes is not among the non-goals. |
+| `X02` | error | A cut addition was applied but something that only it justified is still in the design, and no accepted change request brought it back. |
+| `X03` | error | A cut addition was applied but the non-goal it becomes is not among the non-goals, and no accepted change request brought it back. |
 | `X04` | warning / error | An addition was decided to be cut but the cut was not applied (a warning while drafting, an error once slices exist). |
-| `X05` | error | An addition points at something that does not exist (a design id, or another addition it overlaps), or its id is duplicated. |
+| `X05` | error | An addition points at something that does not exist (a design id, another addition it overlaps, or the accepted change request that brought it back), or its id is duplicated. |
 | `R01` | error | A review is of a capability the design does not have. |
 | `R02` | error | A finding a review lists is not in the debt register, or that entry does not name this review as its origin. |
 | `S01` | warning | A standard (security, observability, git, CI, experience, code review) is undecided, or there is no standards file. Always a warning: `later` is a valid answer. |
