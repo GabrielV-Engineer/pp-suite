@@ -9,7 +9,7 @@ import { close, code, git, head, ppc, project, put } from './joinproject.mjs';
 // docs/parallel-plan.md, PAR-11: a join that is interrupted, and two at once.
 
 test('killed at any point, the same command finishes it', (t) => {
-  const p = project(t, { suite: 'test -e ../killed || { touch ../killed; kill -9 $PPID; sleep 1; }' });
+  const p = project(t, { suite: 'test -e ../killed || { touch ../killed; kill -9 $(cat "$PP_MAIN_FOLDER/.git/sddpp/join.lock"); sleep 1; }' });
   const f = p.folder('SL-003');
   close(f, 'SL-003', code('SL-003'));
   put(p.dir, { 'other.txt': 'x' });
