@@ -8,7 +8,7 @@ import { loadProject } from './load.mjs';
 import { git } from './gitmeasure.mjs';
 import { currentBranch } from './gitcheck.mjs';
 import { LifecycleError, loadValid } from './lifecycle.mjs';
-import { paceFolder, readPace } from './pace.mjs';
+import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
 import { redrawFirst } from './policy.mjs';
 import { sliceBranch } from './standards.mjs';
 import { folderRecord, otherWorktrees, slicesElsewhere, writeFolderRecord } from './worktrees.mjs';
@@ -107,7 +107,7 @@ const HOOKS = ['.claude', '.specify'];
 /** Changes git has not got, in what a new folder needs from a commit: the design, the plan, and what keeps the guard running. */
 function missingFromGit(root) {
   return nul(git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect', '.sddpp', 'CLAUDE.md', ...HOOKS]))
-    .map((r) => r.slice(3)).filter((p) => !p.includes('__pycache__/'));
+    .map((r) => r.slice(3)).filter((p) => !p.includes('__pycache__/') && !p.endsWith(PACE_FILE)); // the pace is read in the main folder
 }
 
 /** pp-suite's own files, and where Claude Code keeps worktrees: never copied, whatever `.worktreeinclude` says. An answer copied would count twice. */

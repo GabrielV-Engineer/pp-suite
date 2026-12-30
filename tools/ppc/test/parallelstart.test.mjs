@@ -249,7 +249,7 @@ test('a lock file with nobody having said how to install stops it first, and ppc
   assert.ok(labels.some((l) => l.endsWith(' — ppc pace --install "npm ci && (cd ui && pnpm install --frozen-lockfile)"')), labels.join('\n'));
   assert.ok(labels.some((l) => l.endsWith(' — ppc pace --no-install')));
   assert.equal(ppc(dir, 'pace', '--no-install').status, 0);
-  git(dir, 'commit', '-qam', 'setting');
+  // the answer needs no commit first: the main folder's file is the one that is read
   assert.equal(ppc(dir, 'parallel', 'start', 'SL-003').status, 0);
 });
 

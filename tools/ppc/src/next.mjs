@@ -330,7 +330,7 @@ function stepsOf(model, subjects, errors, facts) {
 
   if (live.every((s) => s.status === 'done')) return { ...result('Every slice is done. Plan the next capability, or decide on the debt that is waiting.', []), release: true };
   const taken = live.filter((s) => ['planned', 'ready'].includes(s.status) && !unfinished(s, byId).length).map((s) => s.id);
-  if (taken.length) return result(`Nothing can start here: ${taken.join(', ')} ${taken.length === 1 ? 'is' : 'are'} taken in another worktree (in progress, closed or waiting to start), and everything else waits for unfinished work.`, []);
+  if (taken.length) return result(`Nothing can start here: ${taken.join(', ')} ${taken.length === 1 ? 'is' : 'are'} in progress or closed${taken.some((id) => facts.elsewhere?.get(id)?.status === 'prepared') ? ', or waiting to start,' : ''} in another worktree, and everything else waits for unfinished work.`, []);
   return result('Nothing can start: every remaining slice waits for unfinished work.', []);
 }
 
