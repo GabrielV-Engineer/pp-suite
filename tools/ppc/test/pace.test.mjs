@@ -101,10 +101,10 @@ test('ppc ask pace offers the other paces, each with its exact command', (t) => 
   assert.equal(labels().length, 3, 'and one that changes nothing');
 });
 
-test('the pace does not change what ppc next says', (t) => {
+test('the manual and assisted paces do not change what ppc next says to a single chat', (t) => {
   const { dir } = repo(t);
   const before = ppc(dir, 'next').stdout;
-  for (const pace of ['assisted', 'automatic', 'manual']) {
+  for (const pace of ['assisted', 'manual']) {
     ppc(dir, 'pace', pace);
     assert.equal(ppc(dir, 'next').stdout, before, pace);
   }

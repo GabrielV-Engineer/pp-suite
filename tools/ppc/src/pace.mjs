@@ -43,11 +43,9 @@ export function joinFrom(root, list, id) {
   return { main, command: `cd "${main.replace(/["$`\\]/g, '\\$&')}" && ppc parallel finish ${id} --keep-folder`, joined: isAncestor(root, `refs/heads/${sliceBranch(id)}`, `refs/heads/${mainBranch(root)}`) };
 }
 
-// what each later part of the plan builds is taken out of this note
-const NOT_YET = 'So far it proposes the slices, prepares the folders and joins them (ppc parallel); opening the chats is still by hand.';
 const setting = (name, value) => (value === undefined ? '' : `${name}: ${value === false ? 'nothing to run' : value}\n`);
 
-export const renderPace = ({ pace, install, prepare, test, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${pace === 'manual' ? '' : `${NOT_YET}\n`}${setting('Dependencies of a new folder', install)}${setting('Port and database of a new folder', prepare)}${setting('All the tests', test)}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
+export const renderPace = ({ pace, install, prepare, test, chats, cost, sessions, decided_by: by, decided_on: on }) => `Pace: ${pace}${by ? ` (chosen by ${by}, ${on})` : ''}. ${PACES[pace]}.\n${setting('Dependencies of a new folder', install)}${setting('Port and database of a new folder', prepare)}${setting('All the tests', test)}${setting('Chats at once', chats)}${setting('Most a run may spend, in USD', cost)}${setting('Most chats in a run', sessions)}\nNo pace approves anything for you. To change it: ppc ask pace, or ppc pace <${Object.keys(PACES).join('|')}>\n`;
 
 /** The question that changes it: the paces it does not have, each with its command. */
 export function askPace(root) {
@@ -57,7 +55,7 @@ export function askPace(root) {
     header: 'Pace',
     multiSelect: false,
     options: [
-      ...Object.entries(PACES).filter(([p]) => p !== pace).map(([p, does]) => ({ label: `${p[0].toUpperCase()}${p.slice(1)} — ppc pace ${p}`, description: `${does}${p === 'manual' ? '' : `. ${NOT_YET}`}` })),
+      ...Object.entries(PACES).filter(([p]) => p !== pace).map(([p, does]) => ({ label: `${p[0].toUpperCase()}${p.slice(1)} — ppc pace ${p}`, description: `${does}` })),
       { label: `Leave it ${pace}`, description: 'Nothing changes' },
     ],
   }] };
@@ -81,6 +79,14 @@ export function testFromPackage(root) {
     return null;
   }
 }
+
+/** How much one run of the automatic pace may spend. The figures are for the person to choose from, not an estimate of their slices. */
+export const askCost = (named) => ({ questions: [{
+  question: 'How much may one run of the automatic pace spend, at most? Why: it launches chats by itself and stops launching at this figure. A chat can pass its part a little before it stops, and with a subscription it is what the use would cost through the API.',
+  header: 'Cost',
+  multiSelect: false,
+  options: [...(Number(named) > 0 ? [Number(named)] : [5, 10, 25]).map((usd) => ({ label: `${usd} USD — ppc pace --cost ${usd}`, description: `Two chats at once would get up to ${usd / 2} USD each` })), { label: 'Not yet', description: 'No chat is launched; to name another figure, choose Other, and say it' }],
+}] });
 
 /** What a folder needs, one question each. `command` is the one proposed: from the project's files for `install` and `test`, or from the agent. */
 export function askFolder(id, command) {

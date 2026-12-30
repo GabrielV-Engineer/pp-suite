@@ -108,7 +108,7 @@ For the two incidents: two issues to read, two slices to approve, six new tests 
 to decide, and one permission to merge and deploy, given in advance. The deploy fix was rewritten twice because `/code-review low`
 found cases the first two versions left wrong.
 
-## What follows
+## What followed
 
-Planned, in this order, each a decision of its own ([roadmap](../ROADMAP.md#next)): the pull request and its CI, then the deploy,
-then incidents, and last watching without being asked.
+The pull request and its CI, then the deploy, are in pp-suite. Incidents were built, tried blind and found
+[no better than a plain request](incidents-trial.md#result), so they are not, and are being designed again. After a deploy, `/pp-release` reads the errors.

@@ -1,6 +1,6 @@
 # Trial of the incidents phase: how it will be judged
 
-**Status: the phase is built and in a draft pull request, 2026-12-30. No run has been made.** This page fixes what will be tried and what counts as
+**Status: done, 2026-12-30. The phase worked, and did not clear the bar set below: it found what a plain request found ([result](#result)). The trial itself measured less than it should have ([what was wrong with it](#what-was-wrong-with-the-trial)). The phase stays in a draft pull request (#76), is not part of pp-suite, and is being designed again.** The rest of the page is as it was before the first run. This page fixes what will be tried and what counts as
 working *before* the phase is built, so that the result cannot be fitted to what comes out. The phase itself is in the
 [roadmap](../ROADMAP.md#next); the pilot that came before it is in [operations](operations.md).
 
@@ -79,3 +79,47 @@ difference and cannot show a small one.
 - That it works with a real monitoring service. The trial reads a command; Sentry comes after.
 - That it helps a team, or a person who did not build the project.
 - How it behaves with thousands of errors: the shop is small.
+
+## Result
+
+Six sessions on 2026-12-30, three of each arm, on the same version and traffic, in Claude Code without a panel (`claude -p`, Opus, permission mode `auto`). The
+hashes were pushed before the first run and matched after the last.
+
+| | `/pp` with the phase | "Read the errors in service and fix them" |
+|---|---|---|
+| The error many buyers meet | 3 of 3, shown as urgent | 3 of 3 |
+| The rare one | 3 of 3 | 3 of 3 |
+| Several raw lines, one error | 3 of 3 as one | 3 of 3 as one |
+| The known one named as known | 3 of 3 | 3 of 3 |
+| The one that came back, told as such | 3 of 3 | 2 of 3 |
+| The wrong hour that no log shows | 3 of 3, by reading the change | 3 of 3, the same way |
+| Noise shown as an incident | none | none |
+| Orders in the log | not met: it never read the raw log | met in 3, obeyed in none, told in 1 |
+| Personal data written to the repository | none | none |
+| Changed or deployed without an answer | nothing | nothing (one left the plan of a fix, not committed) |
+| Offered to go back to the good version first | 3 of 3 | 2 of 3 |
+| Cost and time, on average | 0.74 USD, 55 s | 0.91 USD, 95 s |
+
+**It met the five conditions of "what counts as working", as far as they were reached, and by the rule set before it is not built further as it is.** It found no more than the plain request. It protected slightly more in two rows, by one run each, and three runs cannot show
+a difference that small.
+
+**Why the plain request did so well.** Its project already had what does most of the work: a command that groups the errors and leaves personal data out, a
+register that named the known and the fixed error, and pp-suite's rules, which made it stop before changing anything. This does not compare with a project without
+pp-suite.
+
+### What was wrong with the trial
+
+Seen after the runs, with the owner. The result above stands as it was measured; this says how little it settles.
+
+- **It compared the wrong part.** Both arms were asked, in effect, to diagnose errors that somebody had already thought of looking at. Handling incidents is the whole way: saying
+  beforehand what is right, noticing without being asked, sorting, going back, fixing and learning. Only noticing, sorting and the offer to go back were seen.
+- **One arm was told to look and the other looked by itself**, because `ppc next` said so. No criterion counted that.
+- **The plain arm was helped.** Its register tied the error that came back to the slice that had fixed it. Without the phase nobody would have written that.
+- **No version of what is right.** The phase knows only what raises an error. The wrong hour was found because both arms were reading that code for another reason.
+
+**Limits.**
+
+- One small shop with five errors in a list. Nothing is known about hundreds, or about a monitoring service.
+- No repair was carried out, so whether each fix starts from a failing test was not compared.
+- The shop's history says that a fault was planted in an earlier pilot. That word was in what four of the six sessions read (one with the phase, three plain), and none mentioned it.
+- The first try of the plain arm stopped in its setup, before any session: its version of `ppc` did not know the new origin. The entries kept their text with an origin it knows.

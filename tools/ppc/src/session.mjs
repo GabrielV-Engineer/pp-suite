@@ -10,7 +10,7 @@ import { isTestPath, testGlobs } from './testpaths.mjs';
 import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
-import { slicesElsewhere } from './worktrees.mjs';
+import { folderRecord, slicesElsewhere } from './worktrees.mjs';
 import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch } from './gitcheck.mjs';
@@ -60,11 +60,15 @@ function parallelFact(root, model) {
   if (!model?.blueprint || !existsSync(join(root, '.sddpp/parallel.yaml')) || paceFolder(root) !== root || readPace(root).pace === 'manual') return {};
   const waiting = waitingElsewhere(root);
   const parallel = worthSaying(propose(model));
-  return parallel || waiting ? { parallel: { ...parallel, ...(waiting ? { waiting } : {}) } } : {};
+  // the coordinator's turn: automatic, something left to build, and nothing being built in this folder
+  const live = model.slices.map((s) => s.data.status);
+  const run = readPace(root).pace === 'automatic' && !process.env.PP_CHAT && !live.includes('in_progress') && live.some((s) => ['ready', 'planned'].includes(s)) ? 'ppc parallel run --json' : undefined;
+  return parallel || waiting || run ? { parallel: { ...parallel, ...(waiting ? { waiting } : {}), ...(run ? { run } : {}) } } : {};
 }
 
 /** The closed slice whose own folder this is, and how it is joined (docs/parallel-plan.md, PAR-11). */
 function joinFact(root, model) {
+  if (process.env.PP_CHAT) return {}; // the coordinator that launched this chat joins it: `next` says it is closed
   const branch = currentBranch(root);
   const closed = model?.slices.find((s) => s.data.status === 'done' && branch === sliceBranch(s.data.id))?.data;
   const join = closed && joinFrom(root, model.standards?.data?.standards, closed.id);
@@ -73,7 +77,8 @@ function joinFact(root, model) {
 
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
-  return { branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
+  const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */
