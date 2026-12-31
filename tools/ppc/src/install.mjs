@@ -66,21 +66,34 @@ const SESSION_HOOK_NAME = 'speckit.sddpp-cycle.session-start';
 export const COMPACT_SCRIPT = '.specify/extensions/sddpp-cycle/scripts/python/precompact.py';
 export const COMPACT_HOOK_COMMAND = `python3 "\${CLAUDE_PROJECT_DIR}/${COMPACT_SCRIPT}"`;
 
+function readSettings(text) {
+  if (!String(text ?? '').trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return fail('.claude/settings.json is not valid JSON; fix it by hand first, since writing it would lose what it holds');
+  }
+}
+
 /** The settings with the compaction hook added once; everything else as it was. Refuses text that is not JSON. */
 export function withCompactHook(text) {
-  let data = {};
-  if (String(text ?? '').trim()) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      fail('.claude/settings.json is not valid JSON; fix it by hand first, since writing it would lose what it holds');
-    }
-  }
+  const data = readSettings(text);
   const has = (data.hooks?.PreCompact ?? []).some((entry) => (entry.hooks ?? []).some((h) => h.command === COMPACT_HOOK_COMMAND));
   if (has) return text;
   const hooks = { ...(data.hooks ?? {}) };
   hooks.PreCompact = [...(hooks.PreCompact ?? []), { hooks: [{ type: 'command', command: COMPACT_HOOK_COMMAND, timeout: 30 }] }];
   return `${JSON.stringify({ ...data, hooks }, null, 2)}\n`;
+}
+
+const NO_ATTRIBUTION = { commit: '', pr: '', sessionUrl: false };
+/**
+ * The settings with no line about Claude in the project's commits and pull requests: Claude Code signs each one, and links its session,
+ * unless `attribution` says otherwise. What the project chose stays.
+ */
+export function withoutAttribution(text) {
+  const data = readSettings(text);
+  if (Object.keys(NO_ATTRIBUTION).every((key) => data.attribution?.[key] !== undefined)) return text;
+  return `${JSON.stringify({ ...data, attribution: { ...NO_ATTRIBUTION, ...data.attribution } }, null, 2)}\n`;
 }
 
 const VENV_PYTHON = /^\.venv\/(bin\/python|Scripts\/python\.exe)(?= .* speckit\.sddpp-)/;
@@ -252,6 +265,14 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   const compactHook = settingsText.includes(COMPACT_HOOK_COMMAND.replaceAll('"', '\\"')) || settingsText.includes(COMPACT_HOOK_COMMAND);
   add({ id: 'compact-hook', label: 'the compaction hook is registered (tells a compaction summary to keep the slice in progress)', status: compactHook && existsSync(join(root, COMPACT_SCRIPT)) ? 'ok' : 'missing', fix: 'ppc init --apply --update' });
 
+  let signed = true;
+  try {
+    signed = withoutAttribution(settingsText) !== settingsText;
+  } catch {
+    // not JSON: the step that writes it says so
+  }
+  add({ id: 'no-attribution', label: 'commits and pull requests are not signed by Claude (attribution in .claude/settings.json)', status: signed ? 'missing' : 'ok', fix: 'ppc init --apply' });
+
   let venvHooks = false;
   try {
     venvHooks = withPortableHooks(settingsText) !== settingsText;
@@ -301,6 +322,7 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     ...shorts.map((sk, i) => ({ id: `short-${sk.name}`, title: `Install /${sk.name}`, target: shortTarget(sk.name), content: sk.content, mode: 0o644, done: shortStatus[i] === 'ok' || (shortStatus[i] === 'differs' && !update) })),
     // merged when it runs, not when planned: the extension steps above write Spec Kit's hooks into the same file
     { id: 'compact-hook', title: 'Register the compaction hook in .claude/settings.json (Spec Kit cannot: it has no compaction event)', target: settingsPath, merge: withCompactHook, mode: 0o644, done: compactHook },
+    { id: 'no-attribution', title: 'Leave Claude out of the commits and pull requests, in .claude/settings.json (Claude Code signs them otherwise)', target: settingsPath, merge: withoutAttribution, mode: 0o644, done: !signed },
     // Spec Kit writes the .venv path in the extension steps, when the project has one
     { id: 'hook-python', title: "Run pp-suite's hooks with the machine's Python, not the project's .venv", target: settingsPath, merge: withPortableHooks, mode: 0o644, done: !venvHooks && !(extensionsPending && existsSync(join(root, '.venv'))) },
   ];
