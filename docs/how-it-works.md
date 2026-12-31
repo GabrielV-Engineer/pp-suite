@@ -129,9 +129,14 @@ flowchart LR
 
 *Behind [step 7](how-to-use.md#step-7-build-the-first-one).*
 
-`/pp` is a single agent loop in your own Claude Code session. It reads what is next, does it, and reads again. No model
+`/pp` is a single agent loop in a Claude Code session. It reads what is next, does it, and reads again. No model
 decides who goes next: `ppc next` does, in plain code, from the files and the git history. There is no router and no
-specialist agent for design, build or audit; one context window goes through all of them.
+specialist agent for design, build or audit; one context window takes a slice through all of them.
+
+With several slices at once there are several of these loops, not a team: each has its own slice, folder and locks, and they
+do not talk to each other. In the automatic pace, a program, `ppc parallel run`, launches them and joins what is closed. It is
+code, not a model: it looks at git and the folders, does one thing, and looks again. What it cannot settle waits for the
+person ([the coordinator](parallel-plan.md#par-32-the-coordinator)).
 
 What the agent should not have to remember, and must not be left to choose, is kept outside the conversation:
 
