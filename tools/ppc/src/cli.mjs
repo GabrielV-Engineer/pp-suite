@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings, RULES } from './validate.mjs';
 import { checkGit, headSha, touches } from './gitcheck.mjs';
@@ -20,7 +20,8 @@ import { SURFACES, renderRubric } from './rubric.mjs';
 import { ROLES, renderTools, renderHave, checkTools, renderChecks } from './tools.mjs';
 import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
-import { renderDecision, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
+import { otherWorktrees } from './worktrees.mjs';
+import { renderDecision, linksFrom, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
 import { deploy, releaseState, renderReleases, rollback } from './deploy.mjs';
 import { cannotCheck, releaseFacts, renderRelease } from './release.mjs';
@@ -521,7 +522,9 @@ switch (command) {
     const changes = changesOf(root, model, id);
     const decided = id ? renderDecision(model, id, { changes: changes ? renderAllChanges(changes) : '', redFiles: redCommitFiles(root, id), auditInput: existsSync(join(root, AUDIT_INPUT)) }) : null;
     const onMap = decided && model.blueprint ? mapCardLine(root, model) : '';
-    const card = decided && onMap ? `${decided}\n${onMap}\n` : decided;
+    // the card of a slice in another folder of this clone, asked for from the main one: its links start here
+    const way = otherWorktrees(process.cwd()).some((w) => w.folder === root) ? relative(process.cwd(), root) : '';
+    const card = decided && linksFrom(onMap ? `${decided}\n${onMap}\n` : decided, way);
     if (!card) {
       console.error(id ? `${id}: there is nothing with that id (a slice SL-…, a debt entry DEBT-… or a change request CR-…)` : 'usage: ppc show <id> [dir]');
       process.exit(1);

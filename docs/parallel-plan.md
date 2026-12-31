@@ -55,7 +55,7 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | done | [#73](https://github.com/GabrielV-Engineer/pp-suite/pull/73) |
 | PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | done | [#82](https://github.com/GabrielV-Engineer/pp-suite/pull/82) |
 | PAR-35 | necessary | The skills say that the person can reopen the red phase, and no command does it: a wrong approved test, or a test file that another closed slice changed too, leaves a strict slice with no way to close, in any pace | Reproduced with tests on 2026-12-30: `C06` refuses the second slice | `ppc change-tests`: [below](#par-35-the-tests-have-to-change) | M | — | in progress | |
-| PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them | M | PAR-35 | pending | |
+| PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them: [below](#par-36-strict-slices-in-the-automatic-pace) | M | PAR-35 | in progress | |
 | PAR-37 | necessary | Nothing says that strict slices side by side work with real chats | — | A trial in a throwaway project | S, no product code | PAR-36 | pending | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
@@ -445,7 +445,7 @@ were not caught at first, and looking at them showed that debt already decided i
 - **`ppc parallel stop`** launches nothing more and stops only the chats it launched. Their folders stay.
 - **A chat that dies** is resumed once, after ending the commands it left running. The second time, that slice waits for the person. What it spent is estimated and shown as such.
 - **Whether a slice is finished is read from its folder**, never from what Claude Code says of the chat.
-- **Light slices only at first.** No strict slice has been built with parallel real chats.
+- **Light slices only at first**; the strict ones came with [PAR-36](#par-36-strict-slices-in-the-automatic-pace).
 - **Risk:** high, and it depends on Claude Code's formats. **Tests:** a fake `claude` that works, asks, dies, hangs or gives output that is not understood (which never counts as finished); a kill at every step and a new
   start; the limits; and that no path calls `push`, `gh`, `claude rm` or an approval.
 
@@ -523,6 +523,23 @@ person saw, and for the code until there is a new green commit. `C06` did not ch
 
 **Not solved by it**: `ppc` does not check that the tests changed in the way the person asked. The person reads them again, which is the approval.
 
+### PAR-36: strict slices in the automatic pace
+
+A strict slice stops in the middle for the person, so it takes two chats: one writes the tests and ends, and once the person approves them in the one
+inbox another writes the code, audits and closes. Letting the coordinator launch them took two lines; these are the cases where it does not
+go right the first time, reproduced with the stand-in for `claude` before they were solved:
+
+- **Tests of a chat that is still writing them** were offered in `ppc ask inbox --all`. They wait until it ends.
+- **A chat that dies with part of the tests committed** looked finished. With files left without a commit, which the approval would refuse, another chat
+  finishes the tests first. With nothing loose, the question says that the chat did not finish and some may be missing.
+- **Tests sent back** go to a new chat with the words of the person ([PAR-35](#par-35-the-tests-have-to-change)).
+- **Four chats for a slice** was too few with the tests sent back twice. The count, and what stopped the last chat, start again when the person approves, sends
+  back or reopens its tests. The limits of the run, in cost and in chats, are the same.
+- **The links of a card** about another folder start from the folder where it is asked for.
+- **A refactor slice or a spike** of a strict project has no red tests to wait for, and was held all the same. It is launched like any other.
+
+A strict slice uses at least two of the chats of a run (ten unless the person changes it).
+
 ### Decisions of the owner on the three paces
 
 The four recommendations were accepted on 2026-12-30.
@@ -530,7 +547,7 @@ The four recommendations were accepted on 2026-12-30.
 | # | Decision | Recommended |
 |---|---|---|
 | 7 | How to launch: `--bg` or `-p` | Decide after PAR-30. If both work, **`-p`**: it is the one with a real cost limit. You would answer in the one inbox, and could still open that chat. **Both work: `-p`** |
-| 8 | Strict slices in the automatic pace | Not at first |
+| 8 | Strict slices in the automatic pace | Not at first. **Changed on 2026-12-30**: the owner asked for them (PAR-35 to PAR-37) |
 | 9 | The slice's branch after joining | Keep it. Today's tutorial deletes it; keeping it loses nothing |
 | 10 | Slices that share a component | Show them apart, and let the person choose |
 
@@ -606,3 +623,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-30 | PAR-32 merged (#78). PAR-34: four slices closed by the automatic pace with real chats, 2.08 USD. Four faults found and fixed |
 | 2026-12-30 | The fixes merged (#82). A second trial with them: five slices in the assisted and automatic paces, 2.08 USD, no new fault |
 | 2026-12-30 | The owner asked for strict slices side by side. PAR-35 to PAR-37 planned. PAR-35 built, tests first. Not seen in a real session |
+| 2026-12-31 | PAR-36 built, tests first, with a stand-in for `claude`. No real chat launched |
