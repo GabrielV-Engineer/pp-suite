@@ -21,9 +21,10 @@ import { ROLES, renderTools, renderHave, checkTools, renderChecks } from './tool
 import { readInventory, hasTool } from './inventory.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { otherWorktrees } from './worktrees.mjs';
-import { renderDecision, linksFrom, askFor, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
+import { renderDecision, linksFrom, askFor, askSecret, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
 import { filesOf } from './fileindex.mjs';
 import { incidents, recordIncident, renderIncidents } from './incidents.mjs';
+import { PUSH_STOPPED, allowSecret, newRange, pushRange, renderDependencies, renderSecrets, scanDependencies, scanSecrets, secretProblem } from './scan.mjs';
 import { recordLesson } from './lessons.mjs';
 import { deploy, releaseState, renderReleases, rollback } from './deploy.mjs';
 import { cannotCheck, releaseFacts, renderRelease } from './release.mjs';
@@ -52,6 +53,17 @@ const USAGE = `ppc — pp-suite contract tool
     ppc validate [dir] --design          judge only the design (.architect/), before any slice or debt register exists
     ppc check-git [dir]                  verify every slice audit against the real git history
     ppc rules                            list every rule the checks can emit
+
+  Secrets and dependencies (docs/standards.md; the scanners are yours to install)
+    ppc secrets [--since <commit>] [--main <branch>] [dir]
+                                         look for secrets with Gitleaks in the commits no remote has, or in those after one; exit 1 when it finds
+                                         one, 3 when nobody could look. --pre-push <remote> is how git's hook calls it
+    ppc ask secret --secret "<id>" --reason "<why it is not one>"
+                                         the panel question for a finding that is not a secret
+    ppc allow-secret "<id>" --reason <why> [--by <name>] [dir]
+                                         HUMAN ONLY: record in .gitleaksignore that a finding is not a secret
+    ppc dependencies [dir]               the dependencies with a known vulnerability, with OSV-Scanner, which sends their names and versions to
+                                         api.osv.dev; exit 1 when there are any, 3 when nobody could look
 
   Setup
     ppc session [dir] [--compact]        print the state for the start of a session (a hook shows it to the agent); silent outside a project
@@ -244,12 +256,13 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
+  secrets: ['--since', '--main', '--pre-push'], dependencies: [], 'allow-secret': ['--reason', '--by'],
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red'],
-  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--all', '--leave', '--cost', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -546,7 +559,7 @@ switch (command) {
   case 'ask': {
     const FOLDER = ['install', 'prepare', 'test'];
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|cost$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|cost$|deploy$|rollback$|secret$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');
@@ -558,7 +571,7 @@ switch (command) {
     let question;
     try {
       if (FOLDER.includes(id) && options.has('command') && commandProblem(options.get('command'))) throw new DecisionError(`--command: ${commandProblem(options.get('command'))}`);
-      question = FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
+      question = id === 'secret' ? askSecret(options.get('secret'), options.get('reason')) : FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);
@@ -902,6 +915,35 @@ switch (command) {
     }
     const state = releaseState(root);
     process.stdout.write(flags.has('--json') ? `${JSON.stringify(state, null, 2)}\n` : renderReleases(state));
+    break;
+  }
+  case 'secrets': {
+    const root = dirAt(0);
+    const pushing = options.has('pre-push');
+    const range = pushing ? pushRange(root, options.get('pre-push'), readFileSync(0, 'utf8')) : options.has('since') ? newRange(root, options.get('since'), options.get('main')) : undefined;
+    if (range === null) break;
+    const found = scanSecrets(root, range);
+    process.stderr.write(renderSecrets(found));
+    if (pushing && found.state === 'found') console.error('The push was stopped.');
+    // before a push nobody can look for the person, so it goes on with the warning; a CI has to look
+    process.exitCode = { none: 0, found: pushing ? PUSH_STOPPED : 1, unknown: pushing ? 0 : 3 }[found.state];
+    break;
+  }
+  case 'dependencies': {
+    const found = scanDependencies(dirAt(0));
+    process.stdout.write(renderDependencies(found));
+    process.exitCode = { none: 0, nothing: 0, found: 1, unknown: 3 }[found.state];
+    break;
+  }
+  case 'allow-secret': {
+    const root = dirAt(1);
+    const by = options.get('by') ?? gitUserName(root);
+    const why = secretProblem(positionals[0]) || (!by ? 'say who allows it (--by), or set git config user.name' : (options.get('reason') ?? '').trim().length < 10 ? '--reason needs at least 10 characters: why it is not a secret' : '');
+    if (why) {
+      console.error(`ppc allow-secret: ${why}`);
+      process.exit(1);
+    }
+    console.log(allowSecret(root, positionals[0], { by, reason: options.get('reason') }));
     break;
   }
   case 'release-check': {

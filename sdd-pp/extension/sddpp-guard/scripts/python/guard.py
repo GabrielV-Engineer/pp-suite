@@ -40,7 +40,7 @@ LOCKED_PHASES = {"green", "refactor"}
 # `ppc decide-addition` is not in it: the owner decided (2026-10-30) that telling the assistant in the conversation what to cut or
 # keep is permission enough. Writing the decision into additions.yaml by hand stays blocked (DECISION_FIELD, CONTRACT_DIR).
 APPROVAL = re.compile(
-    r"\bppc(\.mjs)?\s+(approve|change-tests|reread|glance|review|outside|widen|deploy|rollback|decide(?!-addition))"
+    r"\bppc(\.mjs)?\s+(approve|change-tests|reread|glance|review|outside|widen|deploy|rollback|allow-secret|decide(?!-addition))"
     # `ppc finish ... --budget-reason ...` records an exception to a rule: that is a decision too
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
@@ -93,6 +93,10 @@ TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 # `.sddpp/parallel.yaml` says how much of the parallel work pp-suite does, which includes launching chats: a person's choice, for the same
 # reason as the tools. `ppc pace` writes it.
 PACE_FILE = re.compile(r"(^|/)\.sddpp/parallel\.yaml$")
+
+# What the scanners leave out is a person's word that a finding is no secret, or that a vulnerability does not matter here. `ppc allow-secret`
+# writes the first; the settings of the scanners can turn a rule off for good, so they are the person's too.
+SCANNER_FILES = re.compile(r"(^|[/\s'\"=>])(\.gitleaksignore|\.gitleaks\.toml|osv-scanner\.toml)(?=$|[\s'\";&|)])")
 
 # The commands that put a version in service and that go back (the `production` standard). `ppc deploy` and `ppc rollback` run them once a
 # person picks it, and record it; run by hand, nobody decided it and nothing is recorded. The guard reads no YAML: `ppc` writes each on one
@@ -154,6 +158,8 @@ COMMAND_TEST_PATH = re.compile(
 ARG = r"""(?:[^\s'"\\;&|<>]|\\.|'[^']*'|"(?:[^"\\]|\\.)*")+"""
 GIT_VALUE = r"(?:-[cC]|--git-dir|--work-tree|--namespace|--config-env|--super-prefix)"  # these take the next word
 GIT = rf"\bgit(?:\s+(?:{GIT_VALUE}\s+{ARG}|(?!{GIT_VALUE}\s)-{ARG}))*\s+"
+# The pre-push hook looks for secrets, and this option skips it.
+SKIPS_THE_PUSH_HOOK = re.compile(GIT + r"""push\b(?:[^;&|\n'"]|'[^']*'|"[^"]*")*?\s--no-verify\b""")
 
 # A shell command is suspicious when it names a test path AND does something that writes.
 WRITES = re.compile(
@@ -594,6 +600,19 @@ def _writes_the_pace(payload) -> bool:
     return False
 
 
+def _writes_what_the_scanners_skip(payload) -> bool:
+    """True when a tool call would write a file that says what the scanners leave out; reading it, or adding it to git, is fine."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        return bool(SCANNER_FILES.search(_target(args).replace("\\", "/")))
+    if tool == "Bash":
+        command = without_inert_text(args.get("command", ""))
+        return bool(SCANNER_FILES.search(command)) and writes(command)
+    return False
+
+
 def _words(command):
     try:
         return shlex.split(command)
@@ -733,6 +752,18 @@ def decide(payload, root: Path, approvals: bool = True):
         return 2, (
             "SDD.PP guard: .sddpp/parallel.yaml says how much of the parallel work pp-suite does, and only a person changes it. Do not edit it; "
             "put the choice to the person in the question panel: ppc ask pace."
+        )
+
+    if _writes_what_the_scanners_skip(payload):
+        return 2, (
+            "SDD.PP guard: this file says what the scanners leave out, and only a person decides that. For a finding that is not a secret, put it to "
+            "them in the question panel: ppc ask secret --secret \"<id>\" --reason \"<why>\". Anything else in it they write by hand."
+        )
+
+    if isinstance(payload, dict) and payload.get("tool_name") == "Bash" and SKIPS_THE_PUSH_HOOK.search(without_inert_text((payload.get("tool_input") or {}).get("command", ""))):
+        return 2, (
+            "SDD.PP guard: --no-verify skips the hook that looks for secrets before a push. Push without it; if the hook stops the push, tell the "
+            "person what it found and where."
         )
 
     if _writes_the_version(payload):

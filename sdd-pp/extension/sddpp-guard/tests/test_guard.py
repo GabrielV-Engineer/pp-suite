@@ -371,6 +371,26 @@ class GuardTest(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("human", message)
 
+    # ── what the scanners leave out: only a person says it (docs/standards.md, "Secrets and dependencies") ──
+    def test_the_agent_cannot_silence_a_scanner(self):
+        root = self.project()
+        for data in (payload("Write", file_path=".gitleaksignore", content="x"),
+                     payload("Edit", file_path=str(root / ".gitleaks.toml"), old_string="a", new_string="b"),
+                     payload("Bash", command="echo abc:src/a.js:rule:1 >> .gitleaksignore"),
+                     payload("Bash", command="cp /tmp/x app/osv-scanner.toml"),
+                     payload("Bash", command="git push --no-verify"),
+                     payload("Bash", command="git -C app push -u origin slice/SL-001 --no-verify && ls")):
+            with self.subTest(input=data["tool_input"]):
+                self.assertEqual(self.code(root, data), 2)
+        for command in ("cat .gitleaksignore", "git add .gitleaksignore && git commit -m 'chore: not a secret'", "ppc secrets", "ppc dependencies",
+                        'ppc ask secret --secret "abc:a:r:1" --reason "an example in the docs"', "git push -u origin slice/SL-001",
+                        "git commit -m 'docs: never push with --no-verify'"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        code, message = guard.decide(payload("Bash", command='ppc allow-secret "abc:a:r:1" --reason "an example in the docs"'), root)
+        self.assertEqual(code, 2)
+        self.assertIn("human", message)
+
     def test_the_agent_cannot_write_the_pace_file(self):
         root = self.project()
         (root / ".sddpp" / "parallel.yaml").write_text("pace: manual\n")

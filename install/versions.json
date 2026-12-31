@@ -30,6 +30,20 @@
     "author": "Enrique Rocha (@soyenriquerocha)",
     "note": "The repository moved from Hainrixz/the-architect. This commit differs from a25b09e, the one the interview was run with, only in LICENSE, a new NOTICE, the README footer and a copyright comment in SKILL.md (read 2026-12-11); the interview was not run again. MIT; its NOTICE asks for visible credit to the author."
   },
+  "scanners": {
+    "note": "Never installed by pp-suite on a machine: ppc secrets and ppc dependencies use them when they are there, and the workflow ppc init writes downloads them and checks the sha256. The checksums are the ones GitHub gives for each release file, and the files matched them on the date in `checked_scanners`.",
+    "checked_scanners": "2026-12-31",
+    "gitleaks": {
+      "version": "8.30.1",
+      "home": "https://github.com/gitleaks/gitleaks",
+      "linux_x64": { "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz", "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb" }
+    },
+    "osv_scanner": {
+      "version": "2.8.1",
+      "home": "https://github.com/google/osv-scanner",
+      "linux_x64": { "url": "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64", "sha256": "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f" }
+    }
+  },
   "capture": {
     "note": "Recommended, never required: /pp-design ui offers the three for the kind of project when no capture tool is found, and the person decides. `seen` is the latest version on npm on the date in `checked_capture`, not a tested version; null when the tool is not on npm.",
     "checked_capture": "2026-12-11",

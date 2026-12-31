@@ -265,6 +265,13 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(self.decide(root, command)[0], 0)
         self.assertIn(self.decide(root, command)[0], (2, guard.ASK), "and the answer is used up")
 
+    def test_a_finding_that_is_not_a_secret_goes_through_on_the_panel_answer_and_no_other_does(self):
+        root = self.project()
+        command = f'ppc allow-secret "{"a" * 40}:src/a.js:generic-api-key:3" --reason "an example in the docs"'
+        self.record(root, {"Is it one?": f"No es un secreto — {command}"})
+        self.assertIn(self.decide(root, command.replace("a.js", "b.js"))[0], (2, guard.ASK))
+        self.assertEqual(self.decide(root, command)[0], 0)
+
     def test_an_approval_with_its_output_redirected_goes_through_on_the_panel_answer(self):
         root = self.project()
         self.record(root, {"Approve SL-006?": "Sí — ppc approve SL-006"})

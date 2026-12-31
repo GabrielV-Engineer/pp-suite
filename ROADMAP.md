@@ -120,7 +120,7 @@ owns the plan. Done: the design linter rules `D01` to `D03` (tests, each broken 
 | **Prove the benefit:** done once, 45 runs: the claim is **not supported** at slice size ([report](docs/experiment-report.md)). Next is a decision, not a task: simplify the method, or run a study built to see what this one could not (pressure, length, a real reviewer) | T matched a plain prompt on every measure and cost 2.5 times as much |
 | **Enforcement levels, what is left** ([enforcement](docs/enforcement.md)), marked pending on 2026-12-25: | Each rule and its level are in that page |
 | · A fence per component as a hook (`R13`): refuse a write to a file of a component the slice does not list | Today `C09` finds it after the commit, and only when components declare `paths` |
-| · A secrets scanner (`R19`) | The rule is only text. Row 3 of the [planned checks](#planned-checks-security-clouds-and-mutation-2026-12-31) |
+| · A secrets scanner (`R19`) | Built on 2026-12-31: row 3 of the [planned checks](#planned-checks-security-clouds-and-mutation-2026-12-31) |
 | · A pressure test for "build nothing from the out of scope" (`R15`) | The rule is only text, and has no test |
 | · Decide whether any closing step becomes mandatory (`R17`) | By decision they are recorded, not required |
 | · A row for the paper on process adherence (arXiv 2612.12229) in [ideas](docs/ideas.md) | It is quoted only in the enforcement page |
@@ -138,15 +138,15 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | | **1. Base** | | |
 | 1 | `ppc finish` runs all the tests with the command a person recorded (`ppc ask test`) and goes by how it ends, instead of recording the count the agent writes. With failing tests only a person closes the slice, with a reason ([contract](docs/contract-v0.1.md#the-tests-at-the-close)) | Always, light and strict, once the command is recorded | **Built** (tests). It always runs the whole suite: a shorter run for slow suites is not built |
 | 2 | `ppc init` writes a second workflow, which runs the project's tests on every push ([standards](docs/standards.md#not-built-yet)). For GitLab it says the lines to add | The CI standard is adopted and the test command is recorded | **Built** (tests; its commands were run by hand in a clean clone, where a broken test failed). Not seen on GitHub |
-| 3 | Gitleaks before a push and in CI. A secret found stops the push (rule `R19` of [enforcement](docs/enforcement.md)) | Always, light and strict | Planned |
-| 4 | OSV-Scanner in CI and before a deploy: a known vulnerability can appear with no change to the code | Always; never while building | Planned |
+| 3 | `ppc secrets`: Gitleaks before a push (a git hook) and in CI. A secret found stops the push; only a person says that a finding is not one (rule `R19` of [enforcement](docs/enforcement.md)) | Always, light and strict. Without Gitleaks on the machine it warns, and the CI looks | **Built** (tests; tried with the real Gitleaks). Not seen on GitHub |
+| 4 | `ppc dependencies`: OSV-Scanner in CI, each week and before a deploy: a known vulnerability can appear with no change to the code. It warns, and a person decides | Always; never while building | **Built** (tests; tried with the real OSV-Scanner). Not seen on GitHub |
 | | **2. Security** | | |
 | 5 | A SARIF reader: each new finding becomes proposed debt, and a person decides it | A scanner is turned on | Planned |
 | 6 | Trivy, in CI | The project has containers or infrastructure in files | Planned; needs 5 |
 | 7 | Semgrep, in CI | A person turns it on | Planned; needs 5 |
 | 8 | `/pp-plan` proposes a permission test ("Ana cannot see the order of Luis") | The slice touches the data of users | Planned |
 | 9 | Offer Claude Code's `security-guidance` plugin for the `security-review` role. pp-suite does not install it. It warns and does not block, and it uses extra tokens | The security standard is adopted | Planned |
-| 10 | `ppc init` proposes `ask` rules in `.claude/settings.json` for commands that destroy (`terraform destroy`, `kubectl delete`, `docker volume rm`...), and `/pp-release` advises an account that can only read. The rules help and are not a barrier: they do not see inside a script | The project uses a cloud, Terraform, Docker or Kubernetes | Planned |
+| 10 | `ppc init` proposes `ask` rules in `.claude/settings.json` for commands that destroy (`terraform destroy`, `kubectl delete`, `docker volume rm`...), and `/pp-release` advises an account that can only read. The rules help and are not a barrier: they do not see inside a script | The project uses a cloud, Terraform, Docker or Kubernetes | **Built** (tests). The question was not seen in a session |
 | | **3. Alerts of the clouds** ([how to add a tool](docs/incidents.md#to-add-a-tool)) | | |
 | 11 | AWS (CloudWatch) | The project uses it | **Built**. Read with the real `aws` against `moto`, never against AWS |
 | 12 | Azure, from Microsoft's documented response. No emulator with alerts was found | The project uses it | Planned |
@@ -174,7 +174,7 @@ Broken tests and secrets stop the work; the rest is proposed. The clouds of rows
 | Java, Kotlin | PIT | Format and support for Kotlin to be checked |
 | Ruby | mutant | Format and licence to be checked |
 
-**Measured:** the suites of one real project take 50 s (Python) and 11 s (interface), without its slow tests. **Not measured:** how long rows 3 and 4 take. Measure them on a real project before turning them on for everyone.
+**Measured:** the suites of one real project take 50 s (Python) and 11 s (interface), without its slow tests. Gitleaks takes 3.5 s for the 407 commits of pp-suite, and a push looks only at the new ones. **Not measured:** OSV-Scanner on a large project.
 
 ## Later
 

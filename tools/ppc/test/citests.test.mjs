@@ -74,6 +74,7 @@ test('gitlab: nothing is written, and the lines to add are said', (t) => {
 test('ppc next and the session start say that the tests do not run in CI, once pp.yml is there', (t) => {
   const r = project(t);
   own(r, 'pp.yml', 'name: pp\n');
+  own(r, 'pp-security.yml', 'jobs: { a: { steps: [{ run: ppc secrets }, { run: ppc dependencies }] } }\n');
   assert.match(ciWarning(r.dir), /ppc init --apply.*pp-tests\.yml/s);
   own(r, 'pp-tests.yml', testsWorkflow({ install: 'npm ci', test: 'npm test', node: '24' }));
   assert.equal(ciWarning(r.dir), '');
