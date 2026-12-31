@@ -12,7 +12,7 @@ commands. `/pp-settings` would show them together and let the person change one.
 
 | Setting | Where it lives | How it changes |
 |---|---|---|
-| Pace: manual, assisted or automatic | Nowhere yet: the parallel work creates it | The `ppc` command that work adds |
+| Pace: manual, assisted or automatic | `.sddpp/parallel.yaml` | `ppc ask pace`, then `ppc pace <pace>` |
 | Cycle (light or strict) and size limit | `.architect/blueprint.yaml` | A change request. They are part of the design, so never directly |
 | Security, observability, git, CI, experience, code review | `.sddpp/standards.yaml` | `ppc ask <standard>`, then `ppc decide-standard` |
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
@@ -23,7 +23,7 @@ commands. `/pp-settings` would show them together and let the person change one.
 
 | Pace | pp-suite | The person |
 |---|---|---|
-| **Manual** (today, and the default) | Keeps two chats from building the same slice | Makes the folders, opens the chats, joins the work and decides |
+| **Manual** (the default) | Keeps two chats from building the same slice | Makes the folders, opens the chats, joins the work and decides |
 | **Assisted** | Proposes the slices, prepares the folders and joins them when they close | Opens the chats and decides |
 | **Automatic** | Also opens the chats, through a coordinator | Only decides |
 
@@ -63,7 +63,7 @@ the person looks at the settings often; a project's settings change a few times 
 |---|---|---|---|
 | SET-01 | `ppc settings [--json]`: every setting, its value and how it changes. Read only | — | pending |
 | SET-02 | The `/pp-settings` skill with the question panel: shows the list and hands each change to the command that owns it | SET-01 | pending |
-| SET-03 | The pace among the settings | PAR-10, PAR-11 and the coordinator | pending |
+| SET-03 | The pace among the settings | PAR-10, PAR-11 and the coordinator, all built (#68, #71, #78) | pending |
 | SET-04 | Try a fixed panel in VS Code in a throwaway project: that it opens, that a click arrives, and how to record that a person made it | — | pending, only if B is wanted |
 | SET-05 | The fixed panel | SET-01, SET-04 | pending, only if B is chosen |
 | SET-06 | The tutorial, how it works and the commands | The interface that is built | pending |

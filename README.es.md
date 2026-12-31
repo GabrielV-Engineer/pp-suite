@@ -167,8 +167,9 @@ Entonces, ¿puede abrir la tienda de entradas? Sus funciones están terminadas, 
 - **Tu nivel de rigor.** Tests y código juntos para casi todo, o TDD estricto, con los tests que aprobaste bloqueados, para lo
   delicado.
 - **Tu ritmo.** Ve rebanada por rebanada, con un chat limpio en cada una, o construye dos a la vez, cada una en su chat y su
-  worktree de git. El trabajo en paralelo todavía es manual: tú creas el worktree y unes las ramas
-  ([cómo se hace](docs/how-to-use.md#step-13-build-several-slices-at-once)).
+  worktree de git. Tú eliges cuánto hace pp-suite: **manual** (por defecto: tú creas las carpetas y unes el trabajo), **asistido**
+  (crea las carpetas y une lo cerrado; tú abres los chats) o **automático** (también lanza los chats, con un tope de gasto que
+  pones tú). En los tres apruebas tú cada rebanada ([cómo se hace](docs/how-to-use.md#step-13-build-several-slices-at-once)).
 
 ## ¿Cuál te conviene?
 

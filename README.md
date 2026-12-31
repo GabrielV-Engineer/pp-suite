@@ -163,8 +163,9 @@ So, can the ticket shop go live? Its features are finished, but not everything i
 - **Your level of rigor.** Tests and code together for most work, or strict TDD, with the tests you approved locked, for the risky
   parts.
 - **Your pace.** Go one slice per session, starting each chat clean, or build two at once, each in its own chat and git worktree.
-  Working in parallel is still manual: you create the worktree and join the branches
-  ([how to do it](docs/how-to-use.md#step-13-build-several-slices-at-once)).
+  You choose how much pp-suite does: **manual** (the default: you make the folders and join the work), **assisted** (it makes the
+  folders and joins what is closed; you open the chats) or **automatic** (it also launches the chats, with a spending limit you
+  set). You approve every slice in all three ([how to do it](docs/how-to-use.md#step-13-build-several-slices-at-once)).
 
 ## Which one should you choose?
 
