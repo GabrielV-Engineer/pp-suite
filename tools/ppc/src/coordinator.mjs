@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { bornAt, chatIn, end, hasClaude, isAlive, launch, processesOf, report } from './chats.mjs';
 import { headSha } from './gitcheck.mjs';
 import { git } from './gitmeasure.mjs';
-import { dropLeft, gather, isLeft, sliceOf } from './inboxall.mjs';
+import { dropLeft, gather, isLeft, leave, sliceOf } from './inboxall.mjs';
 import { finishFolder, lock, loose } from './join.mjs';
 import { LifecycleError } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
@@ -101,8 +101,8 @@ const keyOf = ({ folder, decision: d, options }) => [d.type, d.id, d.type === 'r
 function look(root, state, setting) {
   const model = loadProject(root);
   const items = gather(root).filter((i) => i.slice && i.folder !== root);
-  const hold = (slice, folder, kind, why) => {
-    state.held[slice] = { kind, why, folder, at: `${stateOf(folder)} ${headSha(root)}` };
+  const hold = (slice, folder, kind, why, tests) => {
+    state.held[slice] = { kind, why, folder, tests, at: `${stateOf(folder)} ${headSha(root)}` };
   };
   const busy = new Set(running(state).map((c) => c.slice));
   const ready = [];
@@ -137,10 +137,13 @@ function look(root, state, setting) {
       } catch (error) {
         if (!(error instanceof LifecycleError)) throw error;
         hold(slice, folder, 'join', error.message);
+        if (error.words) leave(folder, slice, { changeTests: error.words }); // the person says whether its tests are reopened
       }
       return { again: true };
     }
-    if (held) continue;
+    // a decision of the person about its tests lets it go on, whatever it had stopped for
+    if (held && held.kind !== 'join' && (held.tests === undefined || held.tests === testsOf(s))) continue;
+    delete state.held[slice];
     if (pending.length) {
       const last = state.chats.filter((c) => c.slice === slice).at(-1);
       if (last) last.left = true;
@@ -148,11 +151,11 @@ function look(root, state, setting) {
       asks.push(...fresh.map(keyOf));
       continue;
     }
-    if (s.status === 'planned') hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved');
-    else if (s.status === 'in_progress' && !state.chats.some((c) => c.slice === slice) && !state.told[slice]) hold(slice, folder, 'chat', 'it is being built by a chat that ppc did not launch');
+    if (s.status === 'planned') hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved', testsOf(s));
+    else if (s.status === 'in_progress' && !state.chats.some((c) => c.slice === slice) && !state.told[slice]) hold(slice, folder, 'chat', 'it is being built by a chat that ppc did not launch', testsOf(s));
     else {
       const why = afterChat(state, s, folder);
-      if (why) hold(slice, folder, 'chat', why);
+      if (why) hold(slice, folder, 'chat', why, testsOf(s));
       else if (chatIn(folder)) hold(slice, folder, 'open', 'a chat that ppc did not launch is open in its folder, and two would build the same slice: go on there, or close it and run this again');
       else {
         open += 1;
@@ -262,8 +265,9 @@ export async function run(root, { retry = [] } = {}) {
         return summary(root, state, 'decide', { decisions: seen.asks.length });
       }
       if (running(state).length) continue;
-      const waits = gather(root).some((i) => i.slice && i.folder !== root) || Object.keys(state.held).length || state.stuck || seen.limit;
-      const told = summary(root, state, waits ? 'waiting' : 'finished', seen.limit ? { limit: seen.limit } : {});
+      const unanswered = gather(root).filter((i) => i.slice && i.folder !== root).map((i) => ({ slice: i.slice, id: i.decision.id, what: i.what }));
+      const waits = unanswered.length || Object.keys(state.held).length || state.stuck || seen.limit;
+      const told = summary(root, state, waits ? 'waiting' : 'finished', { ...(unanswered.length ? { unanswered } : {}), ...(seen.limit ? { limit: seen.limit } : {}) });
       if (!waits) renameSync(fileOf(root), join(dirOf(root), 'last.json'));
       return told;
     }
@@ -326,6 +330,8 @@ export function render(s) {
   if (s.joined.length) out.push(`Joined to the main branch, on this machine only: ${s.joined.join(', ')}`);
   for (const c of s.running) out.push(`At work: ${c.slice}, for ${c.minutes} min, in ${c.folder}`);
   for (const h of s.held) out.push(`${h.slice} waits for you: ${h.why}`, `  ${h.open ?? h.folder}`);
+  for (const u of s.unanswered ?? []) out.push(`${u.slice} waits for your answer${u.id === u.slice ? '' : ` on ${u.id}`}: ${u.what}`);
+  if (s.unanswered) out.push('  ppc ask inbox --all, and then ppc parallel run again');
   if (s.stuck) out.push(`No folder could be made for the next slices: ${s.stuck}`);
   if (s.limit) out.push(`The limit was reached: ${s.limit}`);
   out.push(`${s.chats} ${s.chats === 1 ? 'chat' : 'chats'} launched, ${s.spent.usd} USD${s.spent.estimated ? ', partly estimated: a chat that died or was stopped gives no figure' : ''}.`);

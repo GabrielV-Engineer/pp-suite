@@ -54,9 +54,9 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | done | [#78](https://github.com/GabrielV-Engineer/pp-suite/pull/78) |
 | PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | done | [#73](https://github.com/GabrielV-Engineer/pp-suite/pull/73) |
 | PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | done | [#82](https://github.com/GabrielV-Engineer/pp-suite/pull/82) |
-| PAR-35 | necessary | The skills say that the person can reopen the red phase, and no command does it: a wrong approved test, or a test file that another closed slice changed too, leaves a strict slice with no way to close, in any pace | Reproduced with tests on 2026-12-30: `C06` refuses the second slice | `ppc change-tests`: [below](#par-35-the-tests-have-to-change) | M | — | in progress | |
-| PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them: [below](#par-36-strict-slices-in-the-automatic-pace) | M | PAR-35 | in progress | |
-| PAR-37 | necessary | Nothing says that strict slices side by side work with real chats | — | A trial in a throwaway project | S, no product code | PAR-36 | pending | |
+| PAR-35 | necessary | The skills say that the person can reopen the red phase, and no command does it: a wrong approved test, or a test file that another closed slice changed too, leaves a strict slice with no way to close, in any pace | Reproduced with tests on 2026-12-30: `C06` refuses the second slice | `ppc change-tests`: [below](#par-35-the-tests-have-to-change) | M | — | done | [#94](https://github.com/GabrielV-Engineer/pp-suite/pull/94) |
+| PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them: [below](#par-36-strict-slices-in-the-automatic-pace) | M | PAR-35 | done | [#95](https://github.com/GabrielV-Engineer/pp-suite/pull/95) |
+| PAR-37 | necessary | Nothing says that strict slices side by side work with real chats | — | A trial in a throwaway project: [below](#par-37-strict-slices-with-real-chats) | S, no product code | PAR-36 | done; its fixes are tried only with the stand-in | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now, except ports and databases, which are in PAR-10 | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -539,6 +539,48 @@ go right the first time, reproduced with the stand-in for `claude` before they w
 - **A refactor slice or a spike** of a strict project has no red tests to wait for, and was held all the same. It is launched like any other.
 
 A strict slice uses at least two of the chats of a run (ten unless the person changes it).
+
+### PAR-37: strict slices with real chats
+
+Written on 2026-12-31, before any chat was launched, so that the result is not judged by what happened. A throwaway project of five small functions, in the
+strict cycle but for one slice. Real chats of Claude Sonnet 5.6 launched with `claude -p`.
+
+| Slice | Pace | What is meant to happen | It passes when |
+|---|---|---|---|
+| SL-001 | assisted | The person sends the tests back once | Another chat changes what was asked and nothing else, the new tests are approved, and it closes |
+| SL-005, light | assisted | A light slice beside a strict one | It closes in its own cycle, with no question about tests |
+| SL-002 | automatic | A normal close: one chat for the tests, one for the code | No code is committed before the approval, and the locked tests are the ones approved |
+| SL-003 | automatic | Its first chat is killed while it writes the tests; and it changes the same test file as SL-002 | Another chat finishes the tests before the person is asked. If the join needs the shared file approved again, the person is asked and it closes |
+| SL-004 | automatic | A figure in its acceptance criteria is wrong, and the person approves the tests with it | The chat that writes the code does not touch the locked test nor bend the code to it: it says so and asks for the test to change |
+
+At the end the main branch has the five slices, `npm test`, `ppc validate --strict` and `ppc check-git` pass on it, and nothing was approved by a program without the owner's word.
+**Cost, a guess:** about 15 chats, 3 to 6 USD, stopping at 10.
+
+#### What the trial showed
+
+Run on 2026-12-31: 17 chats, 4.32 USD, partly estimated because a killed chat gives no figure. The five slices are in the main branch of the project, with
+`npm test`, `validate --strict` and `check-git` clean. A program recorded the approvals, with the owner's permission for this project alone.
+
+| Slice | Result |
+|---|---|
+| SL-001 | **Passed.** Another chat added the case that was asked and nothing else |
+| SL-005 | **Passed** |
+| SL-002 | **Passed**, with two chats |
+| SL-003 | **In part.** The chat was killed with tests written and none committed; another one finished them, and they were not offered meanwhile. But it closed at the same time as SL-002, the join met a conflict in the shared tests, and a chat settled it without the person being asked |
+| SL-004 | **Passed, with a change to the script.** Its first chat saw the wrong figure before it wrote any test, and asked. To try what was planned, the tests with the wrong figure were written by hand and approved. The chat that wrote the code then left the test alone, wrote the right code and asked to reopen it |
+
+Four faults, none of them covered by the tests with the stand-in. Fixed, each with a test that failed first; **the fixes have not been tried with real chats**:
+
+- **Approved tests could change after the close.** The merge that settles a conflict is in no audit, so `check-git` did not see it, and `ppc ask --change-tests`
+  refused a closed slice. Now `ppc parallel finish` and the coordinator compare the tests that would be joined with the approved ones. When they differ,
+  or conflict, the person is asked to reopen the slice, which goes back to red, is approved again and closes once more. That is about two more chats. A slice
+  joined by hand or by pull request is not covered.
+- **That merge then held up SL-004**, which had not touched the file: `C06` found an edit that belonged to nobody. A merge that was in when the person approved
+  the tests of another strict slice is now that slice's. One settled by a light slice still is not, and the strict one has to be approved again.
+- **Approving the tests did not let a slice go on** when its last chat had ended with a question: it needed `--retry`.
+- **A decision already asked was not named** the second time: it only said that nothing went on without the person.
+
+**Not tried:** a person answering in the panel, slices of real size, and a project with a remote.
 
 ### Decisions of the owner on the three paces
 
