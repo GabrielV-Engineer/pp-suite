@@ -30,8 +30,8 @@
         "verify_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that says whether the version in service answers." },
         "rollback_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that goes back to the previous version. It does not undo a change to a database." },
         "ready_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that says whether the commit may be deployed, such as its CI being green." },
-        "errors_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the errors in service as JSON. It only reads. `ppc incidents` runs it." },
-        "alerts_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the alerts of what is in service as JSON. It only reads. `ppc incidents` runs it." },
+        "errors_command": { "type": "string", "minLength": 2, "maxLength": 1900, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the errors in service as JSON. It only reads. `ppc incidents` runs it. Several, one for each tool, go in the same line separated by ` ;; `." },
+        "alerts_command": { "type": "string", "minLength": 2, "maxLength": 1900, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the alerts of what is in service as JSON. It only reads. `ppc incidents` runs it. Several, one for each tool, go in the same line separated by ` ;; `." },
         "decided_by": { "type": "string", "minLength": 1 },
         "decided_on": { "type": "string", "format": "date" }
       },

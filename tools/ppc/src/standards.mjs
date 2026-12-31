@@ -99,6 +99,13 @@ export const PRODUCTION_COMMANDS = [
   { flag: 'errors', field: 'errors_command', label: 'Lists errors', words: 'lists the errors in service' },
   { flag: 'alerts', field: 'alerts_command', label: 'Lists alerts', words: 'lists the alerts of what is in service' },
 ];
+/** The ones that can name several tools: a team that uses Sentry, Grafana and PagerDuty has three commands, each read by itself. */
+const SEVERAL = new Set(['errors', 'alerts']);
+/**
+ * The commands of a field, one by one. They are kept in one line, and not in a list, so that the line of the field says all that will run:
+ * it is the one the guard refuses to an agent. `;;` means nothing between two commands of a shell, so it cannot be part of one.
+ */
+export const splitCommands = (text) => String(text ?? '').split(';;').map((x) => x.trim()).filter(Boolean);
 // The usual shapes of a secret written in a command; it does not know every one.
 const SECRET = [
   /(token|secret|passw(or)?d|api[_-]?key)\s*=\s*\S/i,
@@ -110,7 +117,12 @@ const SECRET = [
  * Why a production command cannot be recorded, or null. A variable (`$DEPLOY_TOKEN`) is refused too (commandProblem): between the double
  * quotes of the panel's command the shell would put its value there, and the value would end up in git.
  */
-export function productionProblem(command) {
+export function productionProblem(command, flag) {
+  if (/;;/.test(String(command))) {
+    if (!SEVERAL.has(flag)) return 'it takes one command: only the errors and the alerts can come from several, separated by " ;; "';
+    const parts = String(command).split(';;');
+    return parts.length > 6 ? 'it takes six commands at most' : parts.map((x) => productionProblem(x, flag)).find(Boolean) ?? null;
+  }
   if (SECRET.some((x) => x.test(String(command)))) return 'it seems to carry a secret, and .sddpp/standards.yaml is in git: put the command in a script of the project that reads it from the environment';
   return commandProblem(String(command).trim());
 }

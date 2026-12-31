@@ -15,7 +15,7 @@ import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
-import { ASKED, PRODUCTION_COMMANDS, productionProblem, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -382,9 +382,9 @@ function askExperienceExtras(model, { measure, tools, addTool, noMeasure }) {
 function askProduction(model, commands) {
   const own = standardsOf(model).find((x) => x.id === 'production' && x.decision === 'adopt');
   const given = PRODUCTION_COMMANDS.filter((c) => commands[c.flag] !== undefined).map((c) => {
-    const problem = productionProblem(commands[c.flag]);
+    const problem = productionProblem(commands[c.flag], c.flag);
     if (problem) throw new DecisionError(`--${c.flag}: ${problem}`);
-    return { ...c, command: commands[c.flag].trim() };
+    return { ...c, command: splitCommands(commands[c.flag]).join(' ;; ') };
   });
   const NotYet = { label: 'Not yet', description: 'Nothing is decided; it waits for you' };
   if (given.length) {
@@ -392,7 +392,7 @@ function askProduction(model, commands) {
     const has = (field) => own?.[field] ?? given.find((c) => c.field === field)?.command;
     const choice = own?.choice ?? (has('deploy_command') ? 'on-approval' : 'platform');
     const missing = [!has('rollback_command') && 'There is no command to go back to the previous version.', !has('verify_command') && 'No command checks that a version answers.'].filter(Boolean);
-    const shown = given.map((c) => `\`${c.command}\` ${c.words}`).join('; ');
+    const shown = given.map((c) => { const all = splitCommands(c.command); return `${all.map((x) => `\`${x}\``).join(' and ')} ${all.length > 1 ? c.words.replace(/^lists/, 'list') : c.words}`; }).join('; ');
     const how = choice === 'platform' ? 'The platform deploys when the main branch changes.' : choice === 'on-approval' ? 'You pick each deploy in the panel before it runs.' : '';
     return { questions: [{ question: [`Record this for production? ${shown}.`, how, ...missing, 'Read each command first: it is what will run.'].filter(Boolean).join(' '), header: 'Production', multiSelect: false, options: [
       choose('Yes, record it', `ppc decide-standard production${own ? '' : ` --adopt ${choice}`}${flags}`, own ? 'The other commands stay as they are, and the earlier answer goes to the history' : 'Nothing is deployed now; you can change it later'),
