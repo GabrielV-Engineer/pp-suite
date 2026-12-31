@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { changedFiles } from '../src/changed.mjs';
 import { redCommitFiles } from '../src/decisions.mjs';
 import { lastClosedSlice } from '../src/floorplan.mjs';
@@ -13,6 +15,7 @@ import { loadProject } from '../src/load.mjs';
 import { maturityReport, maturityWorksheet } from '../src/maturity.mjs';
 import { sliceProductionFiles } from '../src/mutation.mjs';
 import { closedInOrder, releaseFacts } from '../src/release.mjs';
+import { sealPath } from '../src/seal.mjs';
 import { buildFacts } from '../src/session.mjs';
 import { shortcutsOf } from '../src/shortcuts.mjs';
 import { validateModel } from '../src/validate.mjs';
@@ -195,4 +198,35 @@ test('ppc parallel: a slice gets its folder, closes in it and goes to main, and 
   assert.deepEqual(errors(p.dir), []);
   writeFileSync(join(p.dir, '.architect/note.md'), 'x\n');
   assert.match(ppc(p.dir, 'parallel', 'start', 'SL-004').stderr, /(^|[\s,:])\.architect\/note\.md/);
+});
+
+// ── the seal of the state ─────────────────────────────────────────
+
+const GUARD = fileURLToPath(new URL('../../../sdd-pp/extension/sddpp-guard/scripts/python/guard.py', import.meta.url));
+const guard = (dir, tool_name, tool_input) => spawnSync('python3', ['-I', GUARD], { input: JSON.stringify({ tool_name, cwd: dir, tool_input }), encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+const writes = (dir, path) => guard(dir, 'Write', { file_path: join(dir, path), content: 'x\n' });
+
+test('the state is sealed under the name of the folder, and ppc and the guard see a change made by another hand', (t) => {
+  const { r } = strict(t);
+  assert.equal(sealPath(r.dir), join(realpathSync(r.top), '.git/sddpp', INSIDE, 'state.seal'));
+  assert.ok(existsSync(sealPath(r.dir)), 'ppc wrote it');
+  assert.match(writes(r.dir, 'tests/one.test.ts').stderr, /GREEN phase/);
+  writeFileSync(join(r.dir, '.sddpp/active.json'), `${JSON.stringify({ slice: 'SL-001', phase: 'red' })}\n`);
+  assert.match(writes(r.dir, 'tests/one.test.ts').stderr, /changed outside ppc/);
+  assert.throws(() => approveRed(r.dir, 'reviewer'), (e) => /changed outside ppc/.test(e.message) && e.message.includes(sealPath(r.dir)));
+});
+
+test('the seal of a folder is not written or removed by hand, and in a worktree it is that worktree\'s', (t) => {
+  const { r } = strict(t);
+  for (const command of [`rm "${sealPath(r.dir)}"`, 'rm ../../.git/sddpp/apps/*/state.seal', 'rm -r ../../.git/sddpp/']) assert.match(guard(r.dir, 'Bash', { command }).stderr, /seal of the state/, command);
+  assert.match(guard(r.dir, 'Write', { file_path: sealPath(r.dir), content: 'x' }).stderr, /seal of the state/);
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'ppc-tree-')));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  inside(t).git('worktree', 'add', '-q', '-b', 'w', join(base, 'w'));
+  const dir = join(base, 'w', INSIDE);
+  start(dir, 'SL-001');
+  assert.equal(sealPath(dir), join(git(dir, 'rev-parse', '--absolute-git-dir'), 'sddpp', INSIDE, 'state.seal'));
+  assert.ok(existsSync(sealPath(dir)));
+  writeFileSync(join(dir, '.sddpp/active.json'), `${JSON.stringify({ slice: 'SL-001', phase: 'green' })}\n`);
+  assert.match(writes(dir, 'tests/one.test.ts').stderr, /changed outside ppc/);
 });
