@@ -134,7 +134,7 @@ pick, in the question of a slice, the option that builds the next ones too.
    After it, put the debt that waits, in one panel: `ppc ask small-debt` for all the small one, and `ppc ask <debt>` for each other. If something is wrong, run the command of that option, ask what they saw, and propose a `fix` slice; build
    nothing else meanwhile.
 4. When they say "stop", in any words, run `ppc delegate --off` at once, without a question. When `state` is `ended`, say its `line`, what each slice
-   built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits, as in 3. Do not propose another list.
+   built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits, as in 3. After either, do not propose another list, nor say how to ask for one.
 5. With a folder for each slice it is the same list and the same count: the slices start in their folders without being asked, and the look is given in the
    chat of the main folder. After it, commit `.sddpp/` there, as `chore: record decisions`, and in the folders that `commit` names. In the automatic pace,
    follow **The automatic pace**: `stopped` in its result is the look that waits, and `ppc ask inbox --all` has its question; run `ppc ask delegate` first for its `explain`.
