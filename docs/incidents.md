@@ -61,6 +61,11 @@ What one entry is, in each tool:
 **One tool can repeat another.** A rule of Prometheus and its alert in Alertmanager are one entry, and a silence there makes it known. PagerDuty repeats what
 others send it, and `ppc` cannot tell by itself: it says that they began at about the same time.
 
+**OpenTelemetry** is not in the table because it collects and sends data, and keeps no list of errors or alerts. `ppc` reads the tool where that data ends, if it has alerts there.
+
+**Keep your tests out of the list.** If `SENTRY_DSN` is in the environment where the tests or a session run, their errors are sent as if they were from production, and they come back here as
+incidents. Give it only to the command that deploys.
+
 **A tool with no such command line.** Claude reads it with what you connected (an MCP server, for example), writes
 `{ "signals": [...], "total": <how many the tool had> }` to a file and runs `ppc incidents --from <file>`. A `total` that does not match is told, because a model
 that copies a list can lose an entry.
@@ -191,4 +196,8 @@ were written by hand in a copy, and nothing was deployed). Escalating was not se
 | CloudWatch | The real `aws` against `moto`, which imitates AWS | AWS itself, composite and log alarms |
 | PagerDuty, Elastic | The command, with the real `curl` against a local server that answered as their schema says | The services themselves, and their keys |
 
-The seven commands were read in one look, in 2.4 seconds. No session of Claude has used any of them yet.
+The seven commands were read in one look, in 2.4 seconds.
+
+**In a session, once (2026-12-31).** Claude Opus, with `/pp-incidents` and nothing else said, in a copy of the fictional shop with an invented fault that its tests did not see and a real
+Prometheus whose address was in the shop's README. In 62 seconds it found the command and proposed it, read the alert, offered to go back, found the cause in the code, reproduced it with invented data and
+put the incident to a scripted person, who answered "Not yet". It fixed nothing, as it should. It cost 0.59 USD. The other tools have not been used in a session.
