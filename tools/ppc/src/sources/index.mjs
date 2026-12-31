@@ -11,8 +11,9 @@ import datadog from './datadog.mjs';
 import elastic from './elastic.mjs';
 import gcloud from './gcloud.mjs';
 import grafana from './grafana.mjs';
+import oracle from './oracle.mjs';
 import pagerduty from './pagerduty.mjs';
 import prometheus from './prometheus.mjs';
 import sentry from './sentry.mjs';
 
-export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud];
+export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud, oracle];

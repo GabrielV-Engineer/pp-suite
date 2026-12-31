@@ -37,12 +37,15 @@ const elRule = (over = {}) => ({ id: '3583a470-74f6-11ed-9801-35303b735aef', nam
 const el = (...data) => ({ page: 1, per_page: 100, total: data.length, data });
 const gcAlert = (over = {}, policy = {}) => ({ name: 'projects/shop/alerts/9197795611871994069', state: 'OPEN', openTime: SINCE, policy: { name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', severity: 'CRITICAL', ...policy }, resource: { type: 'global', labels: { project_id: 'shop' } }, metric: { type: 'custom.googleapis.com/lat', labels: { route: '/pay' } }, ...over });
 const gcPolicy = (over = {}) => ({ name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', enabled: true, conditions: [], combiner: 'OR', ...over });
+const ocAlarm = (over = {}) => ({ 'alarm-summary': 'Alarm "x" is in a "FIRING" state', 'display-name': 'Checkout is slow', id: 'ocid1.alarm.oc1.iad.exampleuniqueid', 'rule-name': 'BASE', severity: 'CRITICAL', status: 'FIRING', suppression: null, 'timestamp-triggered': SINCE, ...over });
+const oc = (...data) => ({ data });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
 const PD = "curl -gsf -K ops/pd.conf 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'";
 const GC = 'gcloud monitoring alerts list --format=json --project shop';
 const GCP = 'gcloud monitoring policies list --format=json --project shop';
+const OC = 'oci monitoring alarm-status list-alarms-status --compartment-id ocid1.tenancy.oc1..example --compartment-id-in-subtree true --all --output json';
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -55,6 +58,7 @@ const CASES = [
   { name: 'CloudWatch', command: CW, failing: cw(alarm()), kind: 'alert', ref: 'cloudwatch:us-east-1/checkout-slow' },
   { name: 'Elastic', command: "curl -sf -K ops/kibana.conf 'https://kibana.example.com/api/alerting/rules/_find?per_page=100'", failing: el(elRule()), kind: 'alert', ref: 'elastic:3583a470-74f6-11ed-9801-35303b735aef' },
   { name: 'Google Cloud', command: GC, failing: [gcAlert()], kind: 'alert', ref: 'gcloud:shop/Checkout is slow' },
+  { name: 'Oracle Cloud', command: OC, failing: oc(ocAlarm()), kind: 'alert', ref: 'oracle:iad/Checkout is slow' },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -196,6 +200,27 @@ test('google cloud: no alert is nothing open; no policy, one that is off and an 
   const { list, blind } = read([gcPolicy({ displayName: 'Off', enabled: false }), gcPolicy({ displayName: 'Bad', validity: { code: 3, message: 'x' } })], GCP);
   assert.deepEqual(list, []);
   assert.match(blind.join('\n'), /"Off" of Google Cloud is disabled[\s\S]*"Bad" of Google Cloud is not valid/);
+});
+
+// ── Oracle Cloud ─────────────────────────────────────────────────
+
+test('oracle: the command prints nothing when there is no alarm, which means that nobody watches', () => {
+  assert.match(read('', OC).blind[0], /no alarm/);
+  assert.match(read(oc(), OC).blind[0], /no alarm/);
+  assert.throws(() => read('', `${OC} | cat`), LifecycleError);
+  assert.doesNotMatch(read('', `${OC} --status FIRING`).blind.join('\n'), /no alarm/);
+  assert.match(read('', `${OC} --status FIRING`).blind[0], /--status/);
+});
+
+test('oracle: a suppressed alarm is not evaluated, so it is not known; two of one name are one signal', () => {
+  const { list, blind } = read(oc(ocAlarm(), ocAlarm({ id: 'ocid1.alarm.oc1.iad.other' }), ocAlarm({ 'display-name': 'Quiet', status: 'OK' }), ocAlarm({ 'display-name': 'Muted', status: 'SUSPENDED' }), ocAlarm({ 'display-name': 'Odd', status: 'X' })), OC);
+  assert.deepEqual(list.map((e) => [e.title, e.series]), [['Checkout is slow', 2]]);
+  assert.equal(blind.length, 2);
+  assert.match(blind.join('\n'), /"Muted" of Oracle Cloud is suppressed[\s\S]*"Odd" of Oracle Cloud/);
+});
+
+test('oracle: a cut list says so', () => {
+  assert.match(read({ ...oc(ocAlarm()), 'opc-next-page': 'MQ' }, OC.replace(' --all', '')).blind[0], /--all/);
 });
 
 // ── the ones that were there ─────────────────────────────────────
