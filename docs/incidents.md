@@ -44,9 +44,14 @@ ppc ask production --errors "sentry issue list acme/shop --query is:unresolved -
 | PagerDuty | alerts: `curl -gsf -K <file> 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'` | A read-only API key, in the file |
 | CloudWatch | alerts: `aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json` | A role that can only `cloudwatch:DescribeAlarms` |
 | Elastic | alerts: `curl -sf -K <file> 'https://<kibana>/api/alerting/rules/_find?per_page=100'` | An API key that can only read rules, in the file |
+| Google Cloud | alerts, two commands: `gcloud monitoring alerts list --format=json --project <id> ;; gcloud monitoring policies list --format=json --project <id>` | An account with the role Monitoring Viewer |
+| Oracle Cloud | alerts: `oci monitoring alarm-status list-alarms-status --compartment-id <tenancy> --compartment-id-in-subtree true --all --output json` | A user whose policy can only read alarms |
+| Azure | alerts: `az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'`. `az` fills in `{subscriptionId}` | An account with the role Monitoring Reader |
+| Cloudflare Workers | errors: `curl -sf -K <file> 'https://api.cloudflare.com/client/v4/accounts/<account>/workers/observability/issues?status=active&perPage=100'` | A token that can only read Workers Observability, in the file |
+| Vercel | alerts: `vercel alerts --project <name> --since 7d --limit 100 --json` | `vercel login`. Whether it can be only to read was not checked |
 | Any other | The list above, with `kind` (`error` or `alert`), `state`, `title`, `users`, `value`, `severity` and `runbook` when they are known | As that tool says |
 
-**The file of `curl -K`** holds the header with the key (`header = "Authorization: Token token=…"` for PagerDuty, `header = "Authorization: ApiKey …"` for Elastic).
+**The file of `curl -K`** holds the header with the key (`header = "Authorization: Token token=…"` for PagerDuty, `header = "Authorization: ApiKey …"` for Elastic, `header = "Authorization: Bearer …"` for Cloudflare).
 Keep it outside the repository, readable only by you: `ppc` refuses a command with a key in it.
 
 What one entry is, in each tool:
@@ -56,6 +61,10 @@ What one entry is, in each tool:
 | Sentry, Datadog errors | An issue. The tool's own state is shown | Its id |
 | Datadog monitors, CloudWatch, Elastic | A monitor, an alarm or a rule that fires. An alarm of CloudWatch that only adds or takes away machines is left out: it fires in normal life | Its id, or the region and the name. Never the number of the account |
 | Grafana, Prometheus, Alertmanager | A rule that fires, with how many series. The rule and not each series, because labels can change from day to day | The rule's id in Grafana, its name in the others |
+| Google Cloud, Azure | The policy or the rule, with how many alerts it has open | Its name, with the project or the resource group. Never the number of the project or of the subscription |
+| Oracle Cloud | An alarm that fires | The region and the name |
+| Cloudflare | An issue of a Worker | The Worker and the issue's id |
+| Vercel | What the alert watches, with how many groups it has open. Vercel opens another group when it fires again | A code made from the route and the kind of error, from the rule, or from the title |
 | PagerDuty | The open incidents of one service with the same title, apart from its numbers. PagerDuty opens another each time the same alert fires | The service and a code made from the title |
 
 **One tool can repeat another.** A rule of Prometheus and its alert in Alertmanager are one entry, and a silence there makes it known. PagerDuty repeats what
@@ -81,7 +90,12 @@ data or could not be evaluated. `gcx` gives 50 groups of rules unless it is told
 | PagerDuty | It looks at the last month only without `date_range=all`, and gives 100 at most |
 | CloudWatch | It gives only metric alarms without `--alarm-types` |
 | Elastic | A rule that is disabled is in the list like the others |
-| Any with alerts | No rule at all is told: it means that nobody watches |
+| Google Cloud | `gcloud` gives 1000 alerts at most and does not say that it cut. No alert open looks the same as no policy at all, so the second command reads the policies: none, disabled or not valid |
+| Oracle Cloud | It prints nothing when there is no alarm. A suppressed alarm is not evaluated, so whether it is right is not known. Without `--all` the list is cut |
+| Azure | It looks at the last day only without `timeRange=30d`, and `az rest` gives one page |
+| Cloudflare | How many issues there are, when they are more than it gave |
+| Vercel | It looks at the last day only without `--since`, and gives 100 groups at most |
+| Any that lists its rules | No rule at all is told: it means that nobody watches. Azure, Vercel and PagerDuty list only what fired, so there it is not known |
 
 ## What it tells apart
 
@@ -158,7 +172,7 @@ What is urgent, whether a used up error budget holds new slices, and when and wh
 
 ## To add a tool
 
-Seven tools are read the same way, so another needs one file and one case, not a new design:
+Twelve tools are read the same way, so another needs one file and one case, not a new design:
 
 1. **Read what it prints in its own source or schema**, not in an example. Look for what it hides: its default limit, its default dates, which states it leaves out, and what it prints
    when there is nothing. That is where a tool misleads, and it was different in every one.
@@ -178,7 +192,13 @@ Seven tools are read the same way, so another needs one file and one case, not a
 - Signals can be joined only when the incident is recorded, not later.
 - A look in the first five minutes of a version does not count as having looked at it: `/pp` asks for another.
 - **Prometheus does not say that a rule has no data.** If what it measures disappears, the rule reads as right. A rule with `absent()` tells it.
-- CloudWatch is read in one region and one account for each command.
+- CloudWatch and Oracle Cloud are read in one region, Google Cloud in one project and Azure in one subscription, for each command.
+- **Azure deletes an alert after 30 days, even if it still fails.** It then shows in `NOT LISTED ANY MORE`, which does not mean that it stopped. And what comes from the activity log
+  is an event that Azure never closes: it reads as firing until it is deleted, and the entry says so.
+- Google Cloud closes an alert by itself when its data stops coming, after seven days unless the policy says another time. A policy that is snoozed opens none, and `ppc` does not see it.
+- An alarm of Oracle Cloud that is disabled was listed as `OK` by the emulator, so `ppc` cannot tell it from one that is right.
+- Cloudflare lists errors only for Workers with Issues turned on (`observability.issues.enabled` in Wrangler's file; in open beta). With it off the list is empty, and `ppc` cannot tell.
+- Vercel has alerts on its Pro and Enterprise plans, and most of them need Observability Plus. Without them the list is empty, and `ppc` cannot tell.
 - A PagerDuty title that changes in more than its numbers is another entry.
 - The day of the last look is kept in git's folder, on each machine.
 
@@ -197,6 +217,16 @@ were written by hand in a copy, and nothing was deployed). Escalating was not se
 | PagerDuty, Elastic | The command, with the real `curl` against a local server that answered as their schema says | The services themselves, and their keys |
 
 The seven commands were read in one look, in 2.4 seconds.
+
+**The clouds, Cloudflare and Vercel (2026-12-31).** None was tried with a real account. The five were read in one look, in 6 seconds, each with its real program:
+
+| Tool | What was tried | What was only read |
+|---|---|---|
+| Google Cloud | `gcloud` 596.0.2 against the emulator `floci-gcp`: two alerts of one policy, one policy disabled, none at all, a list that `gcloud` cut | Google itself, and a policy that is not valid |
+| Oracle Cloud | `oci` 3.99.1 against the emulator `floci-oci`: an alarm that fires, one suppressed, one disabled, none at all, a cut list | Oracle itself |
+| Azure | `az` 2.94.1 against a local server that answered as Microsoft's schema says | Azure itself, signing in, and `{subscriptionId}` |
+| Cloudflare | The real `curl` against a local server that answered as its schema says | Cloudflare itself, its token, and whether its dates are in seconds or milliseconds: both are read |
+| Vercel | `vercel` 69.12.0 against a local server that answered with the shape its source declares | Vercel itself |
 
 **In a session, once (2026-12-31).** Claude Opus, with `/pp-incidents` and nothing else said, in a copy of the fictional shop with an invented fault that its tests did not see and a real
 Prometheus whose address was in the shop's README. In 62 seconds it found the command and proposed it, read the alert, offered to go back, found the cause in the code, reproduced it with invented data and
