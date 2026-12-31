@@ -40,6 +40,13 @@ It takes the closed slices to the people who use the project, with the project's
    - Not decided: read what the project has (its scripts, workflows, the platform's file, its README), propose the commands that exist and put
      them to the person as `/pp-standards production` says. If there is none to deploy, say so and stop: writing it is a slice.
    - Not needed: say so and stop.
+   - **What the check sees.** Read what `verify_command` runs. If it only says that it answers, tell the person once that a page can fail and it will still
+     pass, and offer to plan a slice (`/pp-plan`) for a check of the acceptance criteria that matter most to the people who use it: name the two or three you
+     would check and what each has to give. That check compares results and not only answers, leaves nothing behind, reaches nobody (no charge, no
+     email) and ends with an error when one is wrong. Say too which of those criteria no alert watches, if the project has alerts. It does not hold up this deploy.
+   - **Whether the tools know the version.** If the project lists its errors or alerts with Sentry or Grafana and its deploy does not mark the version there,
+     offer it once: a script of the project that its deploy and rollback commands run at the end ("Mark the version where you watch" in `docs/standards.md` of
+     pp-suite). It needs an account that can write, apart from the one that reads. Never mark a version by hand, nor send commits or authors to a tool without asking.
    - **What is in service is not certain** (the last try failed, or was cut), or the input is `back`: go to step 6.
    - **The last release went back**: the version taken out has a fault. Unless its fix is closed, say so and stop: do not offer it again.
 2. **With `platform`** there is nothing to run: the platform deploys when the main branch changes. If the main branch is pushed, wait for the
@@ -56,8 +63,11 @@ It takes the closed slices to the people who use the project, with the project's
    the AskUserQuestion tool, as printed. Run exactly the command they picked. It can take minutes: give it a long timeout, or run it in the background and
    wait for it to end; do not start another. "Not yet": stop.
    If `ppc` refuses, it says why and nothing was deployed.
-5. **After.** The practice says what to look at. Read the errors since the deploy, compare them with those of before, and tell the person
+5. **After.** The practice says what to look at. If the project has a command that lists its errors, run `ppc incidents`: it says which are new with
+   this version, and `/pp-incidents` puts them to the person. Otherwise read the errors since the deploy and compare them with those of before. Tell the person
    what you looked at, what you found and what nobody looked at.
+   **Look twice:** at once, and again when it has been in service for five minutes (wait with the Monitor tool, or in the background), because errors take a while to
+   show and somebody has to use the page. Do not say that it went well before the second look; if the person leaves first, `/pp` asks for it.
    - Nothing new: go to step 7.
    - Something new: say who it affects and how badly by the practice. If it is urgent, step 6. If not, propose a `fix` slice or a debt entry; the
      person chooses.

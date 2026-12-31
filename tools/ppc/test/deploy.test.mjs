@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { loadProject } from '../src/load.mjs';
@@ -51,6 +51,52 @@ test('deploy: runs the command, checks the version and records both in an annota
   assert.equal(current.by, 'Ana');
   assert.deepEqual([previous, broken], [null, false]);
   assert.equal(p.git('status', '--porcelain'), '', 'nothing is written in the project: a commit could start another deploy');
+});
+
+test('the commands are told which version it is and whether it goes in or back', (t) => {
+  const p = project(t);
+  const say = 'echo "$PP_RELEASE_KIND ${PP_RELEASE_VERSION:-unknown}" >> service.log\n';
+  p.commit('say', { 'ops/deploy.sh': say, 'ops/rollback.sh': say, 'ops/verify.sh': 'true\n' });
+  p.back();
+  const one = p.head();
+  p.go();
+  p.next(2);
+  p.go();
+  p.back();
+  assert.deepEqual(readFileSync(join(p.dir, 'service.log'), 'utf8').trim().split('\n'), ['rollback unknown', `deploy ${one}`, `deploy ${p.head()}`, `rollback ${one}`]);
+});
+
+test('the script of the docs marks the version in Sentry and Grafana, and never makes a deploy fail', (t) => {
+  const docs = readFileSync(new URL('../../../docs/standards.md', import.meta.url), 'utf8');
+  const script = /```sh\n(#!\/bin\/sh\n# mark-release[\s\S]*?)```/.exec(docs)[1];
+  const p = project(t);
+  const tools = join(p.dir, '../tools-of-the-test');
+  mkdirSync(tools, { recursive: true });
+  t.after(() => rmSync(tools, { recursive: true, force: true }));
+  const calls = join(tools, 'calls');
+  const fake = (code) => ['sentry', 'gcx'].forEach((name) => {
+    writeFileSync(join(tools, name), `#!/bin/sh\necho "${name} $*" >> "${calls}"\n${name === 'gcx' ? `cat >> "${calls}"; echo >> "${calls}"\n` : ''}exit ${code}\n`);
+    chmodSync(join(tools, name), 0o755);
+  });
+  p.write({ 'mark.sh': script });
+  const run = (env) => {
+    rmSync(calls, { force: true });
+    const r = spawnSync('sh', ['mark.sh'], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, PATH: `${tools}:${process.env.PATH}`, ...env } });
+    return { ...r, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
+  };
+  const sha = p.head();
+  fake(0);
+  let r = run({ PP_RELEASE_KIND: 'rollback', PP_RELEASE_VERSION: sha });
+  assert.equal(r.status, 0);
+  assert.match(r.calls, new RegExp(`sentry release create acme/shop@${sha} --project shop --finalize\\nsentry release deploy acme/shop@${sha} production`));
+  assert.deepEqual(JSON.parse(r.calls.split('\n').find((l) => l.startsWith('{'))), { text: `shop ${sha} in service (rollback)`, tags: ['deploy', 'shop'] });
+  fake(1);
+  r = run({ PP_RELEASE_KIND: 'deploy', PP_RELEASE_VERSION: sha });
+  assert.equal(r.status, 0, 'the version is in service whether or not it was marked');
+  assert.match(r.stderr, /Sentry was not told[\s\S]*Grafana was not told/);
+  r = run({ PP_RELEASE_KIND: 'rollback', PP_RELEASE_VERSION: '' });
+  assert.deepEqual([r.status, r.calls], [0, ''], 'a version nobody knows is not marked');
+  assert.match(r.stderr, /not known/);
 });
 
 test('deploy: only the commit the person picked, on the main branch, with nothing uncommitted', (t) => {
