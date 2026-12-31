@@ -617,6 +617,15 @@ export function validateModel(model, { now = new Date() } = {}) {
       if (!list?.slices.some((x) => x.id === s.id)) error('L07', file, `${s.id} says it started under ${s.approved_under}, ${list ? 'which does not have it' : 'which .sddpp/autonomy.yaml does not have'}`);
       else if (list.decided_by !== s.approved_by) error('L07', file, `${s.id} says ${s.approved_by ?? 'nobody'} approved it, and ${list.decided_by} handed over ${list.id}`);
     }
+    for (const { file, data } of model.debt) {
+      for (const e of data?.entries ?? []) {
+        if (!e?.settled_by_rule) continue;
+        const list = model.autonomy?.data.lists.find((l) => l.id === e.settled_by_rule);
+        if (e.origin?.type !== 'slice' || !list?.slices.some((x) => x.id === e.origin.ref)) error('L07', file, `${e.id} says it was written down under ${e.settled_by_rule}, which does not have the slice it comes from`);
+        else if (e.kind === 'security') error('L07', file, `${e.id} is about security, and was written down without asking; put it to the person: ppc ask ${e.id}`);
+        else if (e.cost_of_delay?.level !== 'low') warn('L07', file, `${e.id} was written down as small and is ${e.cost_of_delay?.level} now; put it to the person: ppc ask ${e.id}`);
+      }
+    }
   }
 
   // ── tools: K01 to K03 (warnings, but K01). The file is optional: a project that never made one gets nothing. Whether a tool is

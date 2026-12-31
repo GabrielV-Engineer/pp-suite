@@ -412,12 +412,12 @@ class GuardTest(unittest.TestCase):
     def test_the_agent_may_stop_a_list_and_cannot_hand_one_over(self):
         root = self.project()
         for command in ("ppc delegate", "ppc delegate --json", "ppc delegate --json | head -3", "ppc delegate 2>&1; ppc next", "ppc delegate --off",
-                        "ppc delegate --hold", "ppc delegate --offer off", "ppc ask delegate", "ppc ask delegate SL-001 SL-002 --stop-after 2",
+                        "ppc delegate --hold", "ppc delegate --offer off", "ppc delegate --small-debt off", "ppc ask small-debt", "ppc ask delegate", "ppc ask delegate SL-001 SL-002 --stop-after 2",
                         "ppc ask delegate --offer", "ppc delegate --help"):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
         for command in ("ppc delegate SL-001 SL-002 --no-stop", "ppc delegate --stop-after 2 SL-001 SL-002", "ppc delegate --go-on", "ppc delegate --go-on SL-001",
-                        "ppc delegate --offer on", "ppc delegate --offer 'on'", "ppc delegate --json SL-001 SL-002 --no-stop", "ppc delegate --off --go-on",
+                        "ppc delegate --offer on", "ppc delegate --offer 'on'", "ppc delegate --small-debt on", "ppc delegate --keep-debt DEBT-BE-001", "ppc delegate --pay-debt SL-001 DEBT-BE-001", "ppc delegate --json SL-001 SL-002 --no-stop", "ppc delegate --off --go-on",
                         "ppc delegate --offer off --offer on", "ppc delegate \\\n --go-on", "ppc delegate 2>&1 --go-on", "X=--go-on; ppc delegate $X",
                         "ppc  delegate  SL-001 SL-002 --no-stop --by me", "node tools/ppc/bin/ppc.mjs delegate --go-on"):
             with self.subTest(command=command):
@@ -446,6 +446,9 @@ class GuardTest(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("---\nid: SL-002\nstatus: planned\n---\n")
         self.assertEqual(self.code(root, payload("Edit", file_path=str(path), old_string="status: planned", new_string="status: planned\napproved_under: DEL-001")), 2)
+        debt = root / ".sddpp" / "debt.yaml"
+        debt.write_text("entries:\n  - id: DEBT-BE-001\n    status: proposed\n")
+        self.assertEqual(self.code(root, payload("Edit", file_path=str(debt), old_string="status: proposed", new_string="status: open\n    settled_by_rule: DEL-001")), 2)
 
     # ── an approval asks the person in Claude Code's own permission prompt, where that was tested ──
     # Tried with the real Claude Code on 2026-10-30 (docs/ask-spike.md): a hook answer of "ask" kept the command from running in

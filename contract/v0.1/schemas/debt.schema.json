@@ -46,6 +46,7 @@
         "trigger": { "type": "string", "minLength": 5, "description": "When this debt must be paid." },
         "status": { "enum": ["proposed", "open", "scheduled", "paid", "accepted", "dropped"] },
         "approved_by": { "type": "string", "minLength": 1 },
+        "settled_by_rule": { "type": "string", "pattern": "^DEL-\\d{3,}$", "description": "The list of slices under which ppc wrote this small debt down as open without asking. No person has decided on it yet; their decision removes it and writes approved_by." },
         "accepted_reason": { "type": "string", "minLength": 10 },
         "dropped_reason": { "type": "string", "minLength": 10, "description": "Why a person dropped the entry. Optional." },
         "paid_by": { "type": "string", "pattern": "^SL-\\d{3,}$" },
@@ -53,8 +54,16 @@
       },
       "allOf": [
         {
-          "if": { "properties": { "status": { "enum": ["open", "scheduled", "paid", "accepted", "dropped"] } }, "required": ["status"] },
+          "if": { "properties": { "status": { "enum": ["scheduled", "paid", "accepted", "dropped"] } }, "required": ["status"] },
           "then": { "required": ["approved_by"] }
+        },
+        {
+          "if": { "properties": { "status": { "const": "open" } }, "required": ["status"], "not": { "required": ["settled_by_rule"] } },
+          "then": { "required": ["approved_by"] }
+        },
+        {
+          "if": { "required": ["settled_by_rule"] },
+          "then": { "properties": { "status": { "const": "open" } }, "not": { "required": ["approved_by"] } }
         },
         {
           "if": { "properties": { "status": { "const": "accepted" } }, "required": ["status"] },

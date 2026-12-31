@@ -9,6 +9,7 @@
   "properties": {
     "offer": { "type": "boolean", "description": "Whether the question that approves a slice also offers to build several. False until the person asks for it." },
     "offer_set_by": { "type": "string", "minLength": 1 },
+    "small_debt": { "type": "boolean", "description": "Whether the small debt of a slice of a list is written down without asking, to be decided at the stop or the end. True when it is absent." },
     "lists": {
       "type": "array",
       "items": {

@@ -4,8 +4,8 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { AUTONOMY_FILE, cannotHere, choose, covers, DAYS, dayAfter, listInForce, MOST, seenOf, situation, textOf, todayOf } from './autonomy.mjs';
-import { editFrontmatter, ensureValid, LifecycleError, loadValid, transact } from './lifecycle.mjs';
+import { AUTONOMY_FILE, cannotHere, choose, covers, DAYS, dayAfter, listInForce, MOST, seenOf, situation, textOf, todayOf, undecided } from './autonomy.mjs';
+import { approveDebt, editFrontmatter, ensureValid, LifecycleError, loadValid, transact } from './lifecycle.mjs';
 import { paceFolder } from './pace.mjs';
 
 const fail = (message) => {
@@ -104,10 +104,36 @@ export function setOffer(root, value, { by } = {}) {
     here(root);
     const model = loadValid(root);
     const on = value === 'on';
-    const { offer_set_by: _, ...data } = dataOf(model);
-    if (data.offer !== on || on) save(root, { offer: on, ...(on ? { offer_set_by: byName(by) } : {}), lists: data.lists });
+    const { offer_set_by: _, offer, ...data } = dataOf(model);
+    if (offer !== on || on) save(root, { offer: on, ...(on ? { offer_set_by: byName(by) } : {}), ...data });
     ensureValid(root);
     return { offer: on };
+  });
+}
+
+/** Writing small debt down without asking: turning it on is a person's; turning it off, so that all debt is asked, is anyone's. */
+export function setSmallDebt(root, value, { by } = {}) {
+  if (!['on', 'off'].includes(value)) fail('--small-debt on, or --small-debt off');
+  return transact(root, () => {
+    here(root);
+    if (value === 'on') byName(by);
+    const { lists, small_debt: before = true, ...data } = dataOf(loadValid(root));
+    if (before !== (value === 'on')) save(root, { ...data, ...(value === 'off' ? { small_debt: false } : {}), lists });
+    ensureValid(root);
+    return { small_debt: value === 'on' };
+  });
+}
+
+/** HUMAN ONLY: what they decide on the small debt that a list wrote down. Without `payIn` it stays open, now by their decision. */
+export function settleSmallDebt(root, ids, { by, payIn } = {}) {
+  return transact(root, () => {
+    const name = byName(by);
+    if (!ids.length) fail('say which debt: --keep-debt <id>..., or --pay-debt <slice> <id>... (ppc ask small-debt)');
+    const waiting = new Set(undecided(loadValid(root)).map((e) => e.id));
+    const other = ids.find((id) => !waiting.has(id));
+    if (other) fail(`${other} is not small debt that was written down and waits for a decision`);
+    for (const id of new Set(ids)) approveDebt(root, id, { by: name, payIn });
+    return { debt: [...new Set(ids)], ...(payIn ? { slice: payIn } : { status: 'open' }) };
   });
 }
 

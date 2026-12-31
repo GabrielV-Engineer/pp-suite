@@ -21,6 +21,7 @@ export function free(t, options = {}) {
   git(p.dir, 'add', '-A');
   git(p.dir, 'commit', '-qm', 'only these');
   p.ppc = (...args) => ppc(p.dir, ...args);
+  p.git = (...args) => git(p.dir, ...args);
   p.ok = (...args) => {
     const r = p.ppc(...args);
     assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);

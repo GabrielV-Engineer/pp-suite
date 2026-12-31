@@ -18,7 +18,7 @@ import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRol
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
-import { offerFor } from './autonomy.mjs';
+import { askSmallDebt, offerFor } from './autonomy.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 import { secretProblem } from './scan.mjs';
@@ -682,6 +682,7 @@ function askCodeScanner(model, name) {
 
 function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
+  if (id === 'small-debt') return askSmallDebt(model);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
   if (codeScanner !== undefined) {
@@ -785,7 +786,7 @@ function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, bu
     const pays = `${payIn} pays it: fixing it is part of that slice, and when it closes its audit says whether it was paid`;
     if (debt.status === 'open') {
       return { questions: [{ question: `Pay ${id} "${debt.title}" in ${payIn} "${payer.title}"?`, header: 'Debt', multiSelect: false, options: [
-        choose(`Yes, ${payIn} pays it`, `ppc schedule-debt ${id} --slice ${payIn}`, pays),
+        choose(`Yes, ${payIn} pays it`, debt.settled_by_rule ? `ppc approve ${id} --pay-in ${payIn}` : `ppc schedule-debt ${id} --slice ${payIn}`, pays),
         { label: 'Not yet', description: 'It stays open, tied to no slice' },
       ] }] };
     }
@@ -801,7 +802,7 @@ function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, bu
     return { questions: [{ question: `${id} "${debt.title}" is open debt. Keep it open, live with it, or drop it?`, header: 'Debt', multiSelect: false, options: [
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'Accepted for good: it is recorded and will not be paid'),
       choose('Drop it', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Discarded: a later decision covers it, or it was not a real debt'),
-      { label: 'Keep it open', description: 'Nothing changes; it waits for a slice to pay it' },
+      debt.settled_by_rule ? choose('Keep it open', `ppc approve ${id}`, 'It stays on the list, now by your decision') : { label: 'Keep it open', description: 'Nothing changes; it waits for a slice to pay it' },
     ] }] };
   }
   if (debt?.status === 'proposed' && debt.origin?.type === 'incident') {

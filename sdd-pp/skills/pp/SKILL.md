@@ -128,15 +128,16 @@ pick, in the question of a slice, the option that builds the next ones too.
    `questions` as in **When the person decides**. For another number: `ppc ask delegate <slices> --stop-after <n>`, and ask again. "Do it all without
    asking", in the chat, starts nothing: the option they pick does.
 2. While `delegated` is in `ppc next --json`, begin each message with its `line`. When a slice closes, do not stop for the person: commit its records at
-   once, say in two lines what it built, leave its proposed debt for the stop, and go back to step 1 of **What to do**. If `left_out` names a slice, say why they
+   once, say in two lines what it built, leave its debt for the stop (`ppc finish` lists in `noted` the small debt it wrote down as open; do not change its cost, nor decide on it), and go back to step 1 of **What to do**. If `left_out` names a slice, say why they
    are asked about it. A question that is theirs is asked as always.
 3. When the decision is of type `delegate`, it stopped: run `ppc ask delegate`, give them its `explain` with links to what they can open or run, and ask its question.
-   After it, put the debt that waits, in one panel. If something is wrong, run the command of that option, ask what they saw, and propose a `fix` slice; build
+   After it, put the debt that waits, in one panel: `ppc ask small-debt` for all the small one, and `ppc ask <debt>` for each other. If something is wrong, run the command of that option, ask what they saw, and propose a `fix` slice; build
    nothing else meanwhile.
 4. When they say "stop", in any words, run `ppc delegate --off` at once, without a question. When `state` is `ended`, say its `line`, what each slice
-   built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits. Do not propose another list.
+   built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits, as in 3. Do not propose another list.
 
-If they ask to be offered it from now on: `ppc ask delegate --offer`. To stop offering it: `ppc delegate --offer off`.
+If they ask to be offered it from now on: `ppc ask delegate --offer`. To stop offering it: `ppc delegate --offer off`. If they want to be asked about small debt too:
+`ppc delegate --small-debt off`.
 
 ## When the person decides
 

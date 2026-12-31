@@ -152,8 +152,20 @@ One function answers for a single folder, for the chat of each folder and for th
   slice is closed, and nothing is built on it until the person looks.
 - **Paths marked as sensitive are not there.** The design has no field that marks them. A slice that should not go this way is left out of the list.
 - The hash of the text is checked when a slice starts. `ppc check-git` does not check yet that the list was on the main branch: that comes with several folders.
-- All debt is still asked, when it stops. Writing small debt down is AUT-02.
 - With a pull request for each slice, it waits for the person to merge each one, so there is little to gain. The explanation says it.
+
+### What AUT-02 does
+
+- `ppc finish` writes the small debt of a slice of the list down as open, with `settled_by_rule` and no name. The agent writes the cost, so one that was
+  higher, or about security, in any commit since the slice started is asked whatever it says now.
+- `ppc ask small-debt` puts all of it in one question: leave it on the list, pay what a planned slice can pay, or decide one by one. Until then it waits in the
+  inbox and holds nothing up, and no slice can pay it. While the list builds, nothing mentions it but the line of state.
+- Paying it in a slice of the list changes the text of that slice, so the person is asked before it starts. The option says so.
+- A person who wants to be asked about all debt turns it off: `ppc delegate --small-debt off`.
+
+Checked on the history of the same two projects, over all their debt and not only that of a list: the rule would have written down 80 of the 105 entries that came from a slice. None
+had its cost raised or became a matter of security later, and 5 were accepted or dropped in the end, which the question at the end still lets the person do. It is not a
+proof: the cost is the agent's word, and a person had read each of those entries.
 
 ## Status
 
@@ -161,7 +173,7 @@ One function answers for a single folder, for the chat of each folder and for th
 |---|---|---|---|
 | AUT-00 | This page, the texts and the measurement | The owner approves the texts, and finds the saving worth it | done |
 | AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | built; the pressure tests are pending |
-| AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | pending |
+| AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | built with tests; not tried in a real session |
 | AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | pending |
 
 **Left out:** rules that work outside a list, and slices that start without anybody having read them. The second needs tests the building agent cannot
