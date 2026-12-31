@@ -32,7 +32,8 @@ function isUseOf(tool, entry) {
 
 /**
  * For each role the slice calls for that has a tool adopted: `{ role, tool, kind, used }`. `used` is true or false by the record of this slice,
- * and null when nothing was recorded for the slice at all (the hook may not have been running, and "not used" would be a claim nobody checked).
+ * and null when nothing was recorded for the slice at all (the hook may not have been running, and "not used" would be a claim nobody checked),
+ * or when the tool works only through hooks of its own, which the record does not see.
  */
 export function toolsAccount(model, slice, entries) {
   if (!model.tools || !Array.isArray(model.tools.data?.tools)) return [];
@@ -41,7 +42,7 @@ export function toolsAccount(model, slice, entries) {
   for (const role of rolesFor(roleFacts(model, slice))) {
     const chosen = model.tools.data.tools.find((e) => e.role === role.id && e.decision === 'adopt');
     if (!chosen) continue;
-    account.push({ role: role.id, tool: chosen.tool.name, kind: chosen.tool.kind, used: mine.length ? mine.some((e) => isUseOf(chosen.tool, e)) : null });
+    account.push({ role: role.id, tool: chosen.tool.name, kind: chosen.tool.kind, used: mine.length && !(role.known?.hooksOnly && role.known.name === chosen.tool.name) ? mine.some((e) => isUseOf(chosen.tool, e)) : null });
   }
   return account;
 }

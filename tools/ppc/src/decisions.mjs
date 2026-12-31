@@ -503,7 +503,7 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
   if (tool === undefined) {
     const now = stands ? ` Now: ${toolWords(stands)} (deciding again keeps this in its history).` : '';
     const k = role.known;
-    const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
+    const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${k.about ? ` ${k.about}` : ''}${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
     const use = k ? [choose(`Use ${k.name}`, `ppc decide-tool ${id} --adopt ${k.name} --kind ${k.kind} --source ${k.source} --pinned ${k.pinned}`, `Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for ${role.title.toLowerCase()} will name it`)] : [];
     return { questions: [{ question: `${role.title}: does this project need a tool for it?${now}${known} To use ${k ? 'another' : 'one'}, choose Other and name it; the agent then puts it here to confirm.`, header, multiSelect: false, options: [
       ...use,
@@ -668,10 +668,25 @@ function askMutation(model, slice) {
   ] }] };
 }
 
-function questionFor(model, id, { mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
+/** The question that turns the scanner of the code on: what it sends, what it does with what it finds, and what it does not do. */
+function askCodeScanner(model, name) {
+  if (name !== 'semgrep') throw new DecisionError('--code-scanner: semgrep is the one there is');
+  const own = standardsOf(model).find((x) => x.id === 'security');
+  if (own?.decision !== 'adopt') throw new DecisionError('--code-scanner: security is not adopted yet; decide it first (ppc ask security)');
+  if (own.code_scanner) return null;
+  return { questions: [{ question: 'Have the CI look for faults in the project\'s own code with Semgrep? It reads the code by fixed rules, in the CI only, and takes a few minutes of it at each push. Its rules come from semgrep.dev at each run, under their own licence; the code is not sent. It never stops anything: what is new is put to you, and it is wrong at times.', header: 'Semgrep', multiSelect: false, options: [
+    choose('Yes, turn it on', 'ppc decide-standard security --code-scanner semgrep', 'Recorded with your name; ppc init then writes its workflow'),
+    { label: 'No', description: 'Nothing changes; secrets, dependencies and the review of each slice go on as they are' }] }] };
+}
+
+function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
+  if (codeScanner !== undefined) {
+    if (id !== 'security') throw new DecisionError('--code-scanner goes with security: ppc ask security --code-scanner semgrep');
+    return askCodeScanner(model, codeScanner);
+  }
   if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {

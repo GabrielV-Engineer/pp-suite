@@ -141,11 +141,11 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | 3 | `ppc secrets`: Gitleaks before a push (a git hook) and in CI. A secret found stops the push; only a person says that a finding is not one (rule `R19` of [enforcement](docs/enforcement.md)) | Always, light and strict. Without Gitleaks on the machine it warns, and the CI looks | **Built** (tests; tried with the real Gitleaks). Not seen on GitHub |
 | 4 | `ppc dependencies`: OSV-Scanner in CI, each week and before a deploy: a known vulnerability can appear with no change to the code. It warns, and a person decides | Always; never while building | **Built** (tests; tried with the real OSV-Scanner). Not seen on GitHub |
 | | **2. Security** | | |
-| 5 | A SARIF reader: each new finding becomes proposed debt, and a person decides it | A scanner is turned on | Planned |
-| 6 | Trivy, in CI | The project has containers or infrastructure in files | Planned; needs 5 |
-| 7 | Semgrep, in CI | A person turns it on | Planned; needs 5 |
+| 5 | A SARIF reader: each new finding becomes proposed debt, and a person decides it | A scanner is turned on | **Built** (tests; tried with reports of the real Trivy and Semgrep): `ppc findings` ([what a scanner finds](docs/standards.md#what-a-scanner-finds)). Not seen in a session |
+| 6 | Trivy, in CI | The project has containers or infrastructure in files | **Built** (tests; its commands were run by hand). It reads Dockerfiles, Terraform and Kubernetes, not the packages inside an image. Not seen on GitHub |
+| 7 | Semgrep, in CI | A person turns it on | **Built** (tests; its commands were run by hand). Its rules are not pinned. Not seen on GitHub |
 | 8 | `/pp-plan` proposes a permission test ("Ana cannot see the order of Luis") | The slice touches the data of users | **Built** as a rule of the skill. Not seen in a session, and nothing checks that it was done |
-| 9 | Offer Claude Code's `security-guidance` plugin for the `security-review` role. pp-suite does not install it. It warns and does not block, and it uses extra tokens | The security standard is adopted | Planned |
+| 9 | Offer Claude Code's `security-guidance` plugin for the `security-review` role. pp-suite does not install it. It warns and does not block, and it uses extra tokens | The security standard is adopted | **Built** (tests): `ppc ask security-review` offers it ([tools](docs/tools.md)). Read, not run |
 | 10 | `ppc init` proposes `ask` rules in `.claude/settings.json` for commands that destroy (`terraform destroy`, `kubectl delete`, `docker volume rm`...), and `/pp-release` advises an account that can only read. The rules help and are not a barrier: they do not see inside a script | The project uses a cloud, Terraform, Docker or Kubernetes | **Built** (tests). The question was not seen in a session |
 | | **3. Alerts of the clouds** ([how to add a tool](docs/incidents.md#to-add-a-tool)) | | |
 | 11 | AWS (CloudWatch) | The project uses it | **Built**. Read with the real `aws` against `moto`, never against AWS |

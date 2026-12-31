@@ -1022,7 +1022,7 @@ export function glance(root, id, { by, skip = false, today = new Date().toISOStr
 
 // ── standards: security, observability, git, CI ──────────────────────────────────
 
-const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', ...PRODUCTION_COMMANDS.map((c) => c.field), 'decided_by', 'decided_on'];
+const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'code_scanner', ...PRODUCTION_COMMANDS.map((c) => c.field), 'decided_by', 'decided_on'];
 const answerOf = (item) => Object.fromEntries(ANSWER_FIELDS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
 
 /** The answer one call asks for, checked against what the contract allows; a refusal says why. */
@@ -1075,6 +1075,12 @@ function experienceExtras(before, { measure, tools, addTool, measureNone, reason
   return { ...(measure_command ? { measure_command, measure_on } : {}), ...(measure_declined ? { measure_declined } : {}), ...(allowed?.length ? { allowed_tools: allowed } : {}) };
 }
 
+/** The scanner of the code an adopted security answer ends up with: what is asked, else what the one before it had. */
+const scannerOf = (before, asked) => {
+  const code_scanner = asked ?? before?.code_scanner;
+  return code_scanner && code_scanner !== 'none' ? { code_scanner } : {};
+};
+
 /** The commands an adopted production answer ends up with: what is asked, else what the one before it had. */
 function productionCommands(before, asked, choice) {
   const out = {};
@@ -1096,8 +1102,10 @@ function productionCommands(before, asked, choice) {
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, codeScanner, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
+  if (codeScanner !== undefined && id !== 'security') fail(`only the security standard has a scanner of the code; ${id ?? 'every standard'} has none`);
+  if (codeScanner !== undefined && !['semgrep', 'none'].includes(codeScanner)) fail('--code-scanner is semgrep, or none to turn it off');
   const commands = { deploy, verify, rollback, ready, errors, alerts };
   const asksCommands = Object.values(commands).some((x) => x !== undefined);
   const extras = { measure, tools, addTool, measureNone, reason: answer.reason };
@@ -1138,6 +1146,10 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         if (before?.decision !== 'adopt') fail(`${id} is not adopted: adopt a choice first (ppc decide-standard ${id} --adopt <choice>), then its command and its tools`);
         answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...experienceExtras(before, extras, today) };
         keepDay.add(id);
+      } else if (codeScanner !== undefined && !asksAnswer) {
+        if (before?.decision !== 'adopt') fail('security is not adopted: adopt a choice first (ppc ask security), then its scanner');
+        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner) };
+        keepDay.add(id);
       } else if (asksCommands && !asksAnswer) {
         if (before?.decision !== 'adopt') fail(`${id} is not adopted: adopt a choice first (ppc ask ${id}), then its commands`);
         answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...productionCommands(before, commands, before.choice) };
@@ -1147,7 +1159,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         answers[id] = { ...one, ...productionCommands(undefined, commands, one.choice) };
       } else {
         const one = standardAnswer(id, answer);
-        answers[id] = one.decision === 'adopt' && id === 'experience' ? { ...one, ...experienceExtras(before?.decision === 'adopt' ? before : undefined, extras, today) } : one;
+        answers[id] = one.decision === 'adopt' && id === 'security' ? { ...one, ...scannerOf(before?.decision === 'adopt' ? before : undefined, codeScanner) } : one.decision === 'adopt' && id === 'experience' ? { ...one, ...experienceExtras(before?.decision === 'adopt' ? before : undefined, extras, today) } : one;
       }
     }
     for (const [one, plain] of Object.entries(answers)) {

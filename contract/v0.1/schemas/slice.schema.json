@@ -116,7 +116,7 @@
         "debt_paid": { "type": "array", "items": { "type": "string", "pattern": "^DEBT-[A-Z]{2,5}-\\d{3,}$" }, "uniqueItems": true, "description": "The debt in `pays` this slice paid." },
         "tools": {
           "type": "array",
-          "description": "For each role the slice called for that had a tool adopted: whether the tool was used, from the record the hook keeps. `used` is null when nothing was recorded for the slice. `reason` is the agent's, for a tool it did not use.",
+          "description": "For each role the slice called for that had a tool adopted: whether the tool was used, from the record the hook keeps. `used` is null when nothing was recorded for the slice, or when the tool works only through hooks of its own, which the record does not see. `reason` is the agent's, for a tool it did not use.",
           "items": {
             "type": "object",
             "additionalProperties": false,

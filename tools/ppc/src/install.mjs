@@ -14,8 +14,8 @@ import { KEEP_REFS } from './standards.mjs';
 
 export class InstallError extends Error {}
 import { codeChanged, copyDir, copyReady, PIN_FILE, readPin } from './pin.mjs';
-import { SECURITY_FILE, missingScans, securityWorkflow } from './cisecurity.mjs';
-import { askRules, withAskRules } from './destructive.mjs';
+import { SCANNERS_CI, SECURITY_FILE, missingScans, scannerInCi, scannerWorkflow, securityWorkflow } from './cisecurity.mjs';
+import { askRules, infraFiles, withAskRules } from './destructive.mjs';
 import { PRE_PUSH } from './scan.mjs';
 import { testsInCi, testsWorkflow } from './citests.mjs';
 const fail = (message) => {
@@ -427,6 +427,13 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       steps.push({ id: 'ci-security', title: `Write the CI workflow ${SECURITY_FILE}, which looks for ${named} on every push${scans.includes('dependencies') ? ', and each week: it sends the names and versions of the packages to api.osv.dev' : ''}`, target: join(ci.top, SECURITY_FILE), content: securityWorkflow({ scanners: pins.scanners, scans, setup: ppcSteps({ ...ciRef, folder: ci.folder, node: String(pins.node.tested).split('.')[0] }) }), mode: 0o644, done: false });
     }
   }
+  for (const id of ci ? scannersWanted(root, ci.top) : []) {
+    const { path, what, run } = SCANNERS_CI[id];
+    const why = id === 'semgrep' ? 'a person turned it on; its rules come from semgrep.dev, and the code is not sent' : 'the code is not sent';
+    if (scannerInCi(ci.top, ci.host, id)) steps.push({ id: `ci-${id}`, title: `The CI looks for ${what}`, target: ci.top, content: '', mode: 0o644, done: true });
+    else if (ci.host === 'gitlab') add({ id: `ci-${id}`, label: `the CI looks for ${what}, with ${id}`, status: 'missing', found: '.gitlab-ci.yml does not', fix: `add to .gitlab-ci.yml, in a job that may fail, has ppc and keeps ${id}.sarif as an artifact: ${run}, and ppc findings --from ${id}.sarif --since "$CI_COMMIT_BEFORE_SHA" --main "origin/$CI_DEFAULT_BRANCH"` });
+    else if (ciRef) steps.push({ id: `ci-${id}`, title: `Write the CI workflow ${path}, which looks for ${what} on every push with ${id}. It only warns (${why})`, target: join(ci.top, path), content: scannerWorkflow(id, { scanners: pins.scanners, setup: ppcSteps({ ...ciRef, folder: ci.folder, node: String(pins.node.tested).split('.')[0] }) }), mode: 0o644, done: false });
+  }
   const push = prePush(root);
   if (push?.state === 'by-hand') add({ id: 'secrets-hook', label: 'a push looks for secrets first', status: 'missing', found: `${push.path} is the project's own`, fix: `add this line to ${push.path}: ppc secrets --pre-push "$1"` });
   else if (push) steps.push({ id: 'secrets-hook', title: 'Look for secrets before each push from this machine, with Gitleaks (a git hook, which git does not share: each clone runs ppc init)', target: push.path, content: PRE_PUSH, mode: 0o755, done: push.state === 'there' });
@@ -662,19 +669,27 @@ export function ciWarning(root) {
   if (tests?.state === 'by-hand') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them: ${tests.fix}.`;
   const scans = missingScans(ci.top, ci.host);
   if (scans.length) return `pp-suite WARNING: nothing in the CI looks for ${scans.map((s) => (s === 'secrets' ? s : 'vulnerable dependencies')).join(' or ')}${ci.host === 'github' ? `. Run \`ppc init --apply --update\`, which writes ${SECURITY_FILE} once, and commit it as its own chore commit.` : ': ppc init says the lines to add.'}`;
+  const scanner = adopted(root, 'security')?.code_scanner;
+  if (scanner && !scannerInCi(ci.top, ci.host, scanner)) return `pp-suite WARNING: a person turned ${scanner} on, and nothing in the CI runs it. ${ci.host === 'github' ? `Run \`ppc init --apply --update\`, which writes ${SCANNERS_CI[scanner].path} once, and commit it as its own chore commit.` : 'ppc init says the lines to add.'}`;
   return '';
 }
 
 /** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */
-function adoptedChoice(root, id) {
+const adoptedChoice = (root, id) => adopted(root, id)?.choice;
+function adopted(root, id) {
   const file = join(root, '.sddpp/standards.yaml');
   if (!existsSync(file)) return undefined;
   try {
-    const entry = (parseYaml(readFileSync(file, 'utf8'))?.standards ?? []).find((e) => e?.id === id && e.decision === 'adopt');
-    return entry?.choice;
+    return (parseYaml(readFileSync(file, 'utf8'))?.standards ?? []).find((e) => e?.id === id && e.decision === 'adopt');
   } catch {
     return undefined;
   }
+}
+
+/** The scanners this project's CI should run: Trivy for the infrastructure it reads, and Semgrep only where a person turned it on. */
+function scannersWanted(root, top) {
+  const { images, terraform, kubernetes } = infraFiles(top);
+  return [images.length || terraform.length || kubernetes.length ? 'trivy' : '', adopted(root, 'security')?.code_scanner ?? ''].filter(Boolean);
 }
 
 function runStep(step, run) {

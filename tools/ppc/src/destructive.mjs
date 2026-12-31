@@ -18,26 +18,39 @@ const RULES = {
 const PROVIDERS = { aws: /provider\s+"aws"/, gcloud: /provider\s+"google(-beta)?"/, azure: /provider\s+"azurerm"/, oracle: /provider\s+"oci"/ };
 const ruleOf = (command) => `Bash(${command}${command.endsWith('*') ? '' : ' *'})`;
 
-/** The rules for each tool the project's files show, from what git tracks: { terraform: ['Bash(terraform destroy *)', ...], ... }. */
-export function askRules(root) {
-  let files;
+const reader = (root) => (f) => {
+  try {
+    return readFileSync(join(root, f), 'utf8');
+  } catch {
+    return '';
+  }
+};
+
+/** The infrastructure git tracks in a folder, by kind: the Terraform files, those that build an image, the compose files and Kubernetes. */
+export function infraFiles(root) {
+  let files = [];
   try {
     files = git(root, ['ls-files', '-z']).split('\0').filter(Boolean);
   } catch {
-    return {};
+    // not a repository: nothing is known, and nothing is offered
   }
-  const read = (f) => {
-    try {
-      return readFileSync(join(root, f), 'utf8');
-    } catch {
-      return '';
-    }
+  const read = reader(root);
+  return {
+    terraform: files.filter((f) => /\.(tf|tofu)$/.test(f)),
+    images: files.filter((f) => /^(Dockerfile|Containerfile)(\..+)?$|\.dockerfile$/i.test(basename(f))),
+    compose: files.filter((f) => /^(docker-)?compose(\..+)?\.ya?ml$/i.test(basename(f))),
+    kubernetes: files.filter((f) => /^(Chart|kustomization)\.ya?ml$/.test(basename(f)) || (/\.ya?ml$/.test(f) && !/(^|\/)\.(github|sddpp|architect|specify)\//.test(f) && /^apiVersion:/m.test(read(f)) && /^kind:/m.test(read(f)))),
   };
+}
+
+/** The rules for each tool the project's files show, from what git tracks: { terraform: ['Bash(terraform destroy *)', ...], ... }. */
+export function askRules(root) {
+  const read = reader(root);
+  const { terraform, images, compose, kubernetes } = infraFiles(root);
   const uses = new Set();
-  const terraform = files.filter((f) => /\.(tf|tofu)$/.test(f));
   if (terraform.length) uses.add('terraform');
-  if (files.some((f) => /^(Dockerfile|Containerfile)(\..+)?$|\.dockerfile$|^(docker-)?compose(\..+)?\.ya?ml$/i.test(basename(f)))) uses.add('docker');
-  if (files.some((f) => /^(Chart|kustomization)\.ya?ml$/.test(basename(f)) || (/\.ya?ml$/.test(f) && !/^\.(github|sddpp|architect|specify)\//.test(f) && /^apiVersion:/m.test(read(f)) && /^kind:/m.test(read(f))))) uses.add('kubernetes');
+  if (images.length || compose.length) uses.add('docker');
+  if (kubernetes.length) uses.add('kubernetes');
   const infra = terraform.map(read).join('\n');
   const production = read('.sddpp/standards.yaml'); // the project's commands that deploy or list alerts name the tool of its cloud
   for (const [cloud, provider] of Object.entries(PROVIDERS)) {

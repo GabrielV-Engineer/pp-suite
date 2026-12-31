@@ -106,6 +106,8 @@ test('the commands in the labels are exactly what the guard accepts once the per
   const env = { ...process.env, CLAUDE_PROJECT_DIR: scratch };
   const py = (script, payload) => spawnSync('python3', ['-I', join(GUARD_SCRIPTS, script)], { input: JSON.stringify(payload), encoding: 'utf8', env, cwd: scratch });
   let n = 0;
+  const risky = model(t);
+  Object.assign(risky.slices[0].data, { status: 'planned', mode: 'light', risk: { of: ['money'], reason: 'a card charged twice' } });
   const asked = [
     askFor(m, 'ui-design'),
     askFor(m, 'ui-design', { tool: 'frontend-design', kind: 'skill', installed: true }),
@@ -113,6 +115,8 @@ test('the commands in the labels are exactly what the guard accepts once the per
     askFor(m, 'db-inspect', { tool: 'postgres', kind: 'mcp', access: 'read-only' }),
     askFor(m, 'db-inspect', { tool: 'postgres', kind: 'mcp', access: 'read-write', accessReason: 'Runs its own migrations; nothing else' }),
     askFor(m, 'lean-code', { knownInstalled: true }),
+    askFor(m, 'security', { codeScanner: 'semgrep' }),
+    askFor(risky, risky.slices[0].data.id),
   ];
   for (const q of asked) {
     for (const option of options(q).filter((o) => o.label.includes(' — '))) {
@@ -124,7 +128,7 @@ test('the commands in the labels are exactly what the guard accepts once the per
       assert.equal(verdict.status, 0, `${command}: ${verdict.stderr}`);
     }
   }
-  assert.equal(n, 7);
+  assert.equal(n, 10);
 });
 
 // The 2026-12-13 decision: a role may name one known tool, read by pp-suite at a pinned version. It is one option among the others;
@@ -147,6 +151,15 @@ test('ask lean-code: the known tool is an option with its command, and the quest
   assert.doesNotMatch(here, /plugin install/);
   assert.doesNotMatch(askFor(m, 'lean-code').questions[0].question, /on this machine/, 'nothing is claimed when nobody looked');
   assert.deepEqual(commands(askFor(m, 'ui-design')), ['ppc decide-tool ui-design --not-needed --reason "not needed, decided in the panel"'], 'a role with no known tool is asked as before');
+});
+
+test('ask security-review: the known plugin says what it costs and what it does not do, before it is chosen', (t) => {
+  const asked = askFor(model(t), 'security-review', { knownInstalled: false });
+  assert.equal(commands(asked)[0], 'ppc decide-tool security-review --adopt security-guidance --kind plugin --source anthropics/claude-plugins-official --pinned 2.0.27');
+  const text = asked.questions[0].question;
+  assert.match(text, /does not block/);
+  assert.match(text, /tokens/);
+  assert.match(text, /\/plugin install security-guidance@claude-plugins-official/);
 });
 
 test('CLI: ppc ask lean-code looks for the known tool in the person\'s plugins', (t) => {
