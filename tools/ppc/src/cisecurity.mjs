@@ -5,14 +5,27 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const WORKFLOWS = '.github/workflows';
-const LOOKS = { secrets: /gitleaks|trufflehog|ppc(\.mjs"?)? secrets/i, dependencies: /osv-scanner|trivy|(npm|pnpm|yarn|pip-|cargo )audit|audit-ci|dependency-review|ppc(\.mjs"?)? dependencies/i };
+const LOOKS = { secrets: /gitleaks|trufflehog|ppc(\.mjs"?)? secrets/i, dependencies: /osv-scanner|trivy(-action|\s+(fs|filesystem|repo|repository|image|rootfs)\b)|(npm|pnpm|yarn|pip-|cargo )audit|audit-ci|dependency-review|ppc(\.mjs"?)? dependencies/i };
 const PPC = 'node "$RUNNER_TEMP/pp-suite/tools/ppc/bin/ppc.mjs"';
+
+/** The scanners whose report `ppc findings` reads (docs/standards.md, "What a scanner finds"), each in a workflow of its own. */
+export const SCANNERS_CI = {
+  trivy: { path: `${WORKFLOWS}/pp-trivy.yml`, looks: /trivy|checkov|tfsec|kics|terrascan/i, what: 'faults in the images, Terraform and Kubernetes files', run: 'trivy config --format sarif --output trivy.sarif .' },
+  semgrep: { path: `${WORKFLOWS}/pp-semgrep.yml`, looks: /semgrep/i, what: 'faults in the code', run: 'semgrep scan --config p/default --metrics=off --sarif --output semgrep.sarif .' },
+};
+const OWN = Object.values(SCANNERS_CI).map((s) => s.path);
+
+/** The text of what the CI runs, without comments and without those two workflows unless asked: they look at neither secrets nor dependencies. */
+function ciText(top, host, { all = false } = {}) {
+  const dir = join(top, WORKFLOWS);
+  const files = host === 'gitlab' ? [join(top, '.gitlab-ci.yml')] : existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f) && (all || !OWN.includes(`${WORKFLOWS}/${f}`))).map((f) => join(dir, f)) : [];
+  return files.filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8').replace(/^\s*#.*$/gm, '')).join('\n');
+}
+export const scannerInCi = (top, host, id) => SCANNERS_CI[id].looks.test(ciText(top, host, { all: true }));
 
 /** Which of the two nobody does in the CI. What the project already has counts, with whatever tool. */
 export function missingScans(top, host) {
-  const dir = join(top, WORKFLOWS);
-  const files = host === 'gitlab' ? [join(top, '.gitlab-ci.yml')] : existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).map((f) => join(dir, f)) : [];
-  const text = files.filter((f) => existsSync(f)).map((f) => readFileSync(f, 'utf8').replace(/^\s*#.*$/gm, '')).join('\n');
+  const text = ciText(top, host);
   const bot = ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', '.github/renovate.json'].some((f) => existsSync(join(top, f)));
   return Object.keys(LOOKS).filter((what) => !LOOKS[what].test(text) && !(what === 'dependencies' && bot));
 }
@@ -66,4 +79,42 @@ permissions:
 
 jobs:
 ${scans.map((s) => jobs[s]).join('\n')}`;
+}
+
+/**
+ * The workflow of one scanner: it writes the report, says what is new, and keeps the report for `ppc findings` to read when a slice closes. It never
+ * fails: a finding is proposed, and a person decides it. The names of the files it reads go nowhere; Semgrep asks semgrep.dev for its rules.
+ */
+export function scannerWorkflow(id, { setup, scanners }) {
+  const { run, what } = SCANNERS_CI[id];
+  const get = id === 'semgrep' ? `      - name: Install semgrep ${scanners.semgrep.version}\n        run: pipx install semgrep==${scanners.semgrep.version}\n` : install(scanners[id], id);
+  return `name: pp-${id}
+
+# Written by ppc init (pp-suite). It is the project's file now: edit it freely, ppc init never overwrites it.
+# It looks for ${what}. It only warns: ppc findings reads its report when a slice closes, and a person decides.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ${id}:
+    runs-on: ubuntu-24.04
+    steps:
+${setup}${ASIDE}${get}      - name: Look (it warns; a person decides)
+        env:
+          SINCE: \${{ github.event.pull_request.base.sha || github.event.before }}
+          MAIN: origin/\${{ github.event.repository.default_branch }}
+        run: |
+          ${run} || true
+          ${PPC} findings --from ${id}.sarif --since "$SINCE" --main "$MAIN" . || echo "::warning title=${id}::Something new was found, or nobody knows. See the log of this step."
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pp-${id}
+          path: ${id}.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+`;
 }

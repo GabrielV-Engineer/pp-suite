@@ -4,10 +4,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { missingScans, securityWorkflow } from '../src/cisecurity.mjs';
+import { missingScans, scannerWorkflow, securityWorkflow } from '../src/cisecurity.mjs';
+import { askFor } from '../src/decisions.mjs';
 import { askRules, withAskRules } from '../src/destructive.mjs';
 import { ciWarning, plan, readPins } from '../src/install.mjs';
+import { decideStandard } from '../src/lifecycle.mjs';
+import { loadProject } from '../src/load.mjs';
 import { PRE_PUSH } from '../src/scan.mjs';
+import { validateModel } from '../src/validate.mjs';
 import { SUITE, repo } from './helpers.mjs';
 
 // What `ppc init` writes against harm that cannot be undone (ROADMAP.md, rows 3, 4 and 10): the pre-push hook, the workflow that looks for
@@ -113,4 +117,65 @@ test('plan: the rules are a step of ppc init, which changes nothing by itself', 
   assert.match(s.title, /docker/);
   assert.match(s.merge(''), /docker volume rm/);
   assert.ok(!existsSync(join(r.dir, '.claude/settings.json')));
+});
+
+// ── Trivy and Semgrep in the CI (ROADMAP.md, rows 6 and 7) ───────
+const turnOn = (r) => decideStandard(r.dir, 'security', { by: 'Ana', codeScanner: 'semgrep' });
+
+test('scannerWorkflow: a pinned scanner writes a SARIF report, says what is new, keeps the report and never fails', () => {
+  for (const [id, pinned] of [['trivy', pins.scanners.trivy.linux_x64.sha256], ['semgrep', `semgrep==${pins.scanners.semgrep.version}`]]) {
+    const doc = parse(scannerWorkflow(id, { setup: '      - uses: actions/checkout@v7\n', scanners: pins.scanners }));
+    const { steps } = Object.values(doc.jobs)[0];
+    const runs = steps.map((s) => s.run ?? '').join('\n');
+    assert.ok(runs.includes(pinned), id);
+    assert.match(runs, /ppc\.mjs" findings --from \S+\.sarif.* --since "\$SINCE" --main "\$MAIN" .*\|\| echo "::warning/);
+    assert.doesNotMatch(runs, /\$\{\{/);
+    const kept = steps.find((s) => /upload-artifact/.test(s.uses));
+    assert.equal(kept.with.name, `pp-${id}`);
+    assert.deepEqual(doc.permissions, { contents: 'read' });
+  }
+  assert.match(scannerWorkflow('semgrep', { setup: '', scanners: pins.scanners }), /--metrics=off/);
+});
+
+test('plan: Trivy only for what it reads: images, Terraform and Kubernetes in files, not a compose file alone', (t) => {
+  const r = onCi(t);
+  r.commit('compose', { 'compose.yaml': 'services: {}\n' });
+  assert.equal(step(r.dir, 'ci-trivy'), undefined);
+  r.commit('image', { Dockerfile: 'FROM scratch\n' });
+  const s = step(r.dir, 'ci-trivy');
+  assert.match(s.target, /pp-trivy\.yml$/);
+  assert.equal(s.done, false);
+  workflow(r, 'pp-trivy.yml', s.content);
+  assert.equal(step(r.dir, 'ci-trivy').done, true);
+  assert.deepEqual(missingScans(r.top, 'github'), ['secrets', 'dependencies'], 'its own workflow does not look at dependencies');
+  assert.equal(step(repo(t).dir, 'ci-trivy'), undefined, 'no CI, no workflow');
+});
+
+test('Semgrep: only once a person turned it on, and it stays when security is decided again', (t) => {
+  const r = onCi(t);
+  assert.equal(step(r.dir, 'ci-semgrep'), undefined);
+  const asked = askFor(loadProject(r.dir), 'security', { codeScanner: 'semgrep' });
+  assert.match(asked.questions[0].question, /semgrep\.dev/);
+  assert.match(asked.questions[0].options[0].label, / — ppc decide-standard security --code-scanner semgrep$/);
+  const own = () => loadProject(r.dir).standards.data.standards.find((s) => s.id === 'security');
+  const { choice, decided_on } = own();
+  turnOn(r);
+  assert.deepEqual([own().choice, own().code_scanner, own().decided_on], [choice, 'semgrep', decided_on]);
+  assert.equal(askFor(loadProject(r.dir), 'security', { codeScanner: 'semgrep' }), null, 'it is on already');
+  assert.match(step(r.dir, 'ci-semgrep').target, /pp-semgrep\.yml$/);
+  workflow(r, 'pp.yml', 'name: pp\n');
+  decideStandard(r.dir, 'security', { by: 'Ana', adopt: 'strict' });
+  assert.equal(own().code_scanner, 'semgrep');
+  decideStandard(r.dir, 'security', { by: 'Ana', codeScanner: 'none' });
+  assert.equal(own().code_scanner, undefined);
+  assert.throws(() => decideStandard(r.dir, 'security', { by: 'Ana', codeScanner: 'other' }), /semgrep/);
+  assert.throws(() => decideStandard(r.dir, 'git', { by: 'Ana', codeScanner: 'semgrep' }), /security/);
+  assert.deepEqual(validateModel(loadProject(r.dir)).filter((f) => f.severity === 'error'), []);
+});
+
+test('Semgrep and Trivy on GitLab are said, to be added by hand', (t) => {
+  const r = onCi(t, 'gitlab');
+  r.commit('image', { Dockerfile: 'FROM scratch\n' });
+  turnOn(r);
+  for (const id of ['ci-trivy', 'ci-semgrep']) assert.match(check(r.dir, id).fix, /ppc findings/);
 });
