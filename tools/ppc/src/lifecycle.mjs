@@ -18,7 +18,7 @@ import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, rende
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
-import { ASKED, PRODUCTION_COMMANDS, productionProblem, STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
 export { PAYERS } from './policy.mjs';
@@ -992,10 +992,10 @@ function productionCommands(before, asked, choice) {
   const out = {};
   for (const { flag, field } of PRODUCTION_COMMANDS) {
     if (asked[flag] !== undefined) {
-      const problem = productionProblem(asked[flag]);
+      const problem = productionProblem(asked[flag], flag);
       if (problem) fail(`--${flag}: ${problem}`);
     }
-    const command = asked[flag]?.trim() ?? before?.[field];
+    const command = (asked[flag] === undefined ? undefined : splitCommands(asked[flag]).join(' ;; ')) ?? before?.[field];
     if (command) out[field] = command;
   }
   if (choice === 'platform' && out.deploy_command) fail('with platform there is no --deploy: the platform deploys when the main branch changes. For a command of your own, adopt on-approval');

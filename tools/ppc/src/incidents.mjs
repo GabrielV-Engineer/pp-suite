@@ -17,7 +17,8 @@ import { LifecycleError, ensureValid, loadValid, transact } from './lifecycle.mj
 import { checkWords, toLearn } from './lessons.mjs';
 import { closedInOrder } from './release.mjs';
 import { readSignals } from './signals.mjs';
-import { askVersions, commitOf } from './versions.mjs';
+import { splitCommands } from './standards.mjs';
+import { askDetails, commitOf } from './versions.mjs';
 
 const fail = (message) => {
   throw new LifecycleError(message);
@@ -40,7 +41,7 @@ const SOURCES = [
   { field: 'errors_command', what: 'errors' },
   { field: 'alerts_command', what: 'alerts' },
 ];
-const sourcesOf = (model) => SOURCES.map((s) => ({ ...s, command: production(model)?.[s.field] })).filter((s) => s.command);
+const sourcesOf = (model) => SOURCES.flatMap((s) => splitCommands(production(model)?.[s.field]).map((command) => ({ ...s, command })));
 
 function runSource(root, command) {
   const r = spawnSync('sh', ['-c', command], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000, maxBuffer: 16 * 1024 * 1024 });
@@ -57,15 +58,22 @@ function readSources(root, model, now) {
   const sources = sourcesOf(model);
   if (!sources.length) fail('No command lists the errors in service. To give one: ppc ask production --errors "<command>" (or --alerts). To read them from somewhere else: ppc incidents --from <file.json>');
   const list = [];
+  const commands = new Map();
   const blind = [];
   const failed = [];
   for (const { command, what } of sources) {
     try {
       const got = readSignals(runSource(root, command), { command, now });
-      const refs = new Set(list.map((e) => e.ref));
-      const twice = got.list.filter((e) => refs.has(e.ref)).length;
-      if (twice) blind.push(`both commands list ${twice} with the same ref: only the one among the errors is shown`);
-      list.push(...got.list.filter((e) => !refs.has(e.ref)));
+      let twice = 0;
+      for (const e of got.list) {
+        const other = list.find((x) => x.ref === e.ref);
+        if (!other) list.push(e);
+        else if (e.source !== 'Prometheus' || other.source !== 'Prometheus') twice += 1;
+        // Prometheus says that it fires, and its Alertmanager whether somebody silenced it
+        else if (e.source_state === 'silenced') other.source_state = 'silenced';
+        if (!commands.has(e.ref)) commands.set(e.ref, command);
+      }
+      if (twice) blind.push(`two commands list ${twice} with the same ref: only the first is shown`);
       blind.push(...got.blind);
     } catch (error) {
       if (!(error instanceof LifecycleError)) throw error;
@@ -74,7 +82,7 @@ function readSources(root, model, now) {
     }
   }
   if (failed.length === sources.length) throw failed[0];
-  return { list, blind, unread: failed.length > 0 };
+  return { list, blind, commands, unread: failed.length > 0 };
 }
 
 // ── telling apart ────────────────────────────────────────────────
@@ -88,7 +96,7 @@ const ownOf = (entries, ref) => {
 };
 const withoutLine = (ref) => ref.replace(/(\.\w+):\d+$/, '$1');
 /** What the tool calls settled, when nobody decided anything here. */
-const SETTLED = new Set(['archived', 'resolved']);
+const SETTLED = new Set(['archived', 'resolved', 'silenced']);
 
 /** What is known of the versions: which are in the history, their order, and what each release brought. */
 function history(root, model) {
@@ -165,11 +173,11 @@ function sinceTheLastChange(e, past, now) {
   return { ...undo, ...(kind === 'rollback' && e.first_seen && Date.parse(e.first_seen) <= Date.parse(at) ? { still: true } : {}) };
 }
 
-/** An alert and an error that began at about the same time can be one incident. It is said, never decided here. */
+/** An alert and an error, or what two tools tell, that began at about the same time can be one incident. It is said, never decided here. */
 function beganTogether(e, all) {
   const fresh = (x) => x.state === 'new' && x.first_seen;
   if (!fresh(e)) return {};
-  const near = all.filter((x) => fresh(x) && x.kind !== e.kind && Math.abs(Date.parse(x.first_seen) - Date.parse(e.first_seen)) <= TOGETHER).map((x) => x.id);
+  const near = all.filter((x) => fresh(x) && (x.kind !== e.kind || x.source !== e.source) && Math.abs(Date.parse(x.first_seen) - Date.parse(e.first_seen)) <= TOGETHER).map((x) => x.id);
   return near.length ? { near } : {};
 }
 
@@ -179,7 +187,7 @@ const ORDER = ['back', 'new', 'waiting', 'known', 'fixed'];
 export function incidents(root, model, { from, now = Date.now(), mark = true } = {}) {
   if (!model.blueprint) fail('there is no design here (.architect/blueprint.yaml)');
   if (!headSha(root)) fail('this is not a git repository with a commit');
-  const { list, blind, unread = false } = from === undefined ? readSources(root, model, now) : readSignals(from, { now });
+  const { list, blind, commands, unread = false } = from === undefined ? readSources(root, model, now) : readSignals(from, { now });
   const past = { ...history(root, model), commitOf: (v) => commitOf(root, v) };
   const known = debtOf(model);
   const whole = !blind.length;
@@ -189,7 +197,7 @@ export function incidents(root, model, { from, now = Date.now(), mark = true } =
       const entry = ownOf(known, e.ref);
       return entry ? ['proposed', 'paid'].includes(entry.status) : !SETTLED.has(e.source_state);
     });
-    blind.push(...askVersions(root, production(model)?.errors_command, undecided));
+    blind.push(...askDetails(root, commands, undecided));
   }
   const entries = list.map((e) => ({ id: incidentId(e.ref), ...e, ...classify(e, known, past) }))
     .map((e, _, all) => ({ ...e, ...sinceTheLastChange(e, past, now), ...beganTogether(e, all) }))
