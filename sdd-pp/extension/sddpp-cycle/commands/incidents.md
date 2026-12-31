@@ -39,11 +39,18 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
    - It says that no command lists them: look in the project for one (its scripts, its README). If there is one that only reads and prints what `ppc`
      expects, say what it does and put it to the person: `ppc ask production --errors "<command>"`, then run `ppc constitution`.
      `ppc` reads these tools by itself. Propose the ones they use, in one command; several go in the same field, separated by ` ;; `:
-     - `--errors`: Sentry `sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json`; Datadog `pup --read-only error-tracking issues search --persona BACKEND --from 7d --limit 100`.
+     - `--errors`: Sentry `sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json`; Datadog `pup --read-only error-tracking issues search --persona BACKEND --from 7d --limit 100`;
+       Cloudflare Workers `curl -sf -K <file> 'https://api.cloudflare.com/client/v4/accounts/<account>/workers/observability/issues?status=active&perPage=100'`
+       (only if Issues is on: `observability.issues.enabled` in Wrangler's file; if not, say that the list would always be empty).
      - `--alerts`: Grafana `gcx alert rules list --limit 0 -o json`; Datadog `pup --read-only monitors list --limit 1000`; Prometheus `curl -sf 'http://<host>:9090/api/v1/rules?type=alert'`;
        Alertmanager `amtool alert query --active --silenced -o json`; CloudWatch `aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json`;
        PagerDuty `curl -gsf -K <file> 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'`;
-       Elastic `curl -sf -K <file> 'https://<kibana>/api/alerting/rules/_find?per_page=100'`.
+       Elastic `curl -sf -K <file> 'https://<kibana>/api/alerting/rules/_find?per_page=100'`;
+       Google Cloud, both commands, `gcloud monitoring alerts list --format=json --project <id> ;; gcloud monitoring policies list --format=json --project <id>`;
+       Oracle Cloud `oci monitoring alarm-status list-alarms-status --compartment-id <tenancy> --compartment-id-in-subtree true --all --output json`;
+       Azure `az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'`,
+       with `{subscriptionId}` as it is, because `az` fills it in;
+       Vercel `vercel alerts --project <name> --since 7d --limit 100 --json` (its Pro or Enterprise plan; most alerts also need Observability Plus).
      The file of `curl -K` holds the key: the person writes it, outside the repository. Never ask for the key, read that file or print it.
      Do not install a tool or sign in for them: say what is missing and how to sign in only to read.
      If it is another service the person has connected (a monitoring MCP server, `gh issue list`), read it from there, only reading, group the
