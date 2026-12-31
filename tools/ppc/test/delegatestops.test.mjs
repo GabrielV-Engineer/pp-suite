@@ -21,6 +21,7 @@ test('a slice whose text changed is asked again, and the others go on', (t) => {
   p.no(/changed after/, 'start', 'SL-003');
   assert.equal(p.next().command, 'ppc start SL-004');
   assert.match(p.next().delegated.left_out[0].why, /changed after/);
+  assert.match(JSON.parse(p.ok('ask', 'SL-003')).questions[0].question, /It was in your list, but its text changed after/);
 });
 
 test('a slice planned before a design change is asked, since nobody said that it still fits', (t) => {

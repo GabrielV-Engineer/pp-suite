@@ -93,8 +93,8 @@ export function listed(model) {
   return list && new Set(list.slices.map((s) => s.id));
 }
 
-/** Why a slice cannot start without the person reading it alone, or null. `among`: the slices that are built before it. */
-function notAlone(model, entry, among = []) {
+/** Why a slice cannot start without the person reading it alone, or null. `among`: the slices that are built before it. `main`: the main folder. */
+function notAlone(model, entry, among = [], main = model) {
   const s = entry.data;
   if (s.status !== 'planned') return s.status === 'ready' ? 'it is already approved' : `it is ${s.status.replace('_', ' ')}`;
   if (s.risk) return `it is high risk (${riskOf(s)}), and you choose the cycle it follows when you approve it`;
@@ -109,7 +109,9 @@ function notAlone(model, entry, among = []) {
   if (redrawFirst(model, s).length) return 'it builds a screen whose mockup has to be drawn again';
   const change = model.changeRequests.map((c) => c.data).find((c) => c.raised_by === s.id && ['open', 'accepted'].includes(c.status));
   if (change) return `it waits for a design change (${change.id})`;
-  const owed = debts(model).find((e) => ['open', 'proposed'].includes(e.status) && ['medium', 'high'].includes(e.cost_of_delay?.level) && !payProblem(s, e));
+  // a folder has the debt as it was when it was made: what the main folder says of it now is what the person decided
+  const known = new Map([...debts(model), ...debts(main)].map((e) => [e.id, e]));
+  const owed = [...known.values()].find((e) => ['open', 'proposed'].includes(e.status) && ['medium', 'high'].includes(e.cost_of_delay?.level) && !payProblem(s, e));
   if (owed) return `there is debt that matters where it works (${owed.id} "${owed.title}"), to decide with it`;
   return null;
 }
@@ -142,11 +144,17 @@ export function covers(model, id, today) {
   const own = at.list?.slices.find((s) => s.id === id);
   const entry = entryOf(model, id);
   if (!own || !entry) return {};
-  const asked = (textOf(entry) !== own.text && 'its text changed after the person approved it') || notAlone(model, entry)
+  const asked = (textOf(entry) !== own.text && 'its text changed after the person approved it') || notAlone(model, entry, [], at.main)
     || (entry.data.blueprint_revision < at.main.blueprint?.data.revision && 'the design changed in the main folder after it was planned');
   if (asked) return { why: asked };
   const why = stopped(at);
   return why ? { why, stopped: true } : { list: at.list };
+}
+
+/** Said in the question of a slice that the list has and does not cover; '' for any other. */
+export function leftOutWords(model, id) {
+  const { why, stopped: waits } = model.root ? covers(model, id) : {};
+  return why && !waits ? ` It was in your list, but ${why}.` : '';
 }
 
 /** The same for the folder of one slice: `next` when it starts there without asking, and the `main` folder when it waits for a look, which is given there. */
@@ -269,7 +277,7 @@ export function askList(root, model, ids, { stopAfter, days = DAYS } = {}) {
   const stop = (k) => (k === 1
     ? option('Yes, and stop after each one', `ppc delegate ${names} --stop-after 1${tail}`, 'You look at it before the next one starts')
     : option(`Yes, and stop when ${k} wait for you to look`, `ppc delegate ${names} --stop-after ${k}${tail}`, `Fewer interruptions; ${k} can be built before you see them`));
-  const free = option('Yes, without stopping until the end', `ppc delegate ${names} --no-stop${tail}`, `All ${n} can be built before you look at any`);
+  const free = option('Yes, without stopping until the end', `ppc delegate ${names} --no-stop${tail}`, `All ${n} can be built before you look at any: if the first goes wrong, the rest are built on it`);
   const last = model.autonomy?.data?.lists?.at?.(-1);
   const usual = stopAfter ?? last?.stop_after;
   // the number they named, or the one of the last time, goes first; the panel holds four options
