@@ -22,6 +22,7 @@ import { readInventory, hasTool } from './inventory.mjs';
 import { checkSetup, renderCheck, renderSetup, toolsNeeded } from './mutationsetup.mjs';
 import { globsOf, mutationCommand } from './mutationchoice.mjs';
 import { heldBy, putBack } from './mutators/keep.mjs';
+import { closedNow, measureClosed } from './cimutation.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { otherWorktrees } from './worktrees.mjs';
 import { renderDecision, linksFrom, askFor, askSecret, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
@@ -219,6 +220,8 @@ const USAGE = `ppc — pp-suite contract tool
     ppc mutation --check [--files a,b] [dir]
                                          see that it works, with a small real run
     ppc mutation --restore [dir]         put the files back as they were, after a run that was cut
+    ppc mutation --closed [--list] [--since <commit>] [--main <branch>] [dir]
+                                         for the CI: measure the high-risk slices that the new commits closed, if the person chose close-ci
     ppc mutation (--files a,b | --slice <id>) [dir]
                                          run mutation testing and print the score and the surviving mutants; with --slice, the close records
                                          the score if nothing changed since
@@ -305,7 +308,7 @@ const OPTIONS = {
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--code-scanner', '--command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], 'change-tests': ['--reason', '--by'], refactor: [],
-  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason', '--tests-reason'], mutation: ['--files', '--slice', '--setup', '--check', '--restore'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], incidents: ['--json', '--from', '--record', '--lesson', '--gap', '--with', '--component', '--title', '--cost', '--why'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason', '--tests-reason'], mutation: ['--files', '--slice', '--setup', '--check', '--restore', '--closed', '--list', '--since', '--main'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], incidents: ['--json', '--from', '--record', '--lesson', '--gap', '--with', '--component', '--title', '--cost', '--why'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -1009,6 +1012,18 @@ switch (command) {
       }
       const done = checkSetup(root, { files: options.get('files')?.split(',').filter(Boolean), command: mutationCommand(model), globs: globsOf(model) });
       process.stdout.write(renderCheck(done));
+      if (!done.ok) process.exitCode = 1;
+      break;
+    }
+    if (flags.has('--closed')) {
+      const root = dirAt(0);
+      const ids = closedNow(root, { since: options.get('since'), main: options.get('main') });
+      if (flags.has('--list')) {
+        console.log(ids.join(' '));
+        break;
+      }
+      const done = measureClosed(root, ids);
+      process.stdout.write(done.text);
       if (!done.ok) process.exitCode = 1;
       break;
     }

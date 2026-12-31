@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { closedNow, measureClosed, mutationInCi, mutationWorkflow } from '../src/cimutation.mjs';
 import { askFor } from '../src/decisions.mjs';
 import { LifecycleError, approve, decideStandard, finish, mutate, start } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
@@ -211,6 +212,47 @@ function closedSlice(t, choice = 'close-ci') {
   save(r);
   return { r, before };
 }
+test('CI: only the high-risk slices that the new commits closed, and only if the person chose it', (t) => {
+  const { r, before } = closedSlice(t);
+  assert.deepEqual(closedNow(r.dir, { since: before }), ['SL-001']);
+  assert.deepEqual(closedNow(r.dir), ['SL-001'], 'with nothing that says what is new, what the last commit brought');
+  r.commit('later', { 'x.md': 'x\n' });
+  assert.deepEqual(closedNow(r.dir, { since: r.git('rev-parse', 'HEAD~1').toString().trim() }), []);
+  assert.deepEqual(closedNow(r.dir), []);
+  const plain = closedSlice(t);
+  const { file } = loadProject(plain.r.dir).slices.find((x) => x.data.id === 'SL-001');
+  writeFileSync(join(plain.r.dir, file), read(plain.r, file).replace(/^risk:.*\n(?: +.*\n)*/m, ''));
+  assert.equal(loadProject(plain.r.dir).slices.find((x) => x.data.id === 'SL-001').data.risk, undefined);
+  assert.deepEqual(closedNow(plain.r.dir, { since: plain.before }), [], 'a slice that is not high risk');
+  const only = closedSlice(t, 'close');
+  assert.deepEqual(closedNow(only.r.dir, { since: only.before }), []);
+});
+
+test('CI: it says the score beside the recorded one and the faults nobody noticed, and it only warns', (t) => {
+  const { r, before } = closedSlice(t);
+  const done = ppc(r.dir, 'mutation', '--closed', '--since', before);
+  assert.equal(done.status, 0, done.stderr);
+  assert.match(done.stdout, /SL-001[\s\S]*Score 0\.5 \(it was not measured at the close\)[\s\S]*src\/charge\.js:2/);
+  const broken = measureClosed(r.dir, ['SL-001'], () => { throw new Error('the tests already fail'); });
+  assert.equal(broken.ok, true);
+  assert.match(broken.text, /^Not known[\s\S]*the tests already fail/m);
+});
+
+test('CI: the workflow looks first, and installs nothing more without a slice to measure', () => {
+  const text = mutationWorkflow({ setup: '      - uses: x\n', install: 'npm ci', byRequest: true });
+  assert.match(text, /on:\n {2}pull_request:\n/);
+  assert.match(text, /- run: "npm ci"\n {8}if: steps\.closed\.outputs\.slices != ''/);
+  assert.match(mutationWorkflow({ setup: '', byRequest: false, main: 'trunk', folder: 'apps/a b' }), /branches: \["trunk"\][\s\S]*'apps\/a b'/);
+});
+
+test('CI: a workflow that measures already is seen, and a comment is not one', (t) => {
+  const r = project(t);
+  r.write({ '.github/workflows/x.yml': '# ppc mutation --closed\n' });
+  assert.equal(mutationInCi(r.dir, 'github'), false);
+  r.write({ '.github/workflows/x.yml': 'run: ppc mutation --closed\n' });
+  assert.equal(mutationInCi(r.dir, 'github'), true);
+});
+
 test('after a run that was cut, nothing is measured or checked until the files are back, and it says how', (t) => {
   const r = project(t);
   r.commit('code', { 'src/a.js': 'good\n' });

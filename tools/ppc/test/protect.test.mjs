@@ -179,3 +179,22 @@ test('Semgrep and Trivy on GitLab are said, to be added by hand', (t) => {
   turnOn(r);
   for (const id of ['ci-trivy', 'ci-semgrep']) assert.match(check(r.dir, id).fix, /ppc findings/);
 });
+
+test('mutation testing goes to the CI only when a person chose it there, with what the tests need, and never over the project\'s own', (t) => {
+  const r = onCi(t);
+  assert.equal(step(r.dir, 'ci-mutation'), undefined);
+  decideStandard(r.dir, 'mutation', { adopt: 'close', by: 'Ana' });
+  assert.equal(step(r.dir, 'ci-mutation'), undefined);
+  decideStandard(r.dir, 'mutation', { adopt: 'close-ci', by: 'Ana' });
+  const s = step(r.dir, 'ci-mutation');
+  assert.match(s.target, /\.github\/workflows\/pp-mutation\.yml$/);
+  assert.match(s.content, /mutation --closed --list/);
+  assert.match(s.title, /mutation testing/);
+  assert.ok(parse(s.content).jobs['pp-mutation'].steps.length > 5);
+  workflow(r, 'pp.yml', 'name: pp\n');
+  workflow(r, 'pp-security.yml', 'run: gitleaks\nrun2: osv-scanner\n');
+  assert.match(ciWarning(r.dir), /repeat mutation testing.*pp-mutation\.yml/);
+  workflow(r, 'pp-mutation.yml', s.content);
+  assert.equal(ciWarning(r.dir), '');
+  assert.equal(step(r.dir, 'ci-mutation').done, true);
+});

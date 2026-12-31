@@ -9,7 +9,7 @@ import { checkoutOf } from './checkout.mjs';
 
 const WORKFLOWS = '.github/workflows';
 /** What a GitHub runner does not bring, by the command that installs the dependencies. */
-const TOOLS = [[/\buv\b/, 'pipx install uv'], [/\bpoetry\b/, 'pipx install poetry'], [/\b(pnpm|yarn)\b/, 'corepack enable'], [/\bbun\b/, 'npm install --global bun']];
+export const TOOLS = [[/\buv\b/, 'pipx install uv'], [/\bpoetry\b/, 'pipx install poetry'], [/\b(pnpm|yarn)\b/, 'corepack enable'], [/\bbun\b/, 'npm install --global bun']];
 const RUNS_TESTS = /\b(tests?|pytest|vitest|jest|rspec|phpunit)\b/i;
 const withoutComments = (text) => text.replace(/^\s*#.*$/gm, '');
 const nameOf = (folder) => `pp${folder ? `-${folder.replace(/[^\w-]+/g, '-')}` : ''}-tests`;

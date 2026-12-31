@@ -72,6 +72,7 @@ The engine behind `/pp`; a person rarely types these. Each command either change
 | `ppc mutation --setup` | anyone | What to install and write so the project can be measured, for its languages. It installs nothing |
 | `ppc mutation --check [--files a,b]` | anyone | A small real run that says whether it works |
 | `ppc mutation --restore` | anyone | Puts the files back as they were, after a run that was cut |
+| `ppc mutation --closed [--list] [--since <commit>] [--main <branch>]` | anyone, meant for the CI | Measures the high-risk slices that the new commits closed, if a person chose `close-ci`. It fails only below `min_mutation_score` |
 | `ppc ask <slice> --mutation` | anyone | Before a high-risk slice closes, the question that offers mutation testing, with the reason and how long the last run took ([contract](contract-v0.1.md#high-risk-slices)). It never holds the close up |
 | `ppc rubric [screen\|api\|cli\|docs]` | anyone | The criteria a review applies, each with the page it comes from and the words it uses, or marked as pp-suite's own. See [standards](standards.md#experience-the-fifth-standard) |
 | `ppc review (<CAP-id> \| --project) --mode guide\|explain\|delegate [--surface cli,docs] [--by <name>]` | **a human** | Opens a review of a complete capability or of the whole project, in the way the person chose; writes `.sddpp/reviews/RV-NNN-*.md`. `/pp-experience` carries it out |
