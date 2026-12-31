@@ -61,7 +61,7 @@
         "required": ["at", "phase", "reason", "tests_changed_by"],
         "properties": {
           "at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice was at." },
-          "phase": { "enum": ["red", "green", "refactor"], "description": "The phase it was in: red sends the tests back, the others reopen them." },
+          "phase": { "enum": ["red", "green", "refactor", "closed"], "description": "The phase it was in: red sends the tests back, the others reopen them; closed is a slice not joined yet." },
           "approved_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit whose approval this took back." },
           "reason": { "type": "string", "minLength": 10, "description": "What to change, in the person's words." },
           "tests_changed_by": { "type": "string", "minLength": 1 }
@@ -138,10 +138,12 @@
         "suite": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["command", "failed"],
-          "description": "How the whole test suite ran at the close; a failure goes with a proposed test debt entry.",
-          "properties": { "command": { "type": "string", "minLength": 3 }, "failed": { "type": "integer", "minimum": 0 } }
+          "required": ["command"],
+          "description": "How the whole test suite ran at the close. `passed` and `seconds`: `ppc finish` ran the command a person recorded (`ppc ask test`). `failed`: the count the agent gave, when nobody had recorded one.",
+          "properties": { "command": { "type": "string", "minLength": 2 }, "passed": { "type": "boolean" }, "seconds": { "type": "integer", "minimum": 0 }, "failed": { "type": "integer", "minimum": 0 } },
+          "oneOf": [{ "required": ["passed", "seconds"], "not": { "required": ["failed"] } }, { "required": ["failed"], "not": { "anyOf": [{ "required": ["passed"] }, { "required": ["seconds"] }] } }]
         },
+        "suite_override_reason": { "type": "string", "minLength": 10, "description": "Why a person closed the slice with failing tests. Only `ppc finish --tests-reason` writes it." },
         "ui_check": {
           "type": "object",
           "additionalProperties": false,
@@ -184,7 +186,12 @@
         },
         "budget_override_reason": { "type": "string", "minLength": 10 },
         "mutation_override_reason": { "type": "string", "minLength": 10 }
-      }
+      },
+      "allOf": [{
+        "if": { "properties": { "suite": { "type": "object", "properties": { "passed": { "const": false } }, "required": ["passed"] } }, "required": ["suite"] },
+        "then": { "required": ["suite_override_reason"] },
+        "else": { "not": { "required": ["suite_override_reason"] } }
+      }]
     }
   },
   "dependentRequired": { "glanced_by": ["glanced_on"], "glanced_on": ["glanced_by"], "glance_skipped": ["glanced_by"] },

@@ -99,6 +99,8 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 - `change-tests` writes `tests_changes`, one entry each time a person sent the red tests back or reopened approved ones: the commit (`at`), the
   phase, the approval it took back (`approved_at`), what to change in their words (`reason`) and who (`tests_changed_by`). It removes
   `red_approved_by` and `red_approved_at`, so the slice cannot close until the tests are approved again, and `C06` counts from that approval.
+  A closed slice that the main branch has not got yet can be reopened too (phase `closed`): its audit and `closed_on` go, the debt it paid is
+  scheduled again, and it closes once more.
 - `start` writes `started_at`, the commit the slice began at; `C08` compares the design there with the design at the slice's end, and
   `stop` removes it (a slice started before this field existed has none, and is checked on its listed commits only).
 - A closed slice may carry `glanced_by` and `glanced_on`: a person looked at what it built, as a user would meet it (the
@@ -146,7 +148,7 @@ Both run in the new folder with `PP_FOLDER_NUMBER` (from 1), `PP_SLICE` and `PP_
 the way from the panel: a longer one goes in a script of the project. `ppc parallel start` notes the slice, the number and whether the folder is ready in git's own folder for that worktree,
 never in the project.
 
-`test` is the command that runs all the tests. `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
+`test` is the command that runs all the tests. `ppc finish` runs it before it closes a slice ([the tests at the close](#the-tests-at-the-close)). `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
 
 Three figures are the limits of the automatic pace, for each run: `cost`, the most it may spend in USD, without which no chat is launched; `chats`, how many at once (1 to 3; 2 when it is not
 there); and `sessions`, how many in all (10 when it is not there). A chat can pass its part of the cost a little before it stops.
@@ -238,7 +240,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C03` | error | A red commit touches production code. (`ppc check-git`) |
 | `C04` | error | The audit `production_lines` or `test_lines` do not match what the commits changed. (`ppc check-git`) |
 | `C05` | error | The red commit is not an ancestor of the green commit. (`ppc check-git`) |
-| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. A test that came in with another closed slice does not count: every commit that touched it is in that slice's audit, and no merge edited it. The tests this slice wrote before its approval always count, and so does everything in a slice with no `started_at`. (`ppc check-git`) |
+| `C06` | error | A test file changed between the approved red commit (`red_approved_at`, which `ppc approve-red` writes; for a slice approved before it existed, the last commit the audit lists as red) and the end of the slice, whether or not the audit lists the commit that changed it. A test that came in with another closed slice does not count: every commit that touched it is in that slice's audit, and no merge edited it, unless the person approved the tests of that slice, a strict one, with the merge in. The tests this slice wrote before its approval always count, and so does everything in a slice with no `started_at`. (`ppc check-git`) |
 | `C07` | error | The test script in `package.json` changed between the approved red commit and the end of the slice. (`ppc check-git`) |
 | `C08` | error | A commit of a slice changes the design (`.architect/`), or the design changed while the slice was in progress (from `started_at` to its end) and no change request raised the blueprint's revision. The design is read-only for a build: open a change request. Naming `app.check` (`ppc app-check`) and a redraw that was due when the slice began are not changes. |
 | `C09` | error | A commit of a slice changes files that belong to a component the slice does not list. Needs `paths` on the components of the blueprint; tests, documentation and files no component claims are free. |
@@ -248,7 +250,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C13` | error | A `fix` slice in the light cycle changes production code before a commit that adds the test reproducing the bug and no production code. Read only for slices with `started_at`, and not when its `## Reproduction` says `not reproduced yet`. That the test failed is not something git shows. |
 | `C14` | error | Once a slice has started (the earliest `started_at`), a commit changes `.architect/blueprint.yaml` without raising its `revision`, or raises it with nothing a person decided behind it: a change request `accepted` or `applied`, with `decided_by`, opened at the revision before, or at an earlier one if no earlier commit had marked it applied, and each request stands behind one revision only; or a cut in `additions.yaml` (`decision: cut`, `decided_by`) that the commit carried out. `ppc start` refuses a slice while this fires, and `ppc finish` refuses a close. Read along the first parent; nothing for projects whose slices have no `started_at`. |
 | `C15` | error | A commit moves an existing slice to a newer `blueprint_revision` without the signature `ppc reread` writes for that revision (`reread_by`, `reread_revision`). A slice is known by its id, whatever its file is called. Putting the old revision back, or signing, settles it. Read along the first parent, from the commit that added `.sddpp/ppc-version`; nothing for projects without that file. |
-| `C16` | error | A commit named `chore(SL-…): close slice` says a slice is closed, and its record says it is not (`ppc finish` refused, or never ran). Read against the record as it is now: closing the slice settles it, without rewriting history. Not reported for a dropped slice. (`ppc check-git`) |
+| `C16` | error | A commit named `chore(SL-…): close slice` says a slice is closed, and its record says it is not (`ppc finish` refused, or never ran). Read against the record as it is now: closing the slice settles it, without rewriting history. Not reported for a dropped slice, nor for one whose tests a person reopened after that commit. (`ppc check-git`) |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -350,6 +352,23 @@ The blueprint may set `test_policy`, and a slice may override it. Default: `opti
 applies to skeleton, feature and fix slices; a refactor changes no behavior and a spike leaves no code. `ppc overview`
 shows how many closed slices changed tests. The strict cycle (red tests first, approval, lock) always produces tests, so
 the policy matters most in the light mode, where nothing else forces tests to exist.
+
+### The tests at the close
+
+When a person has recorded the command that runs all the tests (`ppc ask test`), `ppc finish` runs it in the slice's folder and goes by how
+it ends: exit 0 is a pass, anything else is not, and neither is a run of more than 60 minutes. It runs after the checks that are cheap to
+refuse and before the mutation gate, for every slice but a spike. The audit keeps `suite: { command, passed, seconds }`; the agent cannot
+supply it. What the command printed goes to a log in git's own folder, because it may hold a secret. The command gets `PP_SLICE`,
+`PP_MAIN_FOLDER` and `PP_FOLDER_NUMBER` (empty outside a folder `ppc parallel start` made).
+
+When it does not pass, the slice does not close, unless a person says so with a reason: `ppc finish --tests-reason`, put to them by
+`ppc ask <slice> --tests-reason`. The audit keeps the reason in `suite_override_reason`, and the close needs a debt entry of kind `test` that
+names the failing tests: the same answer approves it. `ppc` knows how the command ended and not which tests failed, so it asks at any failure,
+an old one included. `ppc release` does not call a slice closed that way ready.
+
+With no command recorded, the audit input may carry the agent's own count, `suite: { command, failed }`. `ppc finish` then says that it did not
+run the tests, and names the question that records the command. `check-git` does not run the tests again; the project's CI does
+([standards](standards.md)).
 
 ### Mutation gate (optional)
 

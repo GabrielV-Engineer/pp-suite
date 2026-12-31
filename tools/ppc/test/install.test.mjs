@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, withoutAttribution, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { PRE_PUSH } from '../src/scan.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -30,6 +31,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
       writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}.specify/**/__pycache__/\n`);
       writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
       writeFileSync(join(dir, '.claude/settings.json'), withoutAttribution(withCompactHook('')));
+      writeFileSync(join(dir, '.git/hooks/pre-push'), PRE_PUSH);
     }
     spawnSync('git', ['add', '-A'], { cwd: dir });
     spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir });
@@ -153,7 +155,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -348,7 +350,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 

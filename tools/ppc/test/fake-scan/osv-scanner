@@ -1,0 +1,7 @@
+#!/usr/bin/env node
+// A stand-in for OSV-Scanner 2.8.1: the exit codes and the shape of the report, as seen with the real one on 2026-12-31.
+const code = Number(process.env.FAKE_OSV ?? 0);
+const affected = [{ package: { name: 'lodash', ecosystem: 'npm' }, ranges: [{ events: [{ introduced: '0' }, { fixed: '4.17.21' }] }] }];
+if (code === 1) console.log(JSON.stringify({ results: [{ source: { path: `${process.argv.at(-1)}/package-lock.json`, type: 'lockfile' }, packages: [{ package: { name: 'lodash', version: '4.17.11', ecosystem: 'npm' }, groups: [{ ids: ['GHSA-a'], max_severity: '5.3' }, { ids: ['GHSA-b'], max_severity: '7.2' }], vulnerabilities: [{ id: 'GHSA-a', affected }, { id: 'GHSA-b', affected }] }] }] }));
+else if (code) console.error('something went wrong');
+process.exit(code);

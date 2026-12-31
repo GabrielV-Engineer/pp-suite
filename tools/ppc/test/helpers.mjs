@@ -9,6 +9,7 @@ import { writeConstitution } from '../src/constitution.mjs';
 process.env.XDG_CONFIG_HOME = join(tmpdir(), 'ppc-tests-no-config');
 
 export const EXAMPLE = fileURLToPath(new URL('../../../examples/todo-app/', import.meta.url));
+export const SUITE = fileURLToPath(new URL('../../../', import.meta.url)).replace(/\/$/, '');
 export const CLI = fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url));
 
 export const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n') + '\n';
