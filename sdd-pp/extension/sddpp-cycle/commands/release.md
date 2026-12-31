@@ -47,6 +47,8 @@ It takes the closed slices to the people who use the project, with the project's
    - **Whether the tools know the version.** If the project lists its errors or alerts with Sentry or Grafana and its deploy does not mark the version there,
      offer it once: a script of the project that its deploy and rollback commands run at the end ("Mark the version where you watch" in `docs/standards.md` of
      pp-suite). It needs an account that can write, apart from the one that reads. Never mark a version by hand, nor send commits or authors to a tool without asking.
+   - **What this account can destroy.** If the project is in a cloud or a cluster and the tools here are signed in with an account that can delete, advise
+     once an account that can only read for this machine, and leave the one that deploys to the deploy command. Do not sign in or change accounts yourself.
    - **What is in service is not certain** (the last try failed, or was cut), or the input is `back`: go to step 6.
    - **The last release went back**: the version taken out has a fault. Unless its fix is closed, say so and stop: do not offer it again.
 2. **With `platform`** there is nothing to run: the platform deploys when the main branch changes. If the main branch is pushed, wait for the
@@ -57,6 +59,9 @@ It takes the closed slices to the people who use the project, with the project's
    - The CI of this commit is green (`gh run list --commit <sha>`, or `glab`). Wait for it with the Monitor tool. If it is red, stop: the
      repair is a `fix` slice. If the project has no CI, run its whole suite here.
    - Run `ppc release-check`. Say in a line each what holds the project up. It informs; the person decides whether to deploy anyway.
+   - Run `ppc dependencies`. Say which have a known vulnerability, how severe the worst is, which version fixes it, and whether this project uses the part
+     that fails, if you can tell. It does not hold the deploy up: the person chooses between a `fix` slice first, a debt entry of kind `security`, or
+     going on. If it says "not known", say that nobody looked; never say that the dependencies are fine.
    - Read what changed since the version in service (`git diff --stat <commit in service> HEAD`, and the database's migrations). If a migration
      could stop the previous version from working, say that going back would not be enough, **before** the panel.
 4. **The click.** Run `ppc ask deploy`, say in the person's language what they would get (what each slice does, not only its id), and ask that question with

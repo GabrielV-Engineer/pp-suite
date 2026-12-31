@@ -19,6 +19,7 @@ import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { secretProblem } from './scan.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -606,6 +607,22 @@ export function askFor(model, id, options = {}) {
   if (!first) return asked;
   const why = whyOf(model, id, first.header, options);
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
+}
+
+/** The panel question for what Gitleaks found and may not be a secret. That it is real goes first: letting one out cannot be undone. */
+export function askSecret(id, reason) {
+  const problem = secretProblem(id);
+  if (problem) throw new DecisionError(`--secret: ${problem}`);
+  if (reason === undefined) throw new DecisionError('--reason: say why it is not a secret');
+  const [commit, file, rule, line] = id.split(':');
+  return { questions: [{
+    question: `${file}, line ${line} (commit ${commit.slice(0, 7)}) looks like a secret (${rule}). Is it one? Why: whoever reads the repository can use it, and taking it back afterwards is not possible. The reason proposed: "${reason.trim()}"`,
+    header: 'Secret', multiSelect: false, options: [
+      { label: 'It is real, or I am not sure', description: 'Nothing is pushed; it comes out of the commit first' },
+      choose('It is not a secret', `ppc allow-secret "${id}"${carried('--reason', reason)}`, 'Recorded in .gitleaksignore with your name; it does not stop a push again'),
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
+    ],
+  }] };
 }
 
 /** The panel question that starts a deploy or goes back. The deploy names its commit, so what runs is what the person read about. */

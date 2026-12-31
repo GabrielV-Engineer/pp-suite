@@ -166,7 +166,44 @@ does not start in a project with the guard's hook. Seen in
 [real sessions of the pilot](operations.md#pp-pr-in-real-sessions). **Not seen:** the merge question in the panel, a conflict, comments from
 other people, and GitLab.
 
+## Secrets and dependencies
+
+Two commands use scanners that are yours to install; pp-suite installs none on your machine. A scanner that is missing or fails gives **"not known"**,
+never "nothing found".
+
+| | `ppc secrets` ([Gitleaks](https://github.com/gitleaks/gitleaks)) | `ppc dependencies` ([OSV-Scanner](https://github.com/google/osv-scanner)) |
+|---|---|---|
+| Looks at | The commits no remote has, and not only the files as they are now: a secret deleted in a later commit is still in the history | What the lock files name |
+| Before a push | A git hook, `pre-push`, that `ppc init --apply` writes in this clone. A finding stops the push. Without Gitleaks the push goes on with a warning | — |
+| In the CI (`github`) | `pp-security.yml`, which `ppc init --apply` writes once. A finding in the new commits fails it | The same file, on each push and each week. It warns and does not fail |
+| Before a deploy | — | `/pp-release` runs it and tells the person, who decides |
+| Leaves this machine | Nothing | The names and versions of the packages go to `api.osv.dev`, private ones too |
+
+- **What was found is never shown**, only the file, the line, the rule and the commit.
+- **When it is not a secret**, a person says so in the panel (`ppc ask secret`). `ppc allow-secret` records it in `.gitleaksignore` with the name, the date and the
+  reason. The guard refuses the agent that file, `.gitleaks.toml` and `osv-scanner.toml`, and `git push --no-verify`. A `gitleaks:allow` comment in the code
+  does not count.
+- **`ppc` and not Gitleaks alone:** Gitleaks 8.30.1 says "no leaks found" and ends with 0 when git fails, and by default does not see what was written while a merge was
+  resolved. Both were seen on 2026-12-31. `ppc` asks git first, and passes `--remerge-diff`, which needs git 2.35.
+- **Projects with their own check:** `ppc init` adds only what no workflow does. Dependabot and Renovate count for the dependencies. A `pre-push` hook of your own is not
+  touched: `ppc init` says the line to add. On GitLab it says the lines to add.
+- **Limits.** A git hook is not shared: each clone runs `ppc init --apply`. Gitleaks knows patterns, so an ordinary password can pass. In the CI, "new" means
+  after the last push, so a secret from before is not reported; `ppc secrets --since none` looks at the whole history of the branch.
+
+Seen on 2026-12-31 with the real scanners: 407 commits took 3.5 s, and the commands of the workflow, run by hand in a clone, failed on a new secret and
+warned on an old `lodash`.
+
+## Before a command that destroys
+
+When the project's files show Terraform, Docker, Kubernetes or a cloud (AWS, Google Cloud, Azure, Oracle), `ppc init --apply` adds `ask` rules to
+`.claude/settings.json` for the commands that delete (`terraform destroy`, `kubectl delete`, `docker volume rm`...). Claude Code then asks the person before it runs one, in auto
+mode too ([its documentation](https://code.claude.com/docs/en/permissions): "still prompts you [...] even in auto mode"). A tool that already has one of the rules, wherever you put
+it, is left as it is. They help and are not a barrier: a script that runs the same command is not seen. What does stop it is an account that cannot delete, which
+`/pp-release` advises. The rules were tested as text; the question itself was not seen in a session.
+
 ## Not built yet
+
+- Seeing `pp-security.yml` run on GitHub: its commands ran by hand only.
 
 - Running the GitLab pipeline on GitLab. `ppc init` writes the workflow once, `.github/workflows/pp.yml` for `github` and
   `.gitlab-ci.yml` for `gitlab`: `ppc validate .` (errors fail it, warnings are only shown) and `ppc check-git .` on every push, with pp-suite at the commit
