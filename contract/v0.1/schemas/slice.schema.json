@@ -46,6 +46,7 @@
     },
     "pays": { "type": "array", "items": { "type": "string", "pattern": "^DEBT-[A-Z]{2,5}-\\d{3,}$" }, "uniqueItems": true },
     "approved_by": { "type": "string", "minLength": 1, "description": "Human who approved this slice to start." },
+    "approved_under": { "type": "string", "pattern": "^DEL-\\d{3,}$", "description": "The list of .sddpp/autonomy.yaml this slice started under: the person of `approved_by` handed it over with others, and was not asked about it alone. Written by `ppc start`." },
     "mode": { "enum": ["light", "strict"], "description": "The cycle this slice follows. Light: build tests and code together, no approval of tests, no lock. Strict: red tests approved by a human, then green with the tests locked. `ppc start` records the mode it applied; without one the slice is checked as strict." },
     "phase": { "enum": ["red", "green", "refactor", "build"] },
     "started_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice began at, written by `ppc start`. C08 compares the design there with the design at the slice's end. Slices started before this field existed have none." },
@@ -141,6 +142,12 @@
           "required": ["command", "failed"],
           "description": "How the whole test suite ran at the close; a failure goes with a proposed test debt entry.",
           "properties": { "command": { "type": "string", "minLength": 3 }, "failed": { "type": "integer", "minimum": 0 } }
+        },
+        "look_first": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 5 },
+          "description": "For a slice started under a list (`approved_under`): what in its close makes the list stop for the person to look. Written by `ppc finish`."
         },
         "ui_check": {
           "type": "object",

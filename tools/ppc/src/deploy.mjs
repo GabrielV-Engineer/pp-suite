@@ -211,6 +211,8 @@ export function deployQuestion(root, model) {
   const { current, waiting, broken } = releaseState(root, model);
   const commit = headSha(root);
   const subject = git(root, ['log', '-1', '--format=%s']).trim().slice(0, 100);
+  // built under a list the person handed over (docs/autonomy-plan.md), and not looked at yet
+  const unlooked = model.slices.map((s) => s.data).filter((s) => s.approved_under && s.status === 'done' && (!s.glanced_by || s.glance_skipped) && (!current || waiting.includes(s.id))).map((s) => s.id);
   const what = !current
     ? 'It is the first one on record.'
     : current.commit === commit
@@ -220,6 +222,7 @@ export function deployQuestion(root, model) {
     commit,
     question: [
       `Deploy ${short(commit)} "${subject}"? ${what}`,
+      ...(unlooked.length ? [`Nobody has looked at ${named(unlooked)}, which started without asking you.`] : []),
       ...(broken ? ['The last try did not end well, so what is in service is not certain.'] : []),
       `It runs \`${own.deploy_command}\`.`,
       !own.rollback_command ? 'There is no command to go back.' : current ? 'You can go back after; going back does not undo a change to the database.' : 'No earlier version is on record, so going back may have nothing to go back to.',

@@ -17,6 +17,7 @@ import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRol
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
+import { offerFor } from './autonomy.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
@@ -680,7 +681,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}`, header: 'Slice', multiSelect: false, options: [
         choose('Yes, approve both', `ppc approve ${id} --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
     }
-    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}`, header: 'Slice', multiSelect: false, options: [choose('Yes, approve it', `ppc approve ${id}`, 'It becomes ready, and the build can start'), ...SAY_NO] }] };
+    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}`, header: 'Slice', multiSelect: false, options: [choose('Yes, approve it', `ppc approve ${id}`, 'It becomes ready, and the build can start'), ...offerFor(model, id), ...SAY_NO] }] };
   }
   if (slice?.status === 'done' && !slice.glanced_by) {
     return { questions: [{ question: `Did you look at what ${id} "${slice.title}" built, as a user would meet it?`, header: 'Glance', multiSelect: false, options: [
