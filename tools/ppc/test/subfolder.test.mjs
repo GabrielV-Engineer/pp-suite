@@ -260,7 +260,9 @@ test('the CI file goes at the top of the repository, where the host reads it, wi
     assert.equal(spawnSync('sh', ['-c', pin], { cwd: r.top, encoding: 'utf8' }).stdout.trim(), 'b'.repeat(40));
     mkdirSync(dirname(step.target), { recursive: true });
     writeFileSync(step.target, step.content);
-    assert.equal(ciWarning(r.dir), '');
+    const scans = installPlan(r.dir, env).steps.find((s) => s.id === 'ci-security');
+    if (scans) writeFileSync(scans.target, scans.content);
+    assert.equal(ciWarning(r.dir), scans ? '' : 'pp-suite WARNING: nothing in the CI looks for secrets or vulnerable dependencies: ppc init says the lines to add.');
     assert.ok(projectFacts(r.dir).ciConfig.length);
     if (choice === 'gitlab') {
       writeFileSync(step.target, 'pp: { script: [ppc check-git other] }\n');

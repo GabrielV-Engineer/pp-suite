@@ -121,7 +121,7 @@ test('every /pp-… command that ppc prints is one of the short commands it inst
   const names = new Set(SHORT_SKILLS.map((k) => k.name));
   const src = fileURLToPath(new URL('../src/', import.meta.url));
   const texts = [...readdirSync(src).map((f) => join(src, f)), fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url))].filter((f) => f.endsWith('.mjs'));
-  for (const file of texts) for (const [, name] of readFileSync(file, 'utf8').matchAll(/(?<!\w)\/(pp-[a-z]+)\b/g)) assert.ok(names.has(name), `${file} names /${name}, which no short command installs`);
+  for (const file of texts) for (const [, name] of readFileSync(file, 'utf8').matchAll(/(?<!\w)\/(pp-[a-z]+)\b(?!\.yml)/g)) assert.ok(names.has(name), `${file} names /${name}, which no short command installs`);
 });
 
 test('/pp-check carries the prompt audit as one more part, chosen only by its word', () => {

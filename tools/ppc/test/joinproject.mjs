@@ -66,14 +66,18 @@ export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, file
   }
   return { dir, base, folder };
 }
-/** Build and close a slice in its folder, as /pp-build and /pp-audit do. */
-export function close(dir, id, files, { approved = false, started = false } = {}) {
+/**
+ * Build and close a slice in its folder, as /pp-build and /pp-audit do. `ppc finish` runs the suite too, but these tests are about the run
+ * at the join, and many suites here fail or change something on purpose: the close takes it as passed unless `runTests` asks for it.
+ */
+export function close(dir, id, files, { approved = false, started = false, runTests = false } = {}) {
   if (!approved && !started) approveSlice(dir, id, 'owner');
   if (!started) start(dir, id);
   put(dir, files);
   git(dir, 'add', '--', ...Object.keys(files));
   git(dir, 'commit', '-qm', `build(${id}): code`);
-  const done = finish(dir, id, { commits: [{ sha: git(dir, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: [], deviations: [] });
+  const suiteRunner = runTests ? undefined : (_folder, command) => ({ suite: { command, passed: true, seconds: 0 }, failure: null });
+  const done = finish(dir, id, { commits: [{ sha: git(dir, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: [], deviations: [] }, { suiteRunner });
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', `chore(${id}): close slice`);
   return done;

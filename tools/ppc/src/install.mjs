@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 import { checkoutOf } from './checkout.mjs';
 import { longSkillNames, shadowedSkills, shortSkills, isOwnSkill, PP_SKILL_SOURCE } from './skills.mjs';
@@ -13,6 +14,10 @@ import { KEEP_REFS } from './standards.mjs';
 
 export class InstallError extends Error {}
 import { codeChanged, copyDir, copyReady, PIN_FILE, readPin } from './pin.mjs';
+import { SECURITY_FILE, missingScans, securityWorkflow } from './cisecurity.mjs';
+import { askRules, withAskRules } from './destructive.mjs';
+import { PRE_PUSH } from './scan.mjs';
+import { testsInCi, testsWorkflow } from './citests.mjs';
 const fail = (message) => {
   throw new InstallError(message);
 };
@@ -392,11 +397,13 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   });
   // ── the CI workflow, when the CI standard is github or gitlab (docs/standards.md): written once, never overwritten ──
   const ci = ciOf(root);
+  let ciRef;
   if (ci) {
     const { target } = ci;
     const ref = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
     const origin = probe('git', ['remote', 'get-url', 'origin'], { cwd: suite });
     const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
+    if (ref?.status === 0 && repository) ciRef = { repository, ref: ref.stdout.trim() };
     if (existsSync(target)) {
       steps.push({ id: 'ci-workflow', title: `The CI workflow ${ci.path} exists; it is never overwritten`, note: ci.gate, target, content: '', mode: 0o644, done: true });
       if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate ${ci.project} and ppc check-git ${ci.project} on every push, with the whole git history` });
@@ -407,6 +414,29 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate ${ci.project} and ppc check-git ${ci.project} on every push` });
     }
   }
+  const tests = ci && testsInCi(root, ci.host);
+  if (tests?.state === 'there') steps.push({ id: 'ci-tests', title: `The CI runs the project's tests (${tests.path}); it is never overwritten`, target: join(root, tests.path), content: '', mode: 0o644, done: true });
+  if (tests?.state === 'missing') steps.push({ id: 'ci-tests', title: `Write the CI workflow ${tests.path}, which runs the project's tests on every push: ${[tests.install, tests.test].filter(Boolean).join(' && ')}`, target: tests.target, content: testsWorkflow({ ...tests, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+  if (tests?.state === 'by-hand') add({ id: 'ci-tests', label: 'the CI runs the project\'s tests', status: 'missing', found: `${tests.path} runs none`, fix: tests.fix });
+  if (ci) {
+    const scans = missingScans(ci.top, ci.host);
+    const named = scans.map((s) => ({ secrets: 'secrets', dependencies: 'dependencies with a known vulnerability' })[s]).join(' and for ');
+    if (!scans.length) steps.push({ id: 'ci-security', title: 'The CI looks for secrets and vulnerable dependencies', target: ci.top, content: '', mode: 0o644, done: true });
+    else if (ci.host === 'gitlab') add({ id: 'ci-security', label: `the CI looks for ${named}`, status: 'missing', found: '.gitlab-ci.yml does not', fix: `add to .gitlab-ci.yml, in a job that has ppc and the whole history: ${scans.map((s) => ({ secrets: 'gitleaks, and ppc secrets --since "$CI_COMMIT_BEFORE_SHA" --main "origin/$CI_DEFAULT_BRANCH"', dependencies: 'osv-scanner, and ppc dependencies' })[s]).join('; ')}` });
+    else if (ciRef) {
+      steps.push({ id: 'ci-security', title: `Write the CI workflow ${SECURITY_FILE}, which looks for ${named} on every push${scans.includes('dependencies') ? ', and each week: it sends the names and versions of the packages to api.osv.dev' : ''}`, target: join(ci.top, SECURITY_FILE), content: securityWorkflow({ scanners: pins.scanners, scans, setup: ppcSteps({ ...ciRef, folder: ci.folder, node: String(pins.node.tested).split('.')[0] }) }), mode: 0o644, done: false });
+    }
+  }
+  const push = prePush(root);
+  if (push?.state === 'by-hand') add({ id: 'secrets-hook', label: 'a push looks for secrets first', status: 'missing', found: `${push.path} is the project's own`, fix: `add this line to ${push.path}: ppc secrets --pre-push "$1"` });
+  else if (push) steps.push({ id: 'secrets-hook', title: 'Look for secrets before each push from this machine, with Gitleaks (a git hook, which git does not share: each clone runs ppc init)', target: push.path, content: PRE_PUSH, mode: 0o755, done: push.state === 'there' });
+  if (push) {
+    const version = probe('gitleaks', ['version'])?.stdout?.trim();
+    add({ id: 'gitleaks', label: 'gitleaks looks for secrets before a push', status: version ? 'ok' : 'info', found: version || `nothing: without it a push only warns. To install it: ${pins.scanners.gitleaks.home}` });
+  }
+  const destroy = askRules(root);
+  const toAsk = (text) => withAskRules(text, destroy);
+  if (Object.keys(destroy).length) steps.push({ id: 'ask-destroy', title: `Have Claude Code ask before a command that destroys (${Object.keys(destroy).join(', ')}), in .claude/settings.json. It does not see inside a script`, target: settingsPath, merge: toAsk, mode: 0o644, done: unchanged(toAsk, settingsText) });
   const pinned = pinPlan(root, { suite, probe, home, update });
   if (pinned.check) add(pinned.check);
   if (pinned.blocked) blocked.push(pinned.blocked);
@@ -484,29 +514,10 @@ export function makeCopy(root, { suite, home, probe }, { run }) {
   return `made ${copyDir(home, pin)}`;
 }
 
-/**
- * The GitHub Actions workflow `ppc init` writes when the CI standard is `github` (layer 7): it checks out the project with its whole
- * history, since check-git reads every commit, and pp-suite at the commit `ppc init` ran from, then runs the two checks a slice
- * must pass. Written once; it is the project's file after that. `folder` is the project's in its repository, '' at the top.
- */
-export function ciWorkflow({ repository, ref, node, folder = '' }) {
-  const [job, project, pin] = inCi(folder);
-  return `name: ${job}
-
-# Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
-# ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
-on:
-  push:
-  pull_request:
-
-permissions:
-  contents: read
-
-jobs:
-  ${job}:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
+/** The first steps of a GitHub job that runs `ppc`: the project with its whole history, and pp-suite in `.pp-suite` at the commit the project uses. */
+function ppcSteps({ repository, ref, node, folder }) {
+  const [, , pin] = inCi(folder);
+  return `      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Read which commit of pp-suite this project uses
@@ -523,7 +534,32 @@ jobs:
       - name: Install ppc
         working-directory: .pp-suite/tools/ppc
         run: npm ci
-      - name: The design and the plan follow the contract
+`;
+}
+
+/**
+ * The GitHub Actions workflow `ppc init` writes when the CI standard is `github` (layer 7): it checks out the project with its whole
+ * history, since check-git reads every commit, and pp-suite at the commit `ppc init` ran from, then runs the two checks a slice
+ * must pass. Written once; it is the project's file after that. `folder` is the project's in its repository, '' at the top.
+ */
+export function ciWorkflow({ repository, ref, node, folder = '' }) {
+  const [job, project] = inCi(folder);
+  return `name: ${job}
+
+# Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
+# ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ${job}:
+    runs-on: ubuntu-24.04
+    steps:
+${ppcSteps({ repository, ref, node, folder })}      - name: The design and the plan follow the contract
         run: ${yamlLine(`node .pp-suite/tools/ppc/bin/ppc.mjs validate ${project}`, folder)}
       - name: Fetch the commits kept for slices that were squashed (none, unless the project squashes)
         run: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'
@@ -560,6 +596,28 @@ const yamlLine = (command, folder) => (word(folder) === folder || !folder ? comm
 const jobName = (folder) => (folder ? `pp-${folder.replace(/[^\w-]+/g, '-')}` : 'pp');
 const inCi = (folder) => [jobName(folder), folder ? word(folder) : '.', word(folder ? `${folder}/.sddpp/ppc-version` : '.sddpp/ppc-version')];
 
+const unchanged = (merge, text) => {
+  try {
+    return merge(text) === text;
+  } catch {
+    return false; // not JSON: writing it says so
+  }
+};
+
+/** Where git looks for the pre-push hook of this clone: { path, state: 'missing' | 'there' | 'by-hand' }, or null outside git. */
+function prePush(root) {
+  const { top } = checkoutOf(root) ?? {};
+  const found = top && spawnSync('git', ['rev-parse', '--git-path', 'hooks/pre-push'], { cwd: top, encoding: 'utf8' });
+  if (found?.status !== 0) return null;
+  const path = resolve(top, found.stdout.trim());
+  const configured = spawnSync('git', ['config', 'core.hooksPath'], { cwd: top, encoding: 'utf8' }).stdout.trim();
+  // Husky points git to a folder of its own, whose hooks run the one of the same name in the folder above
+  const places = configured ? [path, join(path, '../../pre-push')] : [path];
+  if (places.some((f) => existsSync(f) && /\bppc secrets\b/.test(readFileSync(f, 'utf8')))) return { path, state: 'there' };
+  if (configured) return { path: /(^|\/)_\/?$/.test(configured) ? join(configured, '../pre-push') : join(configured, 'pre-push'), state: 'by-hand' };
+  return { path, state: existsSync(path) ? 'by-hand' : 'missing' };
+}
+
 /** Per CI host: the file `ppc init` writes, whether a file there runs ppc, and how a merge is made to wait for it (a person's setting). */
 const CI_FILES = {
   github: {
@@ -582,7 +640,7 @@ function ciOf(root) {
   const { top, inside: folder } = checkoutOf(root) ?? { top: root, inside: '' };
   const [job, project] = inCi(folder);
   const file = ci.path(job);
-  return { ...ci, folder, project, gate: ci.gate(job), target: join(top, file), path: folder ? `${file} at the top of the repository` : file, runsPpc: (text) => ci.runsPpc(text, folder),
+  return { ...ci, top, folder, project, gate: ci.gate(job), target: join(top, file), path: folder ? `${file} at the top of the repository` : file, runsPpc: (text) => ci.runsPpc(text, folder),
     unread: folder && existsSync(join(root, ci.path('pp'))) ? ` ${ci.path('pp')} in the project's own folder is not read by ${ci.host}: take it out.` : '' };
 }
 
@@ -599,6 +657,11 @@ export function ciWarning(root) {
   const text = readFileSync(file, 'utf8');
   if (!ci.runsPpc(text)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate ${ci.project}\` and \`ppc check-git ${ci.project}\` with the whole git history.`;
   if (adoptedChoice(root, 'git') === 'branch-per-slice-squash' && !text.includes(`${KEEP_REFS}/`)) return `pp-suite WARNING: slices are squashed, and ${ci.path} does not fetch the commits their audits name, so ppc check-git fails there (C01), and ppc init never overwrites it. Add this line before check-git: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'`;
+  const tests = testsInCi(root, ci.host);
+  if (tests?.state === 'missing') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them. Run \`ppc init --apply --update\`, which writes ${tests.path} once, and commit it as its own chore commit.`;
+  if (tests?.state === 'by-hand') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them: ${tests.fix}.`;
+  const scans = missingScans(ci.top, ci.host);
+  if (scans.length) return `pp-suite WARNING: nothing in the CI looks for ${scans.map((s) => (s === 'secrets' ? s : 'vulnerable dependencies')).join(' or ')}${ci.host === 'github' ? `. Run \`ppc init --apply --update\`, which writes ${SECURITY_FILE} once, and commit it as its own chore commit.` : ': ppc init says the lines to add.'}`;
   return '';
 }
 

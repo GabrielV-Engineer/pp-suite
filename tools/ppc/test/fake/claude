@@ -23,8 +23,8 @@ const code = (text = slice) => ({ [`${file}/${slice}.ts`]: `${text}\n`, [`tests/
 /**
  * The strict cycle the way the skills say it: whatever `ppc next` names, until the person is needed or the slice is closed. What it does besides:
  * strict-shared: its tests go in a file that other slices change too; strict-conflict: and in the same line · strict-half: it dies with a test
- * committed and another one written · strict-dear: the same with nothing loose, and its cost ran out · strict-slow: it takes a while after its first
- * commit of tests, and its cost runs out after the second · strict-wrong: in green it finds that a test is wrong · strict-die: it dies in green
+ * committed and another one written · strict-dear: the same with nothing loose, and its cost ran out · strict-slow: after its first
+ * commit of tests it waits for the test to say go, and its cost runs out after the second · strict-ask: it asks before it writes any test · strict-wrong: in green it finds that a test is wrong · strict-die: it dies in green
  */
 async function strict(kind) {
   const [red, green] = ['red', 'green'].map((k) => (subject, files) => {
@@ -37,6 +37,7 @@ async function strict(kind) {
   const mergeMain = () => spawnSync('git', ['merge', '-q', '--autostash', '--no-edit', 'main'], { cwd }).status === 0;
   for (let turn = 0; turn < 12; turn++) {
     const next = JSON.parse(ppc(cwd, 'next', '--json').stdout);
+    if (kind === 'strict-ask' && next.command === '/pp-red') return say({ result: 'Do you want 204 or 200?' });
     if (next.kind === 'run') ppc(cwd, ...next.command.split(' ').slice(1));
     else if (next.command === '/pp-red') {
       const asked = /asked \("(.*?)"\)/.exec(next.what)?.[1];
@@ -59,7 +60,7 @@ async function strict(kind) {
         }
         if (kind === 'strict-dear') return say({ subtype: 'error_max_budget_usd', is_error: true });
         if (kind === 'strict-slow') {
-          await wait(6000);
+          for (let i = 0; i < 600 && !existsSync(`${log}.go`); i++) await wait(100);
           red('more tests', { [`tests/${slice}.more.test.ts`]: 'more\n' });
           return say({ subtype: 'error_max_budget_usd', is_error: true });
         }

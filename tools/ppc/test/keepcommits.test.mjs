@@ -119,7 +119,7 @@ test('CI: the workflows fetch the kept commits before check-git, and a project w
 test('CI: a workflow from before does not fetch them, and with the squash choice ppc says so', (t) => {
   const r = repo(t);
   setStandard(r.dir, 'ci', 'github');
-  r.write({ '.github/workflows/pp.yml': 'name: pp\njobs: { pp: { steps: [{ run: ppc check-git . }] } }\n' });
+  r.write({ '.github/workflows/pp.yml': 'name: pp\njobs: { pp: { steps: [{ run: ppc check-git . }] } }\n', '.github/workflows/pp-security.yml': 'jobs: { a: { steps: [{ run: ppc secrets }, { run: ppc dependencies }] } }\n' });
   assert.equal(ciWarning(r.dir), '');
   setStandard(r.dir, 'git', 'branch-per-slice-squash');
   assert.match(ciWarning(r.dir), /refs\/pp/);

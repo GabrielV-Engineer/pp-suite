@@ -20,6 +20,7 @@ import { behindDesign, whereabouts } from './worktrees.mjs';
 import { offerFor } from './autonomy.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { secretProblem } from './scan.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -569,7 +570,7 @@ const firstSentence = (text) => sentence(/^(.*?[.!?])(\s|$)/.exec(oneLine(text ?
 const roleWhy = (role, slices) => `${role.id} is for ${role.for}. ${slices.length ? `It is asked because of ${slices.slice(0, 3).join(', ')}${slices.length > 3 ? ` and ${slices.length - 3} more` : ''}: ${role.why}.` : `It applies when ${role.why.replace(/^it /, 'a slice ')}.`}`;
 const debtWhy = (e) => [e.cost_of_delay ? `Waiting costs ${e.cost_of_delay.level}: ${sentence(e.cost_of_delay.rationale)}` : '', e.trigger ? `It falls due: ${sentence(e.trigger)}` : ''].filter(Boolean).join(' ');
 
-function whyOf(model, id, header, { budgetReason, mutationReason, payIn, addComponent }) {
+function whyOf(model, id, header, { budgetReason, mutationReason, testsReason, payIn, addComponent }) {
   const role = ROLES.find((r) => r.id === id);
   if (id === 'tools') return undecidedRoles(model).map(({ role: r, slices }) => roleWhy(r, slices)).join(' ');
   if (role) return roleWhy(role, undecidedRoles(model).find((x) => x.role.id === id)?.slices ?? []);
@@ -579,6 +580,7 @@ function whyOf(model, id, header, { budgetReason, mutationReason, payIn, addComp
     const behind = behindDesign(model).here.map((s) => s.data);
     return `${behind.map((s) => `${s.id} was planned against revision ${s.blueprint_revision}`).join(', ')}; the design is now revision ${model.blueprint.data.revision}. A slice planned against an older design may build what the design no longer says.`;
   }
+  if (testsReason !== undefined) return 'What fails now may fail for whoever uses it. With the exception the slice closes, the reason stays in its audit, and the failing tests are debt you approved.';
   if (budgetReason !== undefined || mutationReason !== undefined) return 'Without it the slice does not close; with it, the slice closes whole and the reason stays in its audit for whoever reads it later.';
   if (addComponent !== undefined) return `A slice may change only the files of the components it lists, and this work needs ${addComponent}.`;
   const slice = model.slices.find((s) => s.data.id === id)?.data;
@@ -608,6 +610,22 @@ export function askFor(model, id, options = {}) {
   return why ? { ...asked, questions: [{ ...first, question: `${first.question} Why: ${why}` }, ...asked.questions.slice(1)] } : asked;
 }
 
+/** The panel question for what Gitleaks found and may not be a secret. That it is real goes first: letting one out cannot be undone. */
+export function askSecret(id, reason) {
+  const problem = secretProblem(id);
+  if (problem) throw new DecisionError(`--secret: ${problem}`);
+  if (reason === undefined) throw new DecisionError('--reason: say why it is not a secret');
+  const [commit, file, rule, line] = id.split(':');
+  return { questions: [{
+    question: `${file}, line ${line} (commit ${commit.slice(0, 7)}) looks like a secret (${rule}). Is it one? Why: whoever reads the repository can use it, and taking it back afterwards is not possible. The reason proposed: "${reason.trim()}"`,
+    header: 'Secret', multiSelect: false, options: [
+      { label: 'It is real, or I am not sure', description: 'Nothing is pushed; it comes out of the commit first' },
+      choose('It is not a secret', `ppc allow-secret "${id}"${carried('--reason', reason)}`, 'Recorded in .gitleaksignore with your name; it does not stop a push again'),
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
+    ],
+  }] };
+}
+
 /** The panel question that starts a deploy or goes back. The deploy names its commit, so what runs is what the person read about. */
 function askRelease(model, id) {
   const { problem, question, commit } = id === 'deploy' ? deployQuestion(model.root, model) : rollbackQuestion(model.root, model);
@@ -618,7 +636,7 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
@@ -638,14 +656,15 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     return { questions: [{ question: `The design changed after ${behind.length} slice${behind.length === 1 ? ' was' : 's were'} planned (${behind.map((s) => s.id).join(', ')}). Did you read what changed, and do they still fit?`, header: 'Design', multiSelect: false, options: [choose('Yes, I read it', `ppc reread ${behind.map((s) => s.id).join(' ')}`, 'The slices count as planned against the current design, and the warning goes away'), ...SAY_NO] }] };
   }
   const slice = model.slices.find((s) => s.data.id === id)?.data;
-  if (budgetReason !== undefined || mutationReason !== undefined) {
+  if ([budgetReason, mutationReason, testsReason].some((x) => x !== undefined)) {
     // An exception to a rule is recorded by `ppc finish`; the reason is the one the agent proposes and the person sees in full.
-    const flags = carried('--budget-reason', budgetReason) + carried('--mutation-reason', mutationReason);
+    const flags = carried('--budget-reason', budgetReason) + carried('--mutation-reason', mutationReason) + carried('--tests-reason', testsReason);
     if (slice?.status !== 'in_progress') return null;
-    const what = [budgetReason && `the size budget ("${budgetReason.trim()}")`, mutationReason && `the mutation score ("${mutationReason.trim()}")`].filter(Boolean).join(' and ');
+    const what = [budgetReason && `the size budget ("${budgetReason.trim()}")`, mutationReason && `the mutation score ("${mutationReason.trim()}")`, testsReason && `the tests, which fail ("${testsReason.trim()}")`].filter(Boolean).join(' and ');
     return { questions: [{ question: `${id} "${slice.title}" can close only with an exception to ${what}. Record it?`, header: 'Exception', multiSelect: false, options: [
-      choose('Yes, record the exception', `ppc finish ${id} --audit ${AUDIT_INPUT}${flags}`, 'The slice closes, with this reason recorded in its audit'),
-      { label: 'No', description: 'It stays open: split it, or change the code until it fits' },
+      ...(testsReason ? [{ label: 'Fix them now (recommended)', description: 'It stays open until the tests pass' }] : []),
+      choose('Yes, record the exception', `ppc finish ${id} --audit ${AUDIT_INPUT}${flags}`, testsReason ? 'The slice closes with failing tests: the reason is recorded and they stay as debt, approved with this answer' : 'The slice closes, with this reason recorded in its audit'),
+      ...(testsReason ? [] : [{ label: 'No', description: 'It stays open: split it, or change the code until it fits' }]),
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
@@ -659,7 +678,8 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     ] }] };
   }
   if (slice && changeTests !== undefined) {
-    if (slice.status !== 'in_progress' || !['red', 'green', 'refactor'].includes(slice.phase) || !['skeleton', 'feature', 'fix'].includes(slice.type)) return null;
+    const closed = slice.status === 'done' && Boolean(slice.red_approved_at); // whether the main branch has it is not in the model (reopenProblem)
+    if (!closed && (slice.status !== 'in_progress' || !['red', 'green', 'refactor'].includes(slice.phase)) || !['skeleton', 'feature', 'fix'].includes(slice.type)) return null;
     const words = carriedValue('--change-tests', changeTests, { min: 10, max: 600 });
     // the words travel in a command between double quotes, after the ` — ` of an option
     if (/[`$\\—]/.test(words)) throw new DecisionError('--change-tests: it cannot contain a backtick, $, a backslash or a long dash; reword it');
