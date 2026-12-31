@@ -35,8 +35,22 @@ installs the tool, at the version that was tried, the configuration to write, an
 | Language | Tool | Tried with |
 |---|---|---|
 | JavaScript, TypeScript | [Stryker](https://stryker-mutator.io) 10.3 (Apache-2.0) | The real tool, 2026-12-31: `node --test`, Vitest, and a repository of two packages |
+| C# | [Stryker.NET](https://stryker-mutator.io) 5.2 (Apache-2.0) | The real tool, 2026-12-31, on .NET 10: with a solution and without one |
+| Go | [Gremlins](https://gremlins.dev) 0.10.2 (Apache-2.0) | The real tool, 2026-12-31 |
+| Java, Kotlin | [PIT](https://pitest.org) 1.31 (Apache-2.0) | The real tool, 2026-12-31: Maven and Gradle 9 (Kotlin and Groovy build files), with one module and with two. Android was read and **not tried** |
+| C, C++ | [Mull](https://github.com/mull-project/mull) 0.41 (Apache-2.0) | The real tool, 2026-12-31: C++ with CMake and Clang 18, through [a command of your own](#a-command-of-your-own) |
 
-In a repository of packages, each file is measured in the nearest folder with a configuration of Stryker.
+Each file is measured in the package or module it belongs to: the nearest folder with a configuration of Stryker, a solution of .NET, a `go.mod`, a
+`pom.xml` or a `build.gradle`. What to know of each tool:
+
+- **C#.** With no solution, `ppc` runs Stryker.NET from each project of code, with the projects of tests that use it. It stops if any test already
+  fails; by itself, Stryker.NET goes on while fewer than half do.
+- **Go.** Only the tests of the same package count, unless a `.gremlins.yaml` turns on `cross-package`. Gremlins is built with Go 1.27.
+- **Java and Kotlin.** The plugin of Gradle takes no options from the command line, so the block that `--setup` gives reads two properties `ppc`
+  passes. A module with no tests of its own is not known, even if the tests of another one reach it. In Kotlin, what the compiler adds to data
+  classes and properties is not judged; PIT works on the compiled code, so it may still show a fault that is not in the source.
+- **C and C++.** They need a build with Mull's plugin, which `ppc` cannot work out. `--setup` gives a script for CMake, to adapt and register. As any
+  registered command, it then measures the whole project, so in a mix of languages it has to take care of the others too.
 
 ### A command of your own
 
