@@ -42,6 +42,8 @@ const oc = (...data) => ({ data });
 const SUB = '/subscriptions/00000000-1111-4222-8333-444444444444';
 const azAlert = (over = {}) => ({ id: `${SUB}/providers/Microsoft.AlertsManagement/alerts/66114d64-d9d9-478b-95c9-b789d6502100`, name: 'Checkout is slow', type: 'Microsoft.AlertsManagement/alerts', properties: { essentials: { severity: 'Sev1', signalType: 'Metric', alertState: 'New', monitorCondition: 'Fired', monitorService: 'Platform', alertRule: `${SUB}/resourceGroups/shop-rg/providers/microsoft.insights/metricAlerts/checkout-slow`, startDateTime: SINCE, lastModifiedDateTime: SINCE, actionStatus: { isSuppressed: false }, ...over } } });
 const az = (...value) => ({ value });
+const cfIssue = (over = {}) => ({ id: 'iss_7f3a', service: 'shop-api', title: 'TypeError: total is undefined', type: 'exception', status: 'active', statusUpdated: Date.parse(SINCE), count: 7, firstObserved: Date.parse(SINCE), lastObserved: NOW, created: Date.parse(SINCE), updated: NOW, activity: [], ...over });
+const cf = (...result) => ({ success: true, errors: [], messages: [{ message: 'Successful request' }], result, result_info: { page: 1, per_page: 100, count: result.length, total_count: result.length, total_pages: 1 } });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
@@ -50,6 +52,7 @@ const GC = 'gcloud monitoring alerts list --format=json --project shop';
 const GCP = 'gcloud monitoring policies list --format=json --project shop';
 const OC = 'oci monitoring alarm-status list-alarms-status --compartment-id ocid1.tenancy.oc1..example --compartment-id-in-subtree true --all --output json';
 const AZ = "az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'";
+const CF = "curl -sf -K ops/cf.conf 'https://api.cloudflare.com/client/v4/accounts/example/workers/observability/issues?status=active&perPage=100'";
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -64,6 +67,7 @@ const CASES = [
   { name: 'Google Cloud', command: GC, failing: [gcAlert()], kind: 'alert', ref: 'gcloud:shop/Checkout is slow' },
   { name: 'Oracle Cloud', command: OC, failing: oc(ocAlarm()), kind: 'alert', ref: 'oracle:iad/Checkout is slow' },
   { name: 'Azure', command: AZ, failing: az(azAlert()), kind: 'alert', ref: 'azure:shop-rg/checkout-slow' },
+  { name: 'Cloudflare', command: CF, failing: cf(cfIssue()), kind: 'error', ref: 'cloudflare:shop-api/iss_7f3a' },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -256,6 +260,19 @@ test('azure: a cut list, and a command that looks at one day or at one state, sa
   assert.match(read(az(), AZ.replace('30d', '7d')).blind[0], /timeRange=30d/);
   assert.match(read(az(), `${AZ.slice(0, -1)}&alertState=New'`).blind[0], /alertState/);
   assert.deepEqual(read(az(), AZ), { list: [], blind: [] });
+});
+
+// ── Cloudflare ───────────────────────────────────────────────────
+
+test('cloudflare: the state of an issue is kept, its dates may come in seconds, and a cut list says so', () => {
+  const s = Date.parse(SINCE) / 1000;
+  const { list } = read(cf(cfIssue({ firstObserved: s }), cfIssue({ id: 'b', status: 'ignored' }), cfIssue({ id: 'c', status: 'resolved' })), CF);
+  assert.deepEqual(list.map((e) => [e.source_state, e.times, e.first_seen]), [['ongoing', 7, SINCE], ['archived', 7, SINCE], ['resolved', 7, SINCE]]);
+  const cut = cf(cfIssue());
+  cut.result_info.total_count = 150;
+  assert.match(read(cut, CF).blind[0], /150/);
+  assert.deepEqual(read(cf(), CF), { list: [], blind: [] });
+  assert.match(read(cf(cfIssue({ id: '0123456789abcdef0123456789abcdef' })), CF).list[0].ref, /^cloudflare:shop-api\/[0-9a-f]{8}$/, 'the register refuses a long code');
 });
 
 // ── the ones that were there ─────────────────────────────────────

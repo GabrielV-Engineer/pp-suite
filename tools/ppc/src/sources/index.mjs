@@ -7,6 +7,7 @@
 //   detail   what the list leaves out and the same tool gives one by one (details.mjs)                         (optional)
 // tools/ppc/test/sources.test.mjs holds what every one of them owes.
 import azure from './azure.mjs';
+import cloudflare from './cloudflare.mjs';
 import cloudwatch from './cloudwatch.mjs';
 import datadog from './datadog.mjs';
 import elastic from './elastic.mjs';
@@ -17,4 +18,4 @@ import pagerduty from './pagerduty.mjs';
 import prometheus from './prometheus.mjs';
 import sentry from './sentry.mjs';
 
-export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud, oracle, azure];
+export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud, oracle, azure, cloudflare];
