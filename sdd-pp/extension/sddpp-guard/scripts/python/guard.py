@@ -44,7 +44,7 @@ APPROVAL = re.compile(
     # `ppc finish ... --budget-reason ...` records an exception to a rule: that is a decision too
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
-    r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation)-reason",
+    r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation|tests)-reason",
     re.IGNORECASE,
 )
 
@@ -82,7 +82,7 @@ READS_A_PAGE = re.compile(
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|suite_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
@@ -745,7 +745,7 @@ def decide(payload, root: Path, approvals: bool = True):
     if isinstance(payload, dict) and _writes_a_decision(payload, root):
         return 2, (
             "SDD.PP guard: approvals and exceptions are human decisions. Do not write approved_by, "
-            "red_approved_by, decided_by, accepted_reason, dropped_reason, budget_override_reason or mutation_override_reason; ask the human to "
+            "red_approved_by, decided_by, accepted_reason, dropped_reason, budget_override_reason, mutation_override_reason or suite_override_reason; ask the human to "
             "record them (ppc approve-slice, ppc approve-red, or an edit by hand)."
         )
 

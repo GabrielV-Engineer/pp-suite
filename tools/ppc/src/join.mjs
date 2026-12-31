@@ -12,6 +12,7 @@ import { MAP_DIR, MAP_MARKDOWN, mapModel, writeMap } from './map.mjs';
 import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
 import { LOCKS, runStep } from './parallel.mjs';
 import { customGit, howJoined, mergeSubject, sliceBranch } from './standards.mjs';
+import { SUITE_MINUTES } from './suite.mjs';
 import { validateModel } from './validate.mjs';
 import { folderRecord, isAncestor, mainBranch, otherWorktrees, slicesElsewhere, writeFolderRecord } from './worktrees.mjs';
 
@@ -21,7 +22,6 @@ const fail = (message) => {
 const nul = (text) => text.split('\0').filter(Boolean);
 const some = (list) => `${list.slice(0, 8).join('\n  ')}${list.length > 8 ? `\n  and ${list.length - 8} more` : ''}`;
 const CAPTURES = '.sddpp/ui-checks';
-const TEST_MINUTES = 60;
 
 /** Run git, and say in one line why it refused. */
 const tell = (folder, args) => {
@@ -142,7 +142,7 @@ function prove(place, id, setting, { commit, tip }) {
   if (wrong.length) fail(`${id} joined to the main branch would leave ${wrong.length} ${wrong.length === 1 ? 'error' : 'errors'}, so it was not joined:\n  ${some(wrong.map((f) => `${f.rule} ${f.file}: ${f.message}`))}`);
   const locks = nul(git(place.top, ['diff', '--name-only', '-z', tip, commit])).some((f) => Object.hasOwn(LOCKS, posix.basename(f)));
   const step = { ...place, slice: id };
-  const problem = (locks && setting.install && runStep(step, 'install', setting.install)) || runStep(step, 'test', setting.test, TEST_MINUTES);
+  const problem = (locks && setting.install && runStep(step, 'install', setting.install)) || runStep(step, 'test', setting.test, SUITE_MINUTES);
   if (problem) fail(`it was not joined, because with the main branch in it the tests do not pass. ${problem}`);
 }
 

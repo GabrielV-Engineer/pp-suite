@@ -128,7 +128,7 @@ export function buildPrompts(model, id, task) {
     '- Do not add a dependency between components that the blueprint does not list.',
     '',
     '## Decisions that belong to people',
-    '- Approve anything, run `ppc approve-*` or `ppc decide-*`, or write `approved_by`, `red_approved_by`, `decided_by`, `accepted_reason`, `budget_override_reason` or `mutation_override_reason`.',
+    '- Approve anything, run `ppc approve-*` or `ppc decide-*`, or write `approved_by`, `red_approved_by`, `decided_by`, `accepted_reason`, `budget_override_reason`, `mutation_override_reason` or `suite_override_reason`.',
     '- Add a feature, a tool or a dependency the slice does not need. If you think one is needed, say so and stop.',
   ]);
 

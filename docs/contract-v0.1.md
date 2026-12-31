@@ -146,7 +146,7 @@ Both run in the new folder with `PP_FOLDER_NUMBER` (from 1), `PP_SLICE` and `PP_
 the way from the panel: a longer one goes in a script of the project. `ppc parallel start` notes the slice, the number and whether the folder is ready in git's own folder for that worktree,
 never in the project.
 
-`test` is the command that runs all the tests. `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
+`test` is the command that runs all the tests. `ppc finish` runs it before it closes a slice ([the tests at the close](#the-tests-at-the-close)). `ppc parallel finish` runs it in the slice's folder, with the main branch in it, and joins nothing without it, so it has no `false`.
 
 Three figures are the limits of the automatic pace, for each run: `cost`, the most it may spend in USD, without which no chat is launched; `chats`, how many at once (1 to 3; 2 when it is not
 there); and `sessions`, how many in all (10 when it is not there). A chat can pass its part of the cost a little before it stops.
@@ -350,6 +350,23 @@ The blueprint may set `test_policy`, and a slice may override it. Default: `opti
 applies to skeleton, feature and fix slices; a refactor changes no behavior and a spike leaves no code. `ppc overview`
 shows how many closed slices changed tests. The strict cycle (red tests first, approval, lock) always produces tests, so
 the policy matters most in the light mode, where nothing else forces tests to exist.
+
+### The tests at the close
+
+When a person has recorded the command that runs all the tests (`ppc ask test`), `ppc finish` runs it in the slice's folder and goes by how
+it ends: exit 0 is a pass, anything else is not, and neither is a run of more than 60 minutes. It runs after the checks that are cheap to
+refuse and before the mutation gate, for every slice but a spike. The audit keeps `suite: { command, passed, seconds }`; the agent cannot
+supply it. What the command printed goes to a log in git's own folder, because it may hold a secret. The command gets `PP_SLICE`,
+`PP_MAIN_FOLDER` and `PP_FOLDER_NUMBER` (empty outside a folder `ppc parallel start` made).
+
+When it does not pass, the slice does not close, unless a person says so with a reason: `ppc finish --tests-reason`, put to them by
+`ppc ask <slice> --tests-reason`. The audit keeps the reason in `suite_override_reason`, and the close needs a debt entry of kind `test` that
+names the failing tests: the same answer approves it. `ppc` knows how the command ended and not which tests failed, so it asks at any failure,
+an old one included. `ppc release` does not call a slice closed that way ready.
+
+With no command recorded, the audit input may carry the agent's own count, `suite: { command, failed }`. `ppc finish` then says that it did not
+run the tests, and names the question that records the command. `check-git` does not run the tests again; the project's CI does
+([standards](standards.md)).
 
 ### Mutation gate (optional)
 
