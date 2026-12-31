@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { git, isBookkeeping, isOutside, measure } from './gitmeasure.mjs';
-import { MUTATORS, measureFiles } from './mutators/index.mjs';
+import { MUTATORS, measureFiles, testForTool } from './mutators/index.mjs';
 import stryker from './mutators/stryker.mjs';
 import { isTestPath } from './testpaths.mjs';
 
@@ -22,7 +22,7 @@ export function sliceProductionFiles(root, commits, generated = [], tests = [], 
     const m = measure(root, String(sha), generated, tests);
     if (!m) continue;
     for (const f of m.files) {
-      if (!isOutside(f.path) && !isTestPath(f.path, tests) && code.has(extname(f.path).toLowerCase()) && existsSync(join(root, f.path))) files.add(f.path);
+      if (!isOutside(f.path) && !isTestPath(f.path, tests) && code.has(extname(f.path).toLowerCase()) && existsSync(join(root, f.path)) && !testForTool(root, f.path)) files.add(f.path);
     }
   }
   return [...files].sort();
