@@ -408,6 +408,48 @@ class GuardTest(unittest.TestCase):
             with self.subTest(input=data["tool_input"]):
                 self.assertEqual(self.code(root, data), 0)
 
+    # ── slices built in a row without asking: only a person hands them over (docs/autonomy-plan.md, AUT-01) ──
+    def test_the_agent_may_stop_a_list_and_cannot_hand_one_over(self):
+        root = self.project()
+        for command in ("ppc delegate", "ppc delegate --json", "ppc delegate --json | head -3", "ppc delegate 2>&1; ppc next", "ppc delegate --off",
+                        "ppc delegate --hold", "ppc delegate --offer off", "ppc delegate --small-debt off", "ppc ask small-debt", "ppc ask delegate", "ppc ask delegate SL-001 SL-002 --stop-after 2",
+                        "ppc ask delegate --offer", "ppc delegate --help"):
+            with self.subTest(command=command):
+                self.assertEqual(self.code(root, payload("Bash", command=command)), 0)
+        for command in ("ppc delegate SL-001 SL-002 --no-stop", "ppc delegate --stop-after 2 SL-001 SL-002", "ppc delegate --go-on", "ppc delegate --go-on SL-001",
+                        "ppc delegate --offer on", "ppc delegate --offer 'on'", "ppc delegate --small-debt on", "ppc delegate --keep-debt DEBT-BE-001", "ppc delegate --pay-debt SL-001 DEBT-BE-001", "ppc delegate --json SL-001 SL-002 --no-stop", "ppc delegate --off --go-on",
+                        "ppc delegate --offer off --offer on", "ppc delegate \\\n --go-on", "ppc delegate 2>&1 --go-on", "X=--go-on; ppc delegate $X",
+                        "ppc  delegate  SL-001 SL-002 --no-stop --by me", "node tools/ppc/bin/ppc.mjs delegate --go-on"):
+            with self.subTest(command=command):
+                code, message = guard.decide(payload("Bash", command=command), root)
+                self.assertEqual(code, 2)
+                self.assertIn("human", message)
+
+    def test_the_agent_cannot_write_the_file_of_the_lists(self):
+        root = self.project()
+        (root / ".sddpp" / "autonomy.yaml").write_text("offer: false\nlists: []\n")
+        for data in (payload("Edit", file_path=".sddpp/autonomy.yaml", old_string="false", new_string="true"),
+                     payload("Write", file_path=str(root / ".sddpp" / "autonomy.yaml"), content="offer: true\nlists: []\n"),
+                     payload("Bash", command="sed -i s/false/true/ .sddpp/autonomy.yaml"),
+                     payload("Bash", command="cd .sddpp && echo 'offer: true' > autonomy.yaml")):
+            with self.subTest(input=data["tool_input"]):
+                code, message = guard.decide(data, root)
+                self.assertEqual(code, 2)
+                self.assertIn("ppc ask delegate", message)
+        for data in (payload("Read", file_path=".sddpp/autonomy.yaml"), payload("Bash", command="git add .sddpp/autonomy.yaml")):
+            with self.subTest(input=data["tool_input"]):
+                self.assertEqual(self.code(root, data), 0)
+
+    def test_the_agent_cannot_sign_a_slice_under_a_list(self):
+        root = self.project()
+        path = root / ".sddpp" / "slices" / "SL-002-x.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("---\nid: SL-002\nstatus: planned\n---\n")
+        self.assertEqual(self.code(root, payload("Edit", file_path=str(path), old_string="status: planned", new_string="status: planned\napproved_under: DEL-001")), 2)
+        debt = root / ".sddpp" / "debt.yaml"
+        debt.write_text("entries:\n  - id: DEBT-BE-001\n    status: proposed\n")
+        self.assertEqual(self.code(root, payload("Edit", file_path=str(debt), old_string="status: proposed", new_string="status: open\n    settled_by_rule: DEL-001")), 2)
+
     # ── an approval asks the person in Claude Code's own permission prompt, where that was tested ──
     # Tried with the real Claude Code on 2026-10-30 (docs/ask-spike.md): a hook answer of "ask" kept the command from running in
     # the default and accept-edits modes even when `Bash` was allowed. Any other mode, or an unknown one, keeps the block.

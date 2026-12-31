@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pp-suite:contract:0.1:autonomy",
+  "title": "Slices built in a row without asking (.sddpp/autonomy.yaml)",
+  "description": "The closed lists of slices that a person let start without being asked before each one, and whether they want it offered. No file means that every slice is asked. It is a person's choice, written by `ppc delegate`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["offer", "lists"],
+  "properties": {
+    "offer": { "type": "boolean", "description": "Whether the question that approves a slice also offers to build several. False until the person asks for it." },
+    "offer_set_by": { "type": "string", "minLength": 1 },
+    "small_debt": { "type": "boolean", "description": "Whether the small debt of a slice of a list is written down without asking, to be decided at the stop or the end. True when it is absent." },
+    "lists": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "slices", "until", "decided_by", "decided_on"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^DEL-\\d{3,}$" },
+          "slices": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "text"],
+              "properties": {
+                "id": { "type": "string", "pattern": "^SL-\\d{3,}$" },
+                "text": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the slice as the person approved it, without the fields that ppc writes. A slice whose text changed is asked again." }
+              }
+            }
+          },
+          "stop_after": { "type": "integer", "minimum": 1, "description": "It stops when this many wait for the person to look. Without it, it does not stop until the end." },
+          "until": { "type": "string", "format": "date", "description": "The last day it is good for." },
+          "decided_by": { "type": "string", "minLength": 1 },
+          "decided_on": { "type": "string", "format": "date" },
+          "held_on": { "type": "string", "format": "date", "description": "The person said that something is wrong: nothing starts until they say to go on." },
+          "stopped_on": { "type": "string", "format": "date", "description": "Turned off before its end." }
+        }
+      }
+    }
+  }
+}

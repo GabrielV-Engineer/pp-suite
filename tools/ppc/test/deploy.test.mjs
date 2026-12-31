@@ -254,6 +254,10 @@ test('the slices that wait to be deployed are those closed after the version in 
   p.commit(`chore(${data.id}): close slice`, { [file]: text });
   assert.deepEqual(p.state().waiting, [data.id]);
   assert.match(askFor(loadProject(p.dir), 'deploy').questions[0].question, new RegExp(`It adds ${data.id}`));
+  const model = loadProject(p.dir);
+  assert.doesNotMatch(askFor(model, 'deploy').questions[0].question, /Nobody has looked/);
+  model.slices.find((s) => s.data.id === data.id).data.approved_under = 'DEL-001';
+  assert.match(askFor(model, 'deploy').questions[0].question, new RegExp(`Nobody has looked at ${data.id}, which started without asking you`));
   p.go();
   assert.deepEqual(p.state().waiting, []);
 });

@@ -9,6 +9,8 @@ import { schemaFindings } from './validate.mjs';
 import { isAncestor, mainBranch, otherWorktrees } from './worktrees.mjs';
 
 export const PACE_FILE = '.sddpp/parallel.yaml';
+/** The chats of the automatic pace at once, when the person has not said. */
+export const CHATS = 2;
 export const PACES = {
   manual: 'You make the folders, open the chats, join the work and decide',
   assisted: 'pp-suite proposes the slices, prepares the folders and joins them when they close; you open the chats and decide',

@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { Document, parseDocument, stringify } from 'yaml';
+import { Document, parse, parseDocument, stringify } from 'yaml';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
 import { sealBroken, sealBrokenMessage, writeSeal } from './seal.mjs';
@@ -15,6 +15,8 @@ import { changedTestsFacts, gitSubjects } from './session.mjs';
 import { behindDesign, folderRecord, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
+import { AUTONOMY_FILE, covers, situation, small, writesDown } from './autonomy.mjs';
+import { lock } from './lock.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { EXCEPTION, placeEnv, runSuite } from './suite.mjs';
@@ -132,12 +134,24 @@ function requireCommitted(root) {
 }
 
 // ── transitions ───────────────────────────────────────────────────────────────────
+/** One at a time in every folder: with a list handed over, two chats that ask for its last place at once cannot both have it. */
+export function inTurn(root, work) {
+  if (!headSha(root)) return transact(root, work);
+  const release = lock(root, 'delegate', (pid) => `another chat is starting a slice now (process ${pid}); run this again`, { wait: 20000 });
+  try {
+    return transact(root, work);
+  } finally {
+    release();
+  }
+}
 export function start(root, id) {
-  return transact(root, () => {
+  return (existsSync(join(paceFolder(root), AUTONOMY_FILE)) ? inTurn : transact)(root, () => {
     const model = loadValid(root);
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     const s = entry.data;
-    if (s.status !== 'ready') fail(`${id} is ${s.status}; only a ready slice (approved by a human) can start`);
+    // a slice of a list the person handed over starts without another approval, while the list holds (docs/autonomy-plan.md)
+    const { list, why } = ['planned', 'ready'].includes(s.status) ? covers(model, id) : {};
+    if (s.status !== 'ready' && !list) fail(`${id} is ${s.status}; only a ready slice (approved by a human) can start${why ? `. The person has to be asked about it: ${why}` : ''}`);
     const busy = model.slices.find((x) => x.data.status === 'in_progress');
     if (busy) fail(`${busy.data.id} is already in progress; finish it first (one slice at a time)`);
     const unfinished = (s.depends_on ?? []).filter((d) => model.slices.find((x) => x.data.id === d)?.data.status !== 'done');
@@ -154,6 +168,10 @@ export function start(root, id) {
     const mode = modeOf(model.blueprint.data, s);
     const phase = initialPhase(s.type, mode);
     editFrontmatter(root, entry.file, (doc) => {
+      if (list) {
+        doc.set('approved_by', list.decided_by);
+        doc.set('approved_under', list.id);
+      }
       doc.set('status', 'in_progress');
       doc.set('phase', phase);
       // Record the cycle that was applied, so a later change of the project default cannot rewrite this slice's history.
@@ -196,8 +214,10 @@ export function stop(root, id) {
     if (entry.data.status !== 'in_progress') fail(`${id} is ${entry.data.status}, not in progress; there is nothing to stop`);
     const own = gitSubjects(root).filter((subject) => new RegExp(`^\\w+\\(${id}\\)`).test(subject) && !/^(docs|chore)\(/.test(subject));
     if (own.length) fail(`${id} already has commits (${own.slice(0, 3).join('; ')}); finish it, or change it with a change request, instead of stopping it`);
+    const under = entry.data.approved_under; // the person approved the list and not this slice alone: the list says again whether it starts
     editFrontmatter(root, entry.file, (doc) => {
-      doc.set('status', 'ready');
+      doc.set('status', under ? 'planned' : 'ready');
+      if (under) for (const field of ['approved_by', 'approved_under']) doc.delete(field);
       doc.delete('phase');
       doc.delete('mode');
       doc.delete('started_at');
@@ -205,7 +225,7 @@ export function stop(root, id) {
     });
     writeActive(root, null, null);
     ensureValid(root);
-    return { slice: id, status: 'ready' };
+    return { slice: id, status: under ? 'planned' : 'ready' };
   });
 }
 
@@ -247,7 +267,7 @@ export function approveSlice(root, id, by, { pays, mode } = {}) {
     if (own?.status === 'prepared') fail(`${id} has a folder of its own, and is approved there: ${own.folder}`);
     for (const e of entries) {
       const register = model.debt.find((d) => d.data.entries.some((x) => x.id === e.id));
-      setDebtFields(root, register, e.id, { status: 'scheduled', paid_by: id, ...(e.status === 'proposed' ? { approved_by: by.trim() } : {}) });
+      setDebtFields(root, register, e.id, { status: 'scheduled', paid_by: id, ...(e.approved_by ? {} : { approved_by: by.trim(), settled_by_rule: undefined }) });
     }
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('status', 'ready');
@@ -527,14 +547,15 @@ export function approveDebt(root, id, { by, accept, drop, reason, payIn } = {}) 
     const entry = register.data.entries.find((e) => e.id === id);
     // An open entry can still be accepted or dropped (found in the first real project, F-D9: an entry a later decision covered
     // stayed open, because only a proposed one could be decided). Anything further along is decided already.
-    if (entry.status === 'open' && accept === undefined && !drop) {
+    // one that a list wrote down without asking is decided here for the first time, so it can also be left as it is
+    if (entry.status === 'open' && !entry.settled_by_rule && accept === undefined && !drop) {
       if (payIn !== undefined) return { ...scheduleDebt(root, id, payIn), approved: false };
       fail(`${id} is already open; to change that: --accept "<why>", --drop --reason "<why>", or ppc schedule-debt ${id} --slice <slice>`);
     }
     if (!['proposed', 'open'].includes(entry.status)) fail(`${id} is ${entry.status}; only a proposed or open entry can be decided`);
     const status = accept !== undefined ? 'accepted' : drop ? 'dropped' : 'open';
 
-    setDebtFields(root, register, id, { status, approved_by: by.trim(), ...(status === 'accepted' ? { accepted_reason: accept.trim() } : {}), ...(status === 'dropped' && reason !== undefined ? { dropped_reason: reason.trim() } : {}) });
+    setDebtFields(root, register, id, { status, approved_by: by.trim(), settled_by_rule: undefined, ...(status === 'accepted' ? { accepted_reason: accept.trim() } : {}), ...(status === 'dropped' && reason !== undefined ? { dropped_reason: reason.trim() } : {}) });
     ensureValid(root);
     // Approved into the slice that pays it, in the same step: if that slice cannot pay it, the entry stays as it was.
     if (payIn !== undefined) return { ...scheduleDebt(root, id, payIn), approved: true };
@@ -566,6 +587,7 @@ export function scheduleDebt(root, debtId, sliceId) {
       if (!from || !['planned', 'ready'].includes(from.data.status)) fail(`${debtId} is scheduled into ${debt.paid_by}, and ${debt.paid_by} is ${from?.data.status ?? 'unknown'}; it moves only while that slice has not started`);
       if (from.data.type === 'refactor' && (from.data.pays ?? []).filter((d) => d !== debtId).length === 0) fail(`${debt.paid_by} is a refactor slice and pays nothing else; drop that slice or give it other debt first`);
     } else if (debt.status !== 'open') fail(`${debtId} is ${debt.status}; only an open or scheduled debt (one a person approved) can be scheduled`);
+    if (debt.settled_by_rule) fail(`${debtId} was written down without asking, and the person has not seen it yet; they decide first: ppc ask ${debtId} --pay-in ${sliceId}`);
     const problem = payProblem(s, debt);
     if (problem) fail(problem);
     if (from) {
@@ -814,6 +836,66 @@ function suiteOf(model, input) {
   return suite;
 }
 
+const DEPENDENCY_FILES = /(^|\/)(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|\w+\.csproj|pubspec\.yaml|Package\.swift)$/;
+const NODE_DEPENDENCIES = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+
+/** The dependency files a slice changed since it started. Of package.json only what it lists counts: a new script is not a dependency. */
+function dependenciesChanged(root, since) {
+  const listed = (rev, file) => {
+    try {
+      const text = git(root, ['show', `${rev}:./${file}`]);
+      return file.endsWith('package.json') ? JSON.stringify(NODE_DEPENDENCIES.map((k) => Object.entries(JSON.parse(text)[k] ?? {}).sort())) : text;
+    } catch {
+      return file.endsWith('package.json') ? JSON.stringify(NODE_DEPENDENCIES.map(() => [])) : ''; // not there on that side
+    }
+  };
+  return git(root, ['diff', '--relative', '--name-only', '-z', '--no-renames', since, 'HEAD']).split('\0')
+    .filter((f) => DEPENDENCY_FILES.test(f) && listed(since, f) !== listed('HEAD', f));
+}
+
+/** What in the close of a slice nobody was asked about makes its list stop until the person looks. */
+/** The debt of this close that a list writes down without asking: small now, and in every commit since the slice started. */
+function writeDown(root, model, s, ids) {
+  if (!s.approved_under) return [];
+  const registers = loadProject(root).debt;
+  return ids.filter((id) => {
+    const register = registers.find((d) => d.data.entries.some((e) => e.id === id));
+    const entry = register?.data.entries.find((e) => e.id === id);
+    if (!entry || !writesDown(model, s, entry) || !alwaysSmall(root, register.file, id, s.started_at)) return false;
+    setDebtFields(root, register, id, { status: 'open', settled_by_rule: s.approved_under });
+    return true;
+  });
+}
+/** The agent writes the cost, so one that was higher, or about security, in some commit is asked whatever it says now. */
+function alwaysSmall(root, file, id, since) {
+  if (!since) return false;
+  return [since, ...git(root, ['log', '--format=%H', `${since}..HEAD`, '--', file]).split('\n').filter(Boolean)].every((rev) => {
+    let text;
+    try {
+      text = git(root, ['show', `${rev}:./${file}`]);
+    } catch {
+      return true; // the file was not there
+    }
+    try {
+      const entry = parse(text)?.entries?.find((e) => e.id === id);
+      return !entry || small(entry);
+    } catch {
+      return false;
+    }
+  });
+}
+function lookFirst(root, s, audit) {
+  const files = s.started_at ? dependenciesChanged(root, s.started_at) : [];
+  const levels = new Map(loadProject(root).debt.flatMap((d) => d.data.entries).map((e) => [e.id, e.cost_of_delay?.level]));
+  const heavy = audit.debt_created.filter((id) => ['medium', 'high'].includes(levels.get(id)));
+  return [
+    ...(files.length ? [`it changed the dependencies (${files.join(', ')})`] : []),
+    ...(audit.suite?.failed ? [`${audit.suite.failed} of the project's tests fail`] : audit.suite?.passed === false ? ['its tests fail'] : []),
+    ...(audit.ui_check?.console_errors ? [`the app shows ${audit.ui_check.console_errors} console errors`] : []),
+    ...(heavy.length ? [`it left debt that matters (${heavy.join(', ')})`] : []),
+  ];
+}
+
 /**
  * Run the tests with the command a person recorded, and go by how it ends: { suite, reason, debt }. With failing tests only a person closes
  * the slice, and says why; that same answer approves the debt entry that names them, so it is not asked twice.
@@ -864,6 +946,7 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
     let test_lines = 0;
     let toolsRecorded;
     let stepsRecorded = [];
+    let noted = [];
     let tests;
     let mutation;
     if (s.type === 'spike') {
@@ -939,6 +1022,8 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
         ...(suite ? { suite } : {}),
         ...(suiteReason ? { [EXCEPTION]: suiteReason } : {}),
       };
+      const first = s.approved_under ? lookFirst(root, s, audit) : [];
+      if (first.length) audit.look_first = first;
       editFrontmatter(root, entry.file, (doc) => {
         doc.set('status', 'done');
         doc.delete('phase');
@@ -948,6 +1033,7 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
       if (suiteDebt?.status === 'proposed') {
         setDebtFields(root, model.debt.find((d) => d.data.entries.includes(suiteDebt)), suiteDebt.id, { status: 'open', approved_by: by.trim() });
       }
+      noted = writeDown(root, model, s, debt_created);
       // `pays` keeps what the slice was to pay; what it did not pay is open again, tied to no slice (W09 says so)
       for (const { id: debtId } of account.unpaid) {
         const register = model.debt.find((d) => d.data.entries.some((e) => e.id === debtId));
@@ -973,7 +1059,8 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
     const join = joinFrom(root, model.standards?.data?.standards, id);
     const merge = join && currentBranch(root) === sliceBranch(id) ? `After that commit, ppc joins it to the main branch, only if all the tests pass with the main branch in it: ${join.command}` : mergeAtFinish(model.standards?.data?.standards, s);
-    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(mutation ? { mutation } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
+    const delegated = s.approved_under ? situation(loadProject(root)) : null;
+    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(mutation ? { mutation } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `${delegated && delegated.state !== 'stopped' ? 'Do not wait for the debt, which is asked when the list stops' : 'Once the proposed debt is decided'}, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}), ...(noted.length ? { noted } : {}), ...(delegated ? { delegated } : {}) };
   });
 }
 

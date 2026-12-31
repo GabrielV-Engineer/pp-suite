@@ -11,6 +11,7 @@ import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
 import { folderRecord, slicesElsewhere } from './worktrees.mjs';
+import { situation, situationOf } from './autonomy.mjs';
 import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch, dirtyPaths } from './gitcheck.mjs';
@@ -108,10 +109,18 @@ function joinFact(root, model) {
   return join ? { join: { slice: closed.id, ...join } } : {};
 }
 
+/** The list of slices that start without being asked (docs/autonomy-plan.md): where it stands, and in the folder of a slice, whether that one starts. Nothing without one. */
+function delegatedFact(root, model) {
+  if (!model?.autonomy) return {};
+  const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice ?? model.slices.find((s) => sliceBranch(s.data.id) === currentBranch(root))?.data.id;
+  const now = paceFolder(root) === root ? situation(model) : own ? situationOf(model, own) : null;
+  return now ? { delegated: now } : {};
+}
+
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
   const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
-  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), ...(process.env.PP_CHAT ? looseRed(root, model) : {}), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), ...(process.env.PP_CHAT ? looseRed(root, model) : {}), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), ...delegatedFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The lines of `.sddpp/answers.jsonl`, parsed; one that cannot be read is left out, and without the file there are none. */

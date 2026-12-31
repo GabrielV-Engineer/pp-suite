@@ -277,7 +277,8 @@ Asked for by the owner on 2026-12-30. **Planned; nothing in this section is buil
 | **Assisted** | Proposes the slices, prepares the folders and joins them at the close | Opens the chats and decides |
 | **Automatic** | Also launches the chats and joins, through a coordinator | Only decides |
 
-**What never happens, in any pace.** pp-suite does not approve a slice, tests, a design change, an exception or a debt for the person, nor write an answer in their name. It
+**What never happens, in any pace.** pp-suite does not approve a slice, tests, a design change, an exception or a debt for the person, nor write an answer in their name. The one
+exception is not of a pace: the [closed list of slices](autonomy-plan.md) that a person hands over, which starts them under that one approval. It
 does not push, open or merge a pull request. A conflict, a broken test or a chat that dies stops that slice only, and its folder stays.
 
 The order is PAR-30, 31, 10, 11, 33, 32, 34, with one pull request each. PAR-33 goes before the coordinator, which has no way to ask without it.

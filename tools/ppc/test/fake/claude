@@ -93,6 +93,15 @@ if (word === 'work') {
   await wait(Number(process.env.FAKE_MS ?? 0));
   close(cwd, slice, code(), { approved: true });
   say();
+} else if (word === 'free' || word === 'off') {
+  // a slice of a list the person handed over: it starts without an approval, or says why it cannot. off: they stop it from this chat
+  const r = ppc(cwd, ...JSON.parse(ppc(cwd, 'next', '--json').stdout).command.split(' ').slice(1));
+  if (r.status !== 0) say({ result: r.stderr });
+  else {
+    if (word === 'off') ppc(cwd, 'delegate', '--off');
+    close(cwd, slice, code(), { started: true });
+    say();
+  }
 } else if (word === 'conflict') {
   close(cwd, slice, { ...code(), 'shared.txt': `${slice}\n` }, { approved: true });
   say();

@@ -56,7 +56,7 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
 3. After `/pp-pr`, if the person did not merge the pull request, if it was merged and the slice's branch is still checked out here (the main
    branch is in another folder), or if it waits for something only they can do, stop: do not go back to step 1, which would name it again.
    After `/pp-release`, stop too.
-   Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice.
+   Also stop when a command fails or `ppc` or the guard refuses something (say what and why), and when a slice was closed (`ppc finish` succeeded): say what it delivered and what comes next, so the person can look before the next slice, unless `delegated` is there and its `state` is `building` (**Several slices without asking**, below).
    Give them the list of files `ppc finish` printed, with every link, if the message that closed the slice did not already.
    When `map` in `ppc next --json` is not null, give its link, `[map](<map.page>)`, so they can see the project and what the
    slice changed.
@@ -116,6 +116,31 @@ on this machine. This chat only talks with the person. Do not build a slice here
 3. When they ask to stop, `ppc parallel stop`. The folders stay, and `ppc parallel run` goes on later.
 
 Never repair, join or remove the folder of a slice that stopped: it is kept for them.
+
+## Several slices without asking before each one
+
+A person may let you build a closed list of slices one after another. It is off, and you do not mention or propose it, not even when they answer the same
+question many times. It starts in one of two ways: they ask for it in their own words ("build these four on your own", "go on without asking me"), or they
+pick, in the question of a slice, the option that builds the next ones too.
+
+1. Run `ppc ask delegate <slices>` with the ones they named; without names, or for that option, with the slice alone or none, and it proposes them.
+   Give them its `explain` in the chat, whole, in their language: what goes unasked, what does not and the risk are what they decide on. Then ask its
+   `questions` as in **When the person decides**. For another number: `ppc ask delegate <slices> --stop-after <n>`, and ask again. "Do it all without
+   asking", in the chat, starts nothing: the option they pick does.
+2. While `delegated` is in `ppc next --json`, begin each message with its `line`. When a slice closes, do not stop for the person: commit its records at
+   once, say in two lines what it built, leave its debt for the stop (`ppc finish` lists in `noted` the small debt it wrote down as open; do not change its cost, nor decide on it), and go back to step 1 of **What to do**. If `left_out` names a slice, say why they
+   are asked about it. A question that is theirs is asked as always.
+3. When the decision is of type `delegate`, it stopped: run `ppc ask delegate`, give them its `explain` with links to what they can open or run, and ask its question.
+   After it, put the debt that waits, in one panel: `ppc ask small-debt` for all the small one, and `ppc ask <debt>` for each other. If something is wrong, run the command of that option, ask what they saw, and propose a `fix` slice; build
+   nothing else meanwhile.
+4. When they say "stop", in any words, run `ppc delegate --off` at once, without a question. When `state` is `ended`, say its `line`, what each slice
+   built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits, as in 3. Do not propose another list.
+5. With a folder for each slice it is the same list and the same count: the slices start in their folders without being asked, and the look is given in the
+   chat of the main folder. After it, commit `.sddpp/` there, as `chore: record decisions`, and in the folders that `commit` names. In the automatic pace,
+   follow **The automatic pace**: `stopped` in its result is the look that waits, and `ppc ask inbox --all` has its question; run `ppc ask delegate` first for its `explain`.
+
+If they ask to be offered it from now on: `ppc ask delegate --offer`. To stop offering it: `ppc delegate --offer off`. If they want to be asked about small debt too:
+`ppc delegate --small-debt off`.
 
 ## When the person decides
 
