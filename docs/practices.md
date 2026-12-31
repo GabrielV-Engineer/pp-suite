@@ -34,6 +34,7 @@ because two instructions that disagree would be followed at random. An empty fil
 | `frontend` | How screens are designed and built | `/pp-design ui`; also `/pp-build` and `/pp-green` when the slice touches a `frontend` component |
 | `review` | What a review looks for | `/pp-check`, `/pp-audit` |
 | `operations` | How a version is deployed, what is looked at after and what is urgent | `/pp-release` |
+| `incidents` | Which errors in service matter and how soon | `/pp-incidents` |
 
 - `ppc practices` lists the areas, which one is in force, and any file whose name is not an area.
 - `ppc practices <area> --default` prints pp-suite's own, to start from it.

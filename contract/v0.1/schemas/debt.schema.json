@@ -25,8 +25,11 @@
           "additionalProperties": false,
           "required": ["type", "ref"],
           "properties": {
-            "type": { "enum": ["slice", "decision", "blueprint", "audit", "review", "shortcut", "maturity"] },
-            "ref": { "type": "string", "minLength": 1 }
+            "type": { "enum": ["slice", "decision", "blueprint", "audit", "review", "shortcut", "maturity", "incident", "lesson"] },
+            "ref": { "type": "string", "minLength": 1, "description": "For an incident: the error as the source names it, compared letter by letter to tell a new one from a known one." },
+            "also": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "Only for an incident: the other signals of the same one, such as the alert that fires because of the error." },
+            "began": { "type": "string", "format": "date-time", "description": "Only for an incident: when it began, by its source. Absent when nobody knows." },
+            "noticed": { "type": "string", "format": "date-time", "description": "Only for an incident: when it was recorded here." }
           }
         },
         "created": { "type": "string", "format": "date" },

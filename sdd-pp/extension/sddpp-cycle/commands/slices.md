@@ -13,7 +13,8 @@ Optional: capability ids to plan (for example `CAP-002,CAP-003`). Empty means ev
 Or debt ids (`DEBT-UI-026,DEBT-MCP-002`), which `ppc next` asks for when open debt has no slice still to be built that touches its
 component (a review's findings, for example): plan one `fix` slice for the entries that belong together (a `refactor` slice may not
 change tests or behavior), on the component that owns them, with the entries' own words as its `## Behavior` and `## Reproduction`.
-Show it to the person as step 3 says for one `fix` slice; once it is written, put each entry to them with `ppc ask DEBT-… --pay-in <slice>`.
+Show it to the person as step 3 says for one `fix` slice; once it is written, put it and the entries it pays to them in one question: `ppc ask <slice> --pays DEBT-…,DEBT-…`, said as one
+decision. An entry nobody decided yet, and that they did not ask to have fixed, goes first and alone (`ppc ask DEBT-…`).
 
 ## What this step is
 
@@ -95,7 +96,8 @@ a command to type in a terminal. Instead:
    printed. Before the panel, say in one line per option what happens if they pick it. For a debt entry that a planned
    slice touching its component should pay, add `--pay-in <that slice>`: debt left open with no slice to pay it is
    forgotten. When a slice's card says "Ask before approving it", put each entry it names to them (`ppc ask DEBT-… --pay-in
-   <slice>`) before the slice's own approval.
+   <slice>`) before the slice's own approval. For debt they already said to fix, and a slice planned to pay it, do not ask twice:
+   `ppc ask <slice> --pays DEBT-…,DEBT-…` is one question for both.
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.

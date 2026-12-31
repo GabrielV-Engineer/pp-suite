@@ -8,7 +8,7 @@ description: "PRACTICES: change how pp-suite does a kind of work (tests, code, s
 $ARGUMENTS
 ```
 
-An area (`tests`, `code`, `security`, `observability`, `frontend`, `planning`, `review` or `operations`), what the person wants in their own words, or both.
+An area (`tests`, `code`, `security`, `observability`, `frontend`, `planning`, `review`, `operations` or `incidents`), what the person wants in their own words, or both.
 Empty means show the areas and ask which one to change.
 
 ## What this step is

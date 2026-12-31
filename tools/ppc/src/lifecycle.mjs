@@ -7,7 +7,7 @@ import { sealBroken, sealBrokenMessage, writeSeal } from './seal.mjs';
 import { blueprintChanges, checkGit, currentBranch, dirtyDesign, dirtyPaths, headSha, isInstalledPath, latestOf, measure } from './gitcheck.mjs';
 import { git, resolve } from './gitmeasure.mjs';
 import { runMutation, sliceProductionFiles } from './mutation.mjs';
-import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs';
+import { modeOf, testPolicy, PAYERS, payProblem, paysWith, testsOpen } from './policy.mjs';
 import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
@@ -18,7 +18,7 @@ import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, rende
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
-import { ASKED, PRODUCTION_COMMANDS, productionProblem, STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
 
 // The slices that pay debt: a refactor slice changes structure, a fix slice behavior (often through a change request).
 export { PAYERS } from './policy.mjs';
@@ -230,20 +230,30 @@ export function widen(root, id, component) {
 }
 
 /** A human approves a planned slice to start. The only way a slice becomes ready. */
-export function approveSlice(root, id, by) {
+export function approveSlice(root, id, by, { pays } = {}) {
   return transact(root, () => {
     if (!by || !by.trim()) fail('--by <name> is required: a human approves a slice to start');
-    const model = loadValid(root);
+    // a slice may already list in `pays` the debt being approved with it: that T10 error is what this resolves, as in scheduleDebt
+    const named = pays === undefined ? [] : pays.split(',').map((x) => x.trim());
+    const model = loadValid(root, { allow: (f) => f.rule === 'T10' && named.some((d) => f.message.startsWith(`${id} pays ${d},`)) });
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     if (entry.data.status !== 'planned') fail(`${id} is ${entry.data.status}; only a planned slice can be approved`);
+    const { problem, entries = [] } = pays === undefined ? {} : paysWith(model, entry.data, pays);
+    if (problem) fail(problem);
     const own = slicesElsewhere(root).get(id);
     if (own?.status === 'prepared') fail(`${id} has a folder of its own, and is approved there: ${own.folder}`);
+    for (const e of entries) {
+      const register = model.debt.find((d) => d.data.entries.some((x) => x.id === e.id));
+      setDebtFields(root, register, e.id, { status: 'scheduled', paid_by: id, ...(e.status === 'proposed' ? { approved_by: by.trim() } : {}) });
+    }
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('status', 'ready');
       doc.set('approved_by', by.trim());
+      const all = [...new Set([...(entry.data.pays ?? []), ...entries.map((e) => e.id)])];
+      if (entries.length && all.length !== (entry.data.pays ?? []).length) doc.set('pays', all);
     });
     ensureValid(root);
-    return { slice: id, status: 'ready' };
+    return { slice: id, status: 'ready', ...(entries.length ? { pays: entries.map((e) => e.id) } : {}) };
   });
 }
 
@@ -416,9 +426,14 @@ export function reread(root, { ids = [], all = false, by } = {}) {
  * progress in the red phase); a debt id decides the debt; with no id it takes the one decision `ppc next` is asking for, and
  * refuses to guess when there are several. A change request is decided with `ppc decide-change`, which needs accept or reject.
  */
-export function approve(root, id, { by, accept, drop, reason, payIn, mockup, red } = {}) {
+export function approve(root, id, { by, accept, drop, reason, payIn, pays, mockup, red } = {}) {
   if (!by || !by.trim()) fail('no name to record: set one with `git config user.name "<your name>"` or pass --by <name>');
   if (!id?.startsWith('SCR-') && mockup !== undefined) fail('--mockup applies to a screen: `ppc approve SCR-… --mockup <hash>`');
+  if (pays !== undefined) {
+    if (!id?.startsWith('SL-')) fail('--pays applies to a slice: `ppc approve SL-… --pays DEBT-…`');
+    if (red !== undefined) fail('--pays goes with approving a slice to start, not with its red tests');
+    return approveSlice(root, id, by, { pays });
+  }
   if (red !== undefined) {
     if (!id?.startsWith('SL-')) fail('--red applies to the red tests of a slice: `ppc approve SL-… --red <commit>`');
     return approveRed(root, by, { id, seen: red });
@@ -1005,10 +1020,10 @@ function productionCommands(before, asked, choice) {
   const out = {};
   for (const { flag, field } of PRODUCTION_COMMANDS) {
     if (asked[flag] !== undefined) {
-      const problem = productionProblem(asked[flag]);
+      const problem = productionProblem(asked[flag], flag);
       if (problem) fail(`--${flag}: ${problem}`);
     }
-    const command = asked[flag]?.trim() ?? before?.[field];
+    const command = (asked[flag] === undefined ? undefined : splitCommands(asked[flag]).join(' ;; ')) ?? before?.[field];
     if (command) out[field] = command;
   }
   if (choice === 'platform' && out.deploy_command) fail('with platform there is no --deploy: the platform deploys when the main branch changes. For a command of your own, adopt on-approval');
@@ -1021,16 +1036,16 @@ function productionCommands(before, asked, choice) {
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
-  const commands = { deploy, verify, rollback, ready };
+  const commands = { deploy, verify, rollback, ready, errors, alerts };
   const asksCommands = Object.values(commands).some((x) => x !== undefined);
   const extras = { measure, tools, addTool, measureNone, reason: answer.reason };
   const asksExtras = [measure, tools, addTool].some((x) => x !== undefined) || Boolean(measureNone);
   const asksAnswer = answer.adopt !== undefined || Boolean(answer.later) || Boolean(answer.notNeeded);
   if (asksExtras && id !== 'experience') fail(`only the experience standard has a measuring command and tools; ${id ?? 'every standard'} has neither`);
   if (asksCommands && id !== 'production') fail(`only the production standard has commands to deploy, check and go back; ${id ?? 'every standard'} has none`);
-  if (asksCommands && asksAnswer && answer.adopt === undefined) fail('--deploy, --verify, --rollback and --ready go only with --adopt, or alone once production is adopted');
+  if (asksCommands && asksAnswer && answer.adopt === undefined) fail('--deploy, --verify, --rollback, --ready, --errors and --alerts go only with --adopt, or alone once production is adopted');
   return transact(root, () => {
     const model = loadProject(root);
     if (!model.blueprint) fail('there is no design yet (.architect/blueprint.yaml); the standards are decided after it');

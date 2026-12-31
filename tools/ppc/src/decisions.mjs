@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { payProblem, screenApproved, redrawFirst } from './policy.mjs';
+import { payProblem, paysWith, screenApproved, redrawFirst } from './policy.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { allPaths } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
@@ -18,7 +18,7 @@ import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
 import { ownPractices } from './practices.mjs';
-import { ASKED, PRODUCTION_COMMANDS, productionProblem, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
+import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 
 // The card of one thing a person decides, in plain words: what it is and what approving it means. `ppc show <id>` prints it and
 // the `/pp` skill shows it in the chat before asking. Pure over the loaded model, except the red tests, whose files come from
@@ -402,9 +402,9 @@ function askExperienceExtras(model, { measure, tools, addTool, noMeasure }) {
 function askProduction(model, commands) {
   const own = standardsOf(model).find((x) => x.id === 'production' && x.decision === 'adopt');
   const given = PRODUCTION_COMMANDS.filter((c) => commands[c.flag] !== undefined).map((c) => {
-    const problem = productionProblem(commands[c.flag]);
+    const problem = productionProblem(commands[c.flag], c.flag);
     if (problem) throw new DecisionError(`--${c.flag}: ${problem}`);
-    return { ...c, command: commands[c.flag].trim() };
+    return { ...c, command: splitCommands(commands[c.flag]).join(' ;; ') };
   });
   const NotYet = { label: 'Not yet', description: 'Nothing is decided; it waits for you' };
   if (given.length) {
@@ -412,7 +412,7 @@ function askProduction(model, commands) {
     const has = (field) => own?.[field] ?? given.find((c) => c.field === field)?.command;
     const choice = own?.choice ?? (has('deploy_command') ? 'on-approval' : 'platform');
     const missing = [!has('rollback_command') && 'There is no command to go back to the previous version.', !has('verify_command') && 'No command checks that a version answers.'].filter(Boolean);
-    const shown = given.map((c) => `\`${c.command}\` ${c.words}`).join('; ');
+    const shown = given.map((c) => { const all = splitCommands(c.command); return `${all.map((x) => `\`${x}\``).join(' and ')} ${all.length > 1 ? c.words.replace(/^lists/, 'list') : c.words}`; }).join('; ');
     const how = choice === 'platform' ? 'The platform deploys when the main branch changes.' : choice === 'on-approval' ? 'You pick each deploy in the panel before it runs.' : '';
     return { questions: [{ question: [`Record this for production? ${shown}.`, how, ...missing, 'Read each command first: it is what will run.'].filter(Boolean).join(' '), header: 'Production', multiSelect: false, options: [
       choose('Yes, record it', `ppc decide-standard production${own ? '' : ` --adopt ${choice}`}${flags}`, own ? 'The other commands stay as they are, and the earlier answer goes to the history' : 'Nothing is deployed now; you can change it later'),
@@ -617,11 +617,11 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;
@@ -669,9 +669,17 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
+  if (pays !== undefined && slice?.status !== 'planned') throw new DecisionError(`--pays applies to a planned slice, approved together with the debt it pays${slice ? ` (${id} is ${slice.status})` : ''}`);
   if (slice?.status === 'planned') {
-    const pays = paidBy(model, slice).map((e) => e.id);
-    const also = pays.length ? ` It also pays ${pays.join(', ')}.` : '';
+    const already = paidBy(model, slice).map((e) => e.id);
+    const also = already.length ? ` It also pays ${already.join(', ')}.` : '';
+    if (pays !== undefined) {
+      const { problem, entries } = paysWith(model, slice, pays);
+      if (problem) throw new DecisionError(problem);
+      const them = entries.map((e) => `${e.id} "${e.title}"`).join(' and ');
+      return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}`, header: 'Slice', multiSelect: false, options: [
+        choose('Yes, approve both', `ppc approve ${id} --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
+    }
     return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}`, header: 'Slice', multiSelect: false, options: [choose('Yes, approve it', `ppc approve ${id}`, 'It becomes ready, and the build can start'), ...SAY_NO] }] };
   }
   if (slice?.status === 'done' && !slice.glanced_by) {
@@ -726,8 +734,16 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       { label: 'Keep it open', description: 'Nothing changes; it waits for a slice to pay it' },
     ] }] };
   }
+  if (debt?.status === 'proposed' && debt.origin?.type === 'incident') {
+    return { questions: [{ question: `${id} "${debt.title}" fails in service.${debt.origin.also?.length ? ` ${[debt.origin.ref, ...debt.origin.also].join(' and ')} are taken as one incident.` : ''} What do we do?`, header: 'Incident', multiSelect: false, options: [
+      choose('Fix it', `ppc approve ${id}`, 'A fix slice is planned for it, with a test that reproduces it first; nothing is deployed without you'),
+      choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'It is recorded with its reason, and it is not brought up again'),
+      choose('It is not a fault', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Recorded as dropped, and it is not brought up again'),
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
+    ] }] };
+  }
   if (debt?.status === 'proposed') {
-    return { questions: [{ question: `What do we do with ${id} "${debt.title}"?`, header: 'Debt', multiSelect: false, options: [
+    return { questions: [{ question: `What do we do with ${id} "${debt.title}"${debt.origin?.type === 'lesson' ? `, learned from ${debt.origin.ref}` : ''}?`, header: 'Debt', multiSelect: false, options: [
       choose('Pay it later', `ppc approve ${id}`, 'Open debt: it stays on the list, to be scheduled and paid'),
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'Accepted for good: it is recorded and will not be paid'),
       choose('Drop it', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Discarded: it was not a real debt'),
