@@ -15,6 +15,7 @@ import { changedTestsFacts, gitSubjects } from './session.mjs';
 import { behindDesign, folderRecord, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
+import { covers, situation } from './autonomy.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { EXCEPTION, placeEnv, runSuite } from './suite.mjs';
@@ -137,7 +138,9 @@ export function start(root, id) {
     const model = loadValid(root);
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     const s = entry.data;
-    if (s.status !== 'ready') fail(`${id} is ${s.status}; only a ready slice (approved by a human) can start`);
+    // a slice of a list the person handed over starts without another approval, while the list holds (docs/autonomy-plan.md)
+    const { list, why } = ['planned', 'ready'].includes(s.status) ? covers(model, id) : {};
+    if (s.status !== 'ready' && !list) fail(`${id} is ${s.status}; only a ready slice (approved by a human) can start${why ? `. The person has to be asked about it: ${why}` : ''}`);
     const busy = model.slices.find((x) => x.data.status === 'in_progress');
     if (busy) fail(`${busy.data.id} is already in progress; finish it first (one slice at a time)`);
     const unfinished = (s.depends_on ?? []).filter((d) => model.slices.find((x) => x.data.id === d)?.data.status !== 'done');
@@ -154,6 +157,10 @@ export function start(root, id) {
     const mode = modeOf(model.blueprint.data, s);
     const phase = initialPhase(s.type, mode);
     editFrontmatter(root, entry.file, (doc) => {
+      if (list) {
+        doc.set('approved_by', list.decided_by);
+        doc.set('approved_under', list.id);
+      }
       doc.set('status', 'in_progress');
       doc.set('phase', phase);
       // Record the cycle that was applied, so a later change of the project default cannot rewrite this slice's history.
@@ -196,8 +203,10 @@ export function stop(root, id) {
     if (entry.data.status !== 'in_progress') fail(`${id} is ${entry.data.status}, not in progress; there is nothing to stop`);
     const own = gitSubjects(root).filter((subject) => new RegExp(`^\\w+\\(${id}\\)`).test(subject) && !/^(docs|chore)\(/.test(subject));
     if (own.length) fail(`${id} already has commits (${own.slice(0, 3).join('; ')}); finish it, or change it with a change request, instead of stopping it`);
+    const under = entry.data.approved_under; // the person approved the list and not this slice alone: the list says again whether it starts
     editFrontmatter(root, entry.file, (doc) => {
-      doc.set('status', 'ready');
+      doc.set('status', under ? 'planned' : 'ready');
+      if (under) for (const field of ['approved_by', 'approved_under']) doc.delete(field);
       doc.delete('phase');
       doc.delete('mode');
       doc.delete('started_at');
@@ -205,7 +214,7 @@ export function stop(root, id) {
     });
     writeActive(root, null, null);
     ensureValid(root);
-    return { slice: id, status: 'ready' };
+    return { slice: id, status: under ? 'planned' : 'ready' };
   });
 }
 
@@ -814,6 +823,36 @@ function suiteOf(model, input) {
   return suite;
 }
 
+const DEPENDENCY_FILES = /(^|\/)(package\.json|requirements[\w.-]*\.txt|pyproject\.toml|Pipfile|go\.mod|Cargo\.toml|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|\w+\.csproj|pubspec\.yaml|Package\.swift)$/;
+const NODE_DEPENDENCIES = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+
+/** The dependency files a slice changed since it started. Of package.json only what it lists counts: a new script is not a dependency. */
+function dependenciesChanged(root, since) {
+  const listed = (rev, file) => {
+    try {
+      const text = git(root, ['show', `${rev}:./${file}`]);
+      return file.endsWith('package.json') ? JSON.stringify(NODE_DEPENDENCIES.map((k) => Object.entries(JSON.parse(text)[k] ?? {}).sort())) : text;
+    } catch {
+      return file.endsWith('package.json') ? JSON.stringify(NODE_DEPENDENCIES.map(() => [])) : ''; // not there on that side
+    }
+  };
+  return git(root, ['diff', '--relative', '--name-only', '-z', '--no-renames', since, 'HEAD']).split('\0')
+    .filter((f) => DEPENDENCY_FILES.test(f) && listed(since, f) !== listed('HEAD', f));
+}
+
+/** What in the close of a slice nobody was asked about makes its list stop until the person looks. */
+function lookFirst(root, s, audit) {
+  const files = s.started_at ? dependenciesChanged(root, s.started_at) : [];
+  const levels = new Map(loadProject(root).debt.flatMap((d) => d.data.entries).map((e) => [e.id, e.cost_of_delay?.level]));
+  const heavy = audit.debt_created.filter((id) => ['medium', 'high'].includes(levels.get(id)));
+  return [
+    ...(files.length ? [`it changed the dependencies (${files.join(', ')})`] : []),
+    ...(audit.suite?.failed ? [`${audit.suite.failed} of the project's tests fail`] : audit.suite?.passed === false ? ['its tests fail'] : []),
+    ...(audit.ui_check?.console_errors ? [`the app shows ${audit.ui_check.console_errors} console errors`] : []),
+    ...(heavy.length ? [`it left debt that matters (${heavy.join(', ')})`] : []),
+  ];
+}
+
 /**
  * Run the tests with the command a person recorded, and go by how it ends: { suite, reason, debt }. With failing tests only a person closes
  * the slice, and says why; that same answer approves the debt entry that names them, so it is not asked twice.
@@ -939,6 +978,8 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
         ...(suite ? { suite } : {}),
         ...(suiteReason ? { [EXCEPTION]: suiteReason } : {}),
       };
+      const first = s.approved_under ? lookFirst(root, s, audit) : [];
+      if (first.length) audit.look_first = first;
       editFrontmatter(root, entry.file, (doc) => {
         doc.set('status', 'done');
         doc.delete('phase');
@@ -973,7 +1014,8 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
     const join = joinFrom(root, model.standards?.data?.standards, id);
     const merge = join && currentBranch(root) === sliceBranch(id) ? `After that commit, ppc joins it to the main branch, only if all the tests pass with the main branch in it: ${join.command}` : mergeAtFinish(model.standards?.data?.standards, s);
-    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(mutation ? { mutation } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
+    const delegated = s.approved_under ? situation(loadProject(root)) : null;
+    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(mutation ? { mutation } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `${delegated && delegated.state !== 'stopped' ? 'Do not wait for the proposed debt, which is asked when the list stops' : 'Once the proposed debt is decided'}, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}), ...(delegated ? { delegated } : {}) };
   });
 }
 

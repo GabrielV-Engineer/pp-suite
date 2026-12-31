@@ -135,6 +135,18 @@ the project's commands, one line each and with no secret: `deploy_command` (requ
 again keeps the earlier decision in `history`. Undecided standards are only warnings (`S01`): deciding them never holds the
 work up, and "later" is always an answer.
 
+## Slices built in a row (`.sddpp/autonomy.yaml`)
+
+Optional: without the file every slice is asked. It holds the closed lists of slices that a person let start without being asked before each one, and whether they
+want it offered (`autonomy.schema.json`, [plan](autonomy-plan.md)). A list (`DEL-001`) has its slices, each with a hash of the text the person approved; `stop_after`, how many may wait
+for them to look before it stops (without it, it does not stop); and `until`, its last day. `ppc delegate` writes it, and the guard refuses any other write.
+
+`ppc start` starts a planned slice of the list in force without another approval, while its text is the approved one and nothing about it became the person's to decide. It writes
+`approved_by`, the person who handed the list over, and `approved_under`, the list (`L07`). At its close, `audit.look_first` says what makes the list stop whatever the person chose: new
+dependencies, failing tests, console errors, or debt with a medium or high cost of waiting. It works in the main folder, and not with the automatic pace yet.
+
+The hash is checked when the slice starts, not after: as with any approved slice, its text can still change while it is built.
+
 ## Pace of the parallel work (`.sddpp/parallel.yaml`)
 
 Optional: no file is the `manual` pace. It says how much of the work with several slices at once pp-suite does (`parallel.schema.json`): `manual`, `assisted` or `automatic`, with who
@@ -231,6 +243,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `L06` | error | The phase of a slice does not belong to its mode (build is for light slices, red and green for strict ones). |
 | `L03` | error | `active.json` is missing or does not match the slice in progress. |
 | `L04` | error | More than one slice is in progress. |
+| `L07` | error | A slice says it started under a list of `.sddpp/autonomy.yaml` that does not have it, or that another person handed over. |
 | `L05` | error | A debt entry is marked paid but its paying slice is not done. |
 | `B01` | error | A slice exceeded the production-code budget without a recorded reason. |
 | `B02` | warning | A slice still to be built is estimated over the production-code budget. |

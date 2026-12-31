@@ -10,7 +10,7 @@ import { RUBRIC_VERSION } from './maturity-rubric.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, undecidedRoles, rolesFor, roleFacts, triggerFired as toolTriggerFired } from './tools.mjs';
 
 const SCHEMA_DIR = new URL('../../../contract/v0.1/schemas/', import.meta.url);
-const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review', 'maturity', 'parallel'];
+const SCHEMA_NAMES = ['blueprint', 'slice', 'debt', 'adr', 'evidence', 'change-request', 'active', 'additions', 'ui', 'standards', 'tools', 'review', 'maturity', 'parallel', 'autonomy'];
 const WORK_TYPES = ['skeleton', 'feature', 'fix'];
 /** Heuristic budgets by declared level, a guard against over-engineering. They are defaults, not findings of any study. */
 const LEVEL_LIMITS = {
@@ -44,6 +44,7 @@ export const RULES = {
   L06: 'The phase of a slice does not belong to its mode (build is for light slices, red and green for strict ones).',
   L03: 'active.json is missing or does not match the slice in progress.',
   L04: 'More than one slice is in progress.',
+  L07: 'A slice says it started under a list of .sddpp/autonomy.yaml that does not have it, or that another person handed over.',
   L05: 'A debt entry is marked paid but its paying slice is not done.',
   B01: 'A slice exceeded the production-code budget without a recorded reason.',
   B02: 'A slice still to be built is estimated over the production-code budget.',
@@ -605,6 +606,18 @@ export function validateModel(model, { now = new Date() } = {}) {
   }
 
   if (model.parallel) out.push(...schemaFindings('parallel', model.parallel.data, model.parallel.file));
+
+  // ── the lists handed over with `ppc delegate`: L07
+  const listsFound = model.autonomy ? schemaFindings('autonomy', model.autonomy.data, model.autonomy.file) : [];
+  out.push(...listsFound);
+  if (!listsFound.length) {
+    for (const { file, data: s } of model.slices) {
+      if (!s?.approved_under) continue;
+      const list = model.autonomy?.data.lists.find((l) => l.id === s.approved_under);
+      if (!list?.slices.some((x) => x.id === s.id)) error('L07', file, `${s.id} says it started under ${s.approved_under}, ${list ? 'which does not have it' : 'which .sddpp/autonomy.yaml does not have'}`);
+      else if (list.decided_by !== s.approved_by) error('L07', file, `${s.id} says ${s.approved_by ?? 'nobody'} approved it, and ${list.decided_by} handed over ${list.id}`);
+    }
+  }
 
   // ── tools: K01 to K03 (warnings, but K01). The file is optional: a project that never made one gets nothing. Whether a tool is
   // installed on this machine is not judged here: CI runs this on machines that are not the person's.

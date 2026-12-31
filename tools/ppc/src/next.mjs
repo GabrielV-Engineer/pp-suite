@@ -164,14 +164,29 @@ const CONSTITUTION = {
   missing: 'CLAUDE.md has no project rules block: write it',
 };
 
+/**
+ * With a list the person handed over (docs/autonomy-plan.md), what comes next is its next slice, or the look it stopped for: in place of asking
+ * for a slice or of nothing at all, and never of what has to be settled first.
+ */
+function delegatedSteps(model, steps, now) {
+  const first = steps.actions[0];
+  if (!now || (first && first.decision?.type !== 'slice' && !/^ppc start /.test(first.command))) return null;
+  if (now.state === 'stopped') return { headline: `It stopped, and nothing more is built until you look: ${now.why}.`, actions: [{ who: 'human', what: 'Look at what was built, and say whether to go on', command: 'ppc ask delegate', decision: { type: 'delegate' } }] };
+  if (!now.next) return null;
+  const s = model.slices.find((e) => e.data.id === now.next).data;
+  return { headline: `${s.id} "${s.title}" is next, and you let it start without being asked.`, actions: [{ who: 'agent', what: 'Start it', command: `ppc start ${s.id}` }] };
+}
+
 export function nextSteps(model, subjects, errors = [], facts = {}) {
   const put_off = putOffOf(model, facts);
   const all = stepsOf(model, subjects, errors, facts);
   const found = { ...all, waiting: all.waiting.filter((a) => !put_off.some((x) => x.id === a.decision?.id)) };
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
+  const own = delegatedSteps(model, steps, facts.delegated);
+  if (own) Object.assign(steps, own);
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
-  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), put_off, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.delegated ? { delegated: facts.delegated } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), put_off, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -374,6 +389,7 @@ export function renderNext(next, { suggest = true } = {}) {
   const line = (a) => `  [${a.who}${a.optional ? ', optional' : ''}] ${a.what}\n      ${a.command}`;
   const production = (d) => [`Production: ${d.why}.`, `      ${d.command}`, ''];
   const out = [...(next.deploy?.urgent ? production(next.deploy) : []), next.headline, ''];
+  if (next.delegated) out.push(next.delegated.line, ...(next.delegated.left_out ?? []).map((x) => `  You are asked about ${x.id} "${x.title}": ${x.why}`), '');
   if (next.actions.length) out.push('Next:', ...next.actions.map(line), '');
   // not at the session start: there it would be read out every time
   if (suggest && next.release) out.push('To see what holds the project up before production:', `      ${RELEASE_CHECK}`, '');
@@ -488,6 +504,8 @@ export function nextJson(next) {
     blocked: next.blocked,
     // the slices another worktree of this clone has: only there when there are some
     ...(next.elsewhere ? { elsewhere: next.elsewhere } : {}),
+    // only with a list of slices handed over: where it stands
+    ...(next.delegated ? { delegated: next.delegated } : {}),
     // only in the assisted and automatic paces, and in the main folder (docs/parallel-plan.md, PAR-10)
     ...(next.parallel ? { parallel: next.parallel } : {}),
     // the production standard has a command that deploys: what waits, or that what is in service is not certain (`urgent`)

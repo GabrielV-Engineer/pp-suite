@@ -44,6 +44,8 @@ APPROVAL = re.compile(
     # `ppc finish ... --budget-reason ...` records an exception to a rule: that is a decision too
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
+    # `ppc delegate` hands slices over to start without being asked. Reading it, and what only takes permission away, are free
+    r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|offer\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation|tests)-reason",
     re.IGNORECASE,
 )
@@ -82,7 +84,7 @@ READS_A_PAGE = re.compile(
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|suite_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|code_scanner|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|approved_under|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|suite_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|code_scanner|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
@@ -93,6 +95,9 @@ TOOLS_FILE = re.compile(r"(^|/)\.sddpp/tools\.yaml$")
 # `.sddpp/parallel.yaml` says how much of the parallel work pp-suite does, which includes launching chats: a person's choice, for the same
 # reason as the tools. `ppc pace` writes it.
 PACE_FILE = re.compile(r"(^|/)\.sddpp/parallel\.yaml$")
+
+# `.sddpp/autonomy.yaml` says which slices start without the person being asked about each one (docs/autonomy-plan.md). `ppc delegate` writes it.
+AUTONOMY_FILE = re.compile(r"(^|/)\.sddpp/autonomy\.yaml$")
 
 # What the scanners leave out is a person's word that a finding is no secret, or that a vulnerability does not matter here. `ppc allow-secret`
 # writes the first; the settings of the scanners can turn a rule off for good, so they are the person's too.
@@ -587,16 +592,16 @@ def _writes_the_tools_file(payload) -> bool:
     return False
 
 
-def _writes_the_pace(payload) -> bool:
-    """True when a tool call would write `.sddpp/parallel.yaml`; reading it, or adding it to git, is fine."""
+def _writes_a_choice(payload, pattern, name) -> bool:
+    """True when a tool call would write that file of `.sddpp/`, which holds a person's choice; reading it, or adding it to git, is fine."""
     if not isinstance(payload, dict):
         return False
     tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
     if tool in FILE_TOOLS:
-        return bool(PACE_FILE.search(_target(args).replace("\\", "/")))
+        return bool(pattern.search(_target(args).replace("\\", "/")))
     if tool == "Bash":
         command = without_inert_text(args.get("command", ""))
-        return ".sddpp" in command and "parallel.yaml" in command and writes(command)
+        return ".sddpp" in command and name in command and writes(command)
     return False
 
 
@@ -748,7 +753,13 @@ def decide(payload, root: Path, approvals: bool = True):
             "it; put the choice to the person with `ppc decide-tool` (asked in the question panel), which writes it in their name."
         )
 
-    if _writes_the_pace(payload):
+    if _writes_a_choice(payload, AUTONOMY_FILE, "autonomy.yaml"):
+        return 2, (
+            "SDD.PP guard: .sddpp/autonomy.yaml says which slices start without the person being asked, and only a person changes it. Do not edit "
+            "it; put the choice to them in the question panel: ppc ask delegate."
+        )
+
+    if _writes_a_choice(payload, PACE_FILE, "parallel.yaml"):
         return 2, (
             "SDD.PP guard: .sddpp/parallel.yaml says how much of the parallel work pp-suite does, and only a person changes it. Do not edit it; "
             "put the choice to the person in the question panel: ppc ask pace."

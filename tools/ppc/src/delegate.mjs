@@ -1,0 +1,114 @@
+// `ppc delegate`: what writes `.sddpp/autonomy.yaml` (docs/autonomy-plan.md). Handing a list over, going on after a stop and asking to be offered
+// it are a person's; stopping, holding and no longer being offered it take permission away, so anyone may run those.
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { stringify } from 'yaml';
+import { AUTONOMY_FILE, cannotHere, choose, covers, DAYS, dayAfter, listInForce, MOST, seenOf, situation, textOf, todayOf } from './autonomy.mjs';
+import { editFrontmatter, ensureValid, LifecycleError, loadValid, transact } from './lifecycle.mjs';
+import { paceFolder } from './pace.mjs';
+
+const fail = (message) => {
+  throw new LifecycleError(message);
+};
+export const whole = (value, name, most) => {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > most) fail(`--${name}: a whole number from 1 to ${most}`);
+  return n;
+};
+const byName = (by) => (by?.trim() ? by.trim() : fail('--by <name> is required (or set git config user.name): a person decides this'));
+const dataOf = (model) => model.autonomy?.data ?? { offer: false, lists: [] };
+const save = (root, data) => writeFileSync(join(root, AUTONOMY_FILE), stringify(data, { lineWidth: 0 }));
+const here = (root) => {
+  if (paceFolder(root) !== root) fail(`it is changed in the main folder of the project: ${paceFolder(root)}`);
+};
+
+/** HUMAN ONLY: these slices may start without another approval, until the list ends. */
+export function handOver(root, ids, { by, stopAfter, noStop, days, seen } = {}) {
+  const today = todayOf();
+  return transact(root, () => {
+    const name = byName(by);
+    if (stopAfter !== undefined && noStop) fail('--stop-after or --no-stop: one or the other');
+    if (stopAfter === undefined && !noStop) fail('say how often it stops for you to look: --stop-after <n>, or --no-stop');
+    const stop = noStop ? undefined : whole(stopAfter, 'stop-after', 1000);
+    const lasts = days === undefined ? DAYS : whole(days, 'days', 30);
+    const model = loadValid(root);
+    const problem = cannotHere(root, model);
+    if (problem) fail(problem);
+    if (new Set(ids).size !== ids.length) fail('a slice is named twice');
+    if (ids.length < 2 || ids.length > MOST) fail(`name from 2 to ${MOST} slices`);
+    const unknown = ids.find((id) => !model.slices.some((s) => s.data.id === id));
+    if (unknown) fail(`unknown slice ${unknown}`);
+    const { go, out } = choose(model, ids);
+    if (out.length) fail(`not all of these can go without asking:\n${out.map((o) => `  ${o.id} "${o.title}": ${o.why}`).join('\n')}`);
+    if (seen !== undefined && seen !== seenOf(go)) fail('a slice changed since you were asked: ask again (ppc ask delegate), to hand over what you read');
+    const data = dataOf(model);
+    const number = Math.max(0, ...data.lists.map((l) => Number(l.id.slice(4)))) + 1;
+    const list = {
+      id: `DEL-${String(number).padStart(3, '0')}`,
+      slices: go.map((e) => ({ id: e.data.id, text: textOf(e) })),
+      ...(stop ? { stop_after: stop } : {}),
+      until: dayAfter(today, lasts),
+      decided_by: name,
+      decided_on: today,
+    };
+    save(root, { ...data, lists: [...data.lists, list] });
+    ensureValid(root);
+    return { ...situation(loadValid(root)), until: list.until };
+  });
+}
+
+function change(root, edit) {
+  return transact(root, () => {
+    here(root);
+    const model = loadValid(root);
+    const list = listInForce(model) ?? fail('nothing is being built without asking you; there is no list to change');
+    const data = dataOf(model);
+    const next = edit(list, model);
+    save(root, { ...data, lists: [...data.lists.slice(0, -1), next] });
+    ensureValid(root);
+    return situation(loadValid(root)) ?? { state: 'off', line: 'From here on you are asked before each slice again.' };
+  });
+}
+
+/** Anyone: nothing more starts without being asked. The slice under way goes on. */
+export const turnOff = (root) => change(root, (list) => ({ ...list, stopped_on: todayOf() }));
+/** Anyone: the person said that something is wrong. */
+export const hold = (root) => change(root, (list) => ({ ...list, held_on: todayOf() }));
+
+/** HUMAN ONLY: they looked at these, which have to be all that wait, and it goes on. */
+export function goOn(root, ids, { by } = {}) {
+  const name = byName(by);
+  return change(root, (list, model) => {
+    const waiting = situation(model).waiting.map((s) => s.id);
+    const missing = waiting.filter((id) => !ids.includes(id));
+    if (missing.length) fail(`${missing.join(', ')} also ${missing.length === 1 ? 'waits' : 'wait'} for you to look: ask again (ppc ask delegate)`);
+    const extra = ids.find((id) => !waiting.includes(id));
+    if (extra) fail(`${extra} does not wait for a look`);
+    for (const id of ids) {
+      editFrontmatter(root, model.slices.find((s) => s.data.id === id).file, (doc) => {
+        doc.set('glanced_by', name);
+        doc.set('glanced_on', todayOf());
+        doc.delete('glance_skipped');
+      });
+    }
+    const { held_on: _, ...rest } = list;
+    return rest;
+  });
+}
+
+/** Being offered it is a person's choice; no longer being offered it is anyone's to write. */
+export function setOffer(root, value, { by } = {}) {
+  if (!['on', 'off'].includes(value)) fail('--offer on, or --offer off');
+  return transact(root, () => {
+    here(root);
+    const model = loadValid(root);
+    const on = value === 'on';
+    const { offer_set_by: _, ...data } = dataOf(model);
+    if (data.offer !== on || on) save(root, { offer: on, ...(on ? { offer_set_by: byName(by) } : {}), lists: data.lists });
+    ensureValid(root);
+    return { offer: on };
+  });
+}
+
+export { covers };

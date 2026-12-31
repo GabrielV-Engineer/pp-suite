@@ -49,6 +49,7 @@ export function loadProject(root) {
     standards: null,
     tools: null,
     parallel: null,
+    autonomy: null,
     ui: null,
     uiFiles: {},
   };
@@ -137,6 +138,15 @@ export function loadProject(root) {
       model.parallel = { file: '.sddpp/parallel.yaml', data: parseYaml(read('.sddpp/parallel.yaml')) };
     } catch (e) {
       fail('.sddpp/parallel.yaml', `invalid YAML: ${e.message}`);
+    }
+  }
+
+  // The lists of slices a person let start without being asked before each one (ppc delegate). No file asks about every slice.
+  if (existsSync(join(root, '.sddpp/autonomy.yaml'))) {
+    try {
+      model.autonomy = { file: '.sddpp/autonomy.yaml', data: parseYaml(read('.sddpp/autonomy.yaml')) };
+    } catch (e) {
+      fail('.sddpp/autonomy.yaml', `invalid YAML: ${e.message}`);
     }
   }
 
