@@ -13,6 +13,7 @@ import { KEEP_REFS } from './standards.mjs';
 
 export class InstallError extends Error {}
 import { codeChanged, copyDir, copyReady, PIN_FILE, readPin } from './pin.mjs';
+import { testsInCi, testsWorkflow } from './citests.mjs';
 const fail = (message) => {
   throw new InstallError(message);
 };
@@ -407,6 +408,10 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate ${ci.project} and ppc check-git ${ci.project} on every push` });
     }
   }
+  const tests = ci && testsInCi(root, ci.host);
+  if (tests?.state === 'there') steps.push({ id: 'ci-tests', title: `The CI runs the project's tests (${tests.path}); it is never overwritten`, target: join(root, tests.path), content: '', mode: 0o644, done: true });
+  if (tests?.state === 'missing') steps.push({ id: 'ci-tests', title: `Write the CI workflow ${tests.path}, which runs the project's tests on every push: ${[tests.install, tests.test].filter(Boolean).join(' && ')}`, target: tests.target, content: testsWorkflow({ ...tests, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+  if (tests?.state === 'by-hand') add({ id: 'ci-tests', label: 'the CI runs the project\'s tests', status: 'missing', found: `${tests.path} runs none`, fix: tests.fix });
   const pinned = pinPlan(root, { suite, probe, home, update });
   if (pinned.check) add(pinned.check);
   if (pinned.blocked) blocked.push(pinned.blocked);
@@ -599,6 +604,9 @@ export function ciWarning(root) {
   const text = readFileSync(file, 'utf8');
   if (!ci.runsPpc(text)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate ${ci.project}\` and \`ppc check-git ${ci.project}\` with the whole git history.`;
   if (adoptedChoice(root, 'git') === 'branch-per-slice-squash' && !text.includes(`${KEEP_REFS}/`)) return `pp-suite WARNING: slices are squashed, and ${ci.path} does not fetch the commits their audits name, so ppc check-git fails there (C01), and ppc init never overwrites it. Add this line before check-git: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'`;
+  const tests = testsInCi(root, ci.host);
+  if (tests?.state === 'missing') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them. Run \`ppc init --apply --update\`, which writes ${tests.path} once, and commit it as its own chore commit.`;
+  if (tests?.state === 'by-hand') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them: ${tests.fix}.`;
   return '';
 }
 
