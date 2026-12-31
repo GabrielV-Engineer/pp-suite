@@ -96,6 +96,9 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 - `finish` writes `closed_on`, the day the slice closed (a slice closed before this field existed has none).
 - `approve-red` writes `red_approved_at`, the commit whose tests the person approved; `C06` compares the end of the slice with it, so a
   later commit made as red does not move that baseline.
+- `change-tests` writes `tests_changes`, one entry each time a person sent the red tests back or reopened approved ones: the commit (`at`), the
+  phase, the approval it took back (`approved_at`), what to change in their words (`reason`) and who (`tests_changed_by`). It removes
+  `red_approved_by` and `red_approved_at`, so the slice cannot close until the tests are approved again, and `C06` counts from that approval.
 - `start` writes `started_at`, the commit the slice began at; `C08` compares the design there with the design at the slice's end, and
   `stop` removes it (a slice started before this field existed has none, and is checked on its listed commits only).
 - A closed slice may carry `glanced_by` and `glanced_on`: a person looked at what it built, as a user would meet it (the
@@ -294,7 +297,7 @@ of the repository the project lives in, for every slice that has an audit:
 
 - every listed commit exists (`C01`);
 - a `green`, `refactor` or `structural` commit changes no test file (`C02`): tests are locked after the red
-  phase, refactoring included. If a test has to change, the red phase reopens;
+  phase, refactoring included. If a test has to change, a person reopens the red phase (`ppc change-tests`);
 - a `red` commit changes no production code (`C03`);
 - `production_lines` and `test_lines` equal the lines added plus deleted, in hand-written production code and
   in test files, across the listed commits; renames count as a delete plus an add and binary files as zero

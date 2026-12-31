@@ -16,8 +16,8 @@ $ARGUMENTS
   test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
   to follow: never copy its text into the repository, a commit or an audit.
 - Behavior does not change. The proof is that **the existing tests pass, untouched**. A guard blocks editing
-  them. If a test has to change, the behavior is changing: stop and tell the human, who can reopen a red phase
-  in a new slice.
+  them. If a test has to change, the behavior is changing: stop and tell the person. In a refactor slice that is work for a new slice;
+  in a work slice they can reopen its tests (`ppc ask <id> --change-tests "<what is wrong and what it should say>"`).
 - **Paying test debt is the exception.** When every debt entry the slice pays is of kind `test` (a test that is missing,
   such as one that opens the real app), `ppc start` opens the tests (`tests_open` in `.sddpp/active.json`): add the tests
   the entries describe, and check each one fails when the behavior it guards is broken (undo the fix, then restore it).
