@@ -185,7 +185,9 @@ Seven tools are read the same way, so another needs one file and one case, not a
 **Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
 `gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). So was Sentry: `sentry` 4.9.0 against a trial project with invented errors, in the states new, regressed and archived, a list that was cut, a project that
 does not exist and nobody signed in. Its versions too: a new error tied to the version and slice that brought it, before and after going back (the releases
-were written by hand in a copy, and nothing was deployed). Escalating was not seen, and that account could also write: reading with `--read-only` is not tried.
+were written by hand in a copy, and nothing was deployed). That account could also write.
+On 2026-12-31 it was read again after `sentry auth login --read-only`: `ppc incidents` listed the 28 open errors, escalating among them, with the versions of the 20 most
+frequent, and Sentry refused a change asked with the same sign-in (tried on an issue that does not exist).
 
 **The other five (2026-12-31).** Chosen because they are what teams report using most beside those two; no account of theirs was used.
 
