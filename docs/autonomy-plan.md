@@ -58,7 +58,7 @@ how many chats there will be and the most they may spend.
 > **Build these 4 slices without asking you before each one?**
 > - **Yes, and stop after each one.** You look at it before the next one starts
 > - **Yes, and stop when 2 wait for you to look.** Fewer interruptions; 2 can be built before you see them
-> - **Yes, without stopping until the end.** All 4 can be built before you look at any
+> - **Yes, without stopping until the end.** All 4 can be built before you look at any: if the first goes wrong, the rest are built on it
 > - **No, keep asking me.** Everything stays as it is now
 
 Another number goes in "Other", and the question comes back with it, as `ppc ask cost` does today.

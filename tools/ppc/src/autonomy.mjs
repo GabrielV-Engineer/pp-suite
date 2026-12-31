@@ -277,7 +277,7 @@ export function askList(root, model, ids, { stopAfter, days = DAYS } = {}) {
   const stop = (k) => (k === 1
     ? option('Yes, and stop after each one', `ppc delegate ${names} --stop-after 1${tail}`, 'You look at it before the next one starts')
     : option(`Yes, and stop when ${k} wait for you to look`, `ppc delegate ${names} --stop-after ${k}${tail}`, `Fewer interruptions; ${k} can be built before you see them`));
-  const free = option('Yes, without stopping until the end', `ppc delegate ${names} --no-stop${tail}`, `All ${n} can be built before you look at any`);
+  const free = option('Yes, without stopping until the end', `ppc delegate ${names} --no-stop${tail}`, `All ${n} can be built before you look at any: if the first goes wrong, the rest are built on it`);
   const last = model.autonomy?.data?.lists?.at?.(-1);
   const usual = stopAfter ?? last?.stop_after;
   // the number they named, or the one of the last time, goes first; the panel holds four options

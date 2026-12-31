@@ -29,7 +29,7 @@ test('the question explains itself: what goes unasked, what does not, and each s
   const { question, options } = q.questions[0];
   assert.equal(question, 'Build these 3 slices without asking you before each one?');
   assert.deepEqual(options.map((o) => o.label.split(' — ')[0]), ['Yes, and stop after each one', 'Yes, and stop when 2 wait for you to look', 'Yes, without stopping until the end', 'No, keep asking me']);
-  assert.match(options[2].description, /All 3 can be built before you look at any/);
+  assert.match(options[2].description, /All 3 can be built before you look at any: if the first goes wrong, the rest are built on it/);
   for (const id of ALL) {
     assert.ok(q.explain.includes(p.slice(id).title), id);
     assert.ok(options[0].label.includes(id));
