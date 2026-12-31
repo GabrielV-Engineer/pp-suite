@@ -12,6 +12,7 @@ import { askFor } from './decisions.mjs';
 import { toSettle } from './autonomy.mjs';
 import { ASKED, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
 import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs';
+import { mutationDue, setupDue } from './mutationchoice.mjs';
 import { pendingGlances } from './glance.mjs';
 import { openReviews, pendingReviews } from './review.mjs';
 import { pendingOutside } from './guide.mjs';
@@ -259,6 +260,11 @@ function stepsOf(model, subjects, errors, facts) {
     .filter((x) => x.decision === 'later' && triggerFired(x.trigger, model.blueprint?.data, model.facts ?? {}))
     .map((x) => ({ who: 'human', what: `The ${x.id} standard waited until ${TRIGGERS[x.trigger]}, and that has happened: decide it again`, command: `ppc decide-standard ${x.id} ...`, decision: { type: 'standard', id: x.id } }));
   if (slices.length) waiting.push(...(undecidedStandards.length ? [decideStandards] : []), ...dueAgain);
+  // Mutation testing (docs/mutation-testing.md): asked once a high-risk slice is ahead, and set up after the yes. Never a blocker.
+  const risky = mutationDue(model);
+  if (risky) waiting.push({ who: 'human', what: `${risky.id} "${risky.title}" is high risk: decide whether this project checks that its tests would notice a fault (mutation testing); it holds nothing up`, command: 'ppc ask mutation', decision: { type: 'standard', id: 'mutation' } });
+  const unready = setupDue(model, facts);
+  if (unready) waiting.push({ who: 'agent', what: `The person said yes to mutation testing and it has not worked here yet: install and set up the tool before ${unready.id} closes, then see that it works (\`ppc mutation --check\`)`, command: 'ppc mutation --setup' });
   // The tools (docs/tools.md): the roles that slices ahead call for and nobody decided are ONE item, asked in one question (a project with no
   // tools file hears it too: nothing else tells it the feature exists, and "none is needed" is one click). A deferred role whose trigger
   // happened is asked again on its own. Never a blocker.

@@ -370,9 +370,10 @@ is like any other. It changes two questions and blocks nothing:
 
 - **At the approval**, when the slice would follow the light cycle, the same question offers strict (recommended) and light. `ppc approve <id> --mode
   <light|strict>` writes the one they pick.
-- **Before the close**, `ppc ask <id> --mutation` offers mutation testing, with the reason and how long the last run took. It is not offered when the
-  project has a mutation gate, which runs by itself, nor when ppc cannot run it (today it needs JavaScript or TypeScript, and Stryker in the project); then
-  it says so. `ppc finish` records the score of the last `ppc mutation --slice <id>` if nothing but the project's records changed since, and says when
+- **Before the close**, mutation testing. The project decides once, with `ppc ask mutation` (the optional standard `mutation`): `ppc next` asks when the
+  first high-risk slice is planned. After a yes it runs without another question; with nothing decided, `ppc ask <id> --mutation` offers it for that
+  slice, with the reason and how long the last run took; after a no it is not brought up. It is not offered when the project has a mutation gate,
+  which runs by itself, nor when ppc cannot run it; then it says so. `ppc finish` records the score of the last `ppc mutation --slice <id>` if nothing but the project's records changed since, and says when
   there was no such run. The last run is kept in git's own folder.
 
 No rule checks that a slice that touches money says so.
@@ -411,13 +412,14 @@ run the tests, and names the question that records the command. `check-git` does
 
 ### Mutation gate (optional)
 
-If the blueprint sets `budgets.min_mutation_score`, `ppc finish` runs mutation testing (Stryker) on the
+If the blueprint sets `budgets.min_mutation_score`, `ppc finish` runs [mutation testing](mutation-testing.md) on the
 production files the slice's commits changed, and records the score in the audit. A lower score is refused,
 with the surviving mutants listed, unless a human records `mutation_override_reason` (`M01` checks the
 result later). The score is measured by `ppc`; the caller cannot supply it. Without the setting, the score
 stays `null`, unless a person had it measured before the close ([high-risk slices](#high-risk-slices)). `ppc mutation (--files a,b | --slice SL-NNN)` runs the same measure on demand and prints the
-score and the survivors without changing the project. The project needs `@stryker-mutator/core` installed and
-a `stryker.config.json`; the setup that was run against the demo is in [mutation testing](mutation-testing.md).
+score and the survivors without changing the project. A tool that is there and
+does not finish refuses the close, and so does a missing Stryker; for a language whose tool is not in the project, the close goes on and its
+audit gets a deviation that says it was not measured. What each language needs is in [mutation testing](mutation-testing.md).
 
 What counts as a test file is defined once, by [`test-path-cases.json`](../contract/v0.1/test-path-cases.json);
 the Python guard and `ppc` are both tested against it.
@@ -426,7 +428,7 @@ the Python guard and `ppc` are both tested against it.
 
 - That `tests_added` is true, and that a stored `mutation_score` is the one the tool would give today:
   `finish` measures it, but `check-git` does not re-run mutation testing (it takes minutes), so an audit edited
-  by hand could claim a better score. Only the JavaScript and TypeScript tooling (Stryker) is supported.
+  by hand could claim a better score. With `close-ci` the CI measures it again and shows both scores.
 - That an approval was given by a real person: `approved_by` is a name, not a signature.
 - That the commits listed in an audit are *all* the commits of the slice. `C06` and `C07` read the tests and the
   `test` script across the whole range, and `C10` finds a commit named for the slice that the audit left out; a commit with

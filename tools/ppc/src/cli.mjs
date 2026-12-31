@@ -19,6 +19,9 @@ import { renderAdditions } from './additions.mjs';
 import { SURFACES, renderRubric } from './rubric.mjs';
 import { ROLES, renderTools, renderHave, checkTools, renderChecks } from './tools.mjs';
 import { readInventory, hasTool } from './inventory.mjs';
+import { checkSetup, renderCheck, renderSetup, toolsNeeded } from './mutationsetup.mjs';
+import { globsOf, mutationCommand } from './mutationchoice.mjs';
+import { heldBy, putBack } from './mutators/keep.mjs';
 import { BY_ID as STANDARD_IDS, recommend, renderStandards, projectFacts } from './standards.mjs';
 import { otherWorktrees } from './worktrees.mjs';
 import { renderDecision, linksFrom, askFor, askSecret, redCommitFiles, DecisionError, AUDIT_INPUT } from './decisions.mjs';
@@ -207,6 +210,15 @@ const USAGE = `ppc — pp-suite contract tool
     ppc finish <slice> --audit <file.json> [--budget-reason <text>] [--mutation-reason <text>] [--tests-reason <text>] [dir]
                                          close the slice; the diff size is measured from git, and the files it changed are printed as links.
                                          The reason flags record an exception: HUMAN ONLY
+    ppc ask mutation [--command <command>] [dir]
+                                         the panel question that turns mutation testing on or off for the high-risk slices of the project (optional;
+                                         docs/mutation-testing.md); with --command, the one that registers a command of the project
+    ppc decide-standard mutation (--adopt close|close-ci [--command <command>] | --command <command>|none | --later --trigger high_risk_slice | --not-needed --reason <why>) [--by <name>] [dir]
+                                         HUMAN ONLY: record that answer
+    ppc mutation --setup [dir]           what to install and write so the project can be measured, for its languages; ppc installs nothing
+    ppc mutation --check [--files a,b] [dir]
+                                         see that it works, with a small real run
+    ppc mutation --restore [dir]         put the files back as they were, after a run that was cut
     ppc mutation (--files a,b | --slice <id>) [dir]
                                          run mutation testing and print the score and the surviving mutants; with --slice, the close records
                                          the score if nothing changed since
@@ -290,10 +302,10 @@ const OPTIONS = {
   pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--stop-after', '--days', '--offer', '--code-scanner', '--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--mutation', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
-  rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--code-scanner', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
+  rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--code-scanner', '--command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], 'change-tests': ['--reason', '--by'], refactor: [],
-  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason', '--tests-reason'], mutation: ['--files', '--slice'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], incidents: ['--json', '--from', '--record', '--lesson', '--gap', '--with', '--component', '--title', '--cost', '--why'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
+  keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason', '--tests-reason'], mutation: ['--files', '--slice', '--setup', '--check', '--restore'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], incidents: ['--json', '--from', '--record', '--lesson', '--gap', '--with', '--component', '--title', '--cost', '--why'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
   constitution: ['--check'], session: ['--compact'], contract: [], init: ['--apply', '--copy', '--shim', '--update', '--allow-untested', '--specify'],
   practices: ['--for', '--json', '--default', '--where'],
   prompt: ['--task', '--stdout', '--force'], status: [],
@@ -668,7 +680,7 @@ switch (command) {
     let question;
     try {
       if (FOLDER.includes(id) && options.has('command') && commandProblem(options.get('command'))) throw new DecisionError(`--command: ${commandProblem(options.get('command'))}`);
-      question = id === 'secret' ? askSecret(options.get('secret'), options.get('reason')) : FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { codeScanner: options.get('code-scanner'), mutation: flags.has('--mutation'), noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
+      question = id === 'secret' ? askSecret(options.get('secret'), options.get('reason')) : FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { command: options.get('command'), codeScanner: options.get('code-scanner'), mutation: flags.has('--mutation'), noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);
@@ -834,7 +846,7 @@ switch (command) {
       const other = positionals.find((p) => p !== id);
       if (other && !existsSync(resolve(other))) throw new LifecycleError(`unknown standard ${other}; the standards are ${[...STANDARD_IDS.keys()].join(', ')}`);
       const root = resolve(other ?? '.');
-      return decideStandard(root, id, { acceptRecommended: flags.has('--accept-recommended'), by: options.get('by') ?? gitUserName(root), codeScanner: options.get('code-scanner'), adopt: options.get('adopt'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools')?.split(',').map((t) => t.trim()).filter(Boolean), addTool: options.get('add-tool'), measureNone: flags.has('--measure-none'), deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts'), later: flags.has('--later'), trigger: options.get('trigger'), notNeeded: flags.has('--not-needed'), reason: options.get('reason') });
+      return decideStandard(root, id, { acceptRecommended: flags.has('--accept-recommended'), by: options.get('by') ?? gitUserName(root), codeScanner: options.get('code-scanner'), command: options.get('command'), adopt: options.get('adopt'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools')?.split(',').map((t) => t.trim()).filter(Boolean), addTool: options.get('add-tool'), measureNone: flags.has('--measure-none'), deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts'), later: flags.has('--later'), trigger: options.get('trigger'), notNeeded: flags.has('--not-needed'), reason: options.get('reason') });
     });
     break;
   case 'tools': {
@@ -978,6 +990,28 @@ switch (command) {
     }
     break;
   case 'mutation':
+    if (flags.has('--restore')) {
+      const back = putBack(dirAt(0));
+      console.log(!back ? 'No mutation run was cut here: there is nothing to put back.' : back.files.length ? `Put back as before that run: ${back.files.join(', ')}. What they had is in ${back.found}` : 'The files are as they were before that run.');
+      break;
+    }
+    if (flags.has('--setup') || flags.has('--check')) {
+      const root = dirAt(0);
+      const model = loadProject(root);
+      if (flags.has('--setup')) {
+        process.stdout.write(renderSetup(root, toolsNeeded(root, globsOf(model)), { command: mutationCommand(model) }));
+        break;
+      }
+      const held = heldBy(root);
+      if (held) {
+        console.error(held);
+        process.exit(1);
+      }
+      const done = checkSetup(root, { files: options.get('files')?.split(',').filter(Boolean), command: mutationCommand(model), globs: globsOf(model) });
+      process.stdout.write(renderCheck(done));
+      if (!done.ok) process.exitCode = 1;
+      break;
+    }
     transition(() => mutate(dirAt(0), { files: options.get('files')?.split(',').filter(Boolean), slice: options.get('slice') }));
     break;
   // both run a command of the project: a person picks them in the panel (`ppc ask deploy`, `ppc ask rollback`)
