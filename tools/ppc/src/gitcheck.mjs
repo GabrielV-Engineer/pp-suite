@@ -2,8 +2,9 @@ import { parse } from 'yaml';
 import { claimedGlobs, generatedGlobs, isGeneratedPath, isTestPath, testGlobs } from './testpaths.mjs';
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
-import { KEEP_REFS } from './standards.mjs';
+import { KEEP_REFS, sliceBranch } from './standards.mjs';
 import { allPaths, changes, git, isBookkeeping, measure, projectPaths, resolve } from './gitmeasure.mjs';
+import { mainBranch } from './worktrees.mjs';
 
 export { isBookkeeping, measure };
 
@@ -267,8 +268,11 @@ function changedByOthers(root, from, to, path, { audited, settled }) {
   const commits = (...args) => git(root, ['rev-list', ...args]).split('\n').filter(Boolean);
   const touched = commits('--full-history', '--no-merges', `${from}..${to}`, '--', `:(literal)${path}`);
   if (!touched.length || touched.some((sha) => !audited.has(sha))) return false;
-  return commits('--merges', `${from}..${to}`).filter((sha) => !settled.some((s) => isAncestor(root, sha, s.approved) && !isAncestor(root, sha, s.start))).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(literal)${path}`]).trim());
+  return commits('--merges', `${from}..${to}`).filter((sha) => !approvedWith(root, sha, settled)).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(literal)${path}`]).trim());
 }
+
+/** Whether a merge was in when a person approved the tests of one of those strict slices, and not before that slice began. */
+const approvedWith = (root, merge, settled) => settled.some((s) => isAncestor(root, merge, s.approved) && !isAncestor(root, merge, s.start));
 
 /** What the other closed slices answer for: the commits their audits list, and from where to where a person approved the tests of the strict ones. */
 function answeredElsewhere(model, root, id) {
@@ -290,14 +294,105 @@ function lockedChanged(model, root, s, approved, tip) {
   const start = s.started_at ? resolve(root, s.started_at) : null;
   if (!changed.length || !start || !isAncestor(root, start, approved)) return changed;
   const others = answeredElsewhere(model, root, s.id);
-  const own = new Set(testPathsChanged(root, start, approved, ...globs).filter((p) => !changedByOthers(root, start, approved, p, others)));
+  const own = new Set(ownTests(model, root, start, approved, others));
   return changed.filter((p) => own.has(p) || !changedByOthers(root, approved, tip, p, others));
+}
+
+/** The test files the slice itself wrote before the person approved them. */
+function ownTests(model, root, start, approved, others) {
+  return testPathsChanged(root, start, approved, generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data)).filter((p) => !changedByOthers(root, start, approved, p, others));
 }
 
 /** The same for a closed slice at the commit its folder is on: what changed after the close is in no audit, so C06 does not see it. */
 export function changedSinceApproval(model, root, s) {
   const approved = s.red_approved_at && resolve(root, s.red_approved_at);
-  return approved && isAncestor(root, approved, 'HEAD') ? lockedChanged(model, root, s, approved, 'HEAD') : [];
+  if (!approved || !isAncestor(root, approved, 'HEAD')) return [];
+  return [...new Set([...lockedChanged(model, root, s, approved, 'HEAD'), ...(changedAfterClose(model, root, s)?.files ?? [])])];
+}
+
+/** What to ask the person to have changed in tests that are not the approved ones any more. It goes in a shell command, between double quotes. */
+export function testsToKeep(files, branch = 'the main branch') {
+  const names = files.slice(0, 3).filter((f) => /^[\w./@+-]{1,120}$/.test(f)).join(', ') || 'its approved tests';
+  return `${names}: bring ${branch} in, keep what each slice tests, and have the result approved again`;
+}
+
+const listed = (root, ...args) => {
+  try {
+    return git(root, args).split('\n').filter(Boolean);
+  } catch {
+    return [];
+  }
+};
+/** The id of a file at a revision or a tree, or null when it is not there. */
+const blobAt = (root, rev, path) => listed(root, 'rev-parse', '--verify', '--quiet', `${rev}:./${path}`)[0] ?? null;
+
+/** Whether a person or a chat, and not git, decided what a merge left in a file: a conflict, or a result git alone would not give. */
+function settledByHand(root, merge, path) {
+  const [, ...parents] = git(root, ['rev-list', '--parents', '-1', merge]).trim().split(' ');
+  const [now, ...before] = [merge, ...parents].map((rev) => blobAt(root, rev, path));
+  if (before.every((blob) => blob === now)) return false;
+  let out;
+  try {
+    out = git(root, ['merge-tree', '--write-tree', '--name-only', '-z', ...parents]);
+  } catch (error) {
+    // 1 is a conflict; anything else, a git older than 2.38 or a merge of three: only a result unlike every parent can be told
+    if (error.status !== 1 || !error.stdout) return !before.includes(now);
+    out = error.stdout;
+  }
+  return blobAt(root, out.split('\0')[0], path) !== now; // in a conflict, git's own result is the file with its marks
+}
+
+/**
+ * Where the work of a closed slice ends: the last commit of its branch, or the merge that brought it to the main branch. { end, joined }, or
+ * null when the history does not say, as after a squash, or when it was built on the main branch itself.
+ */
+function whereItEnds(root, id, tip) {
+  const branch = sliceBranch(id);
+  const local = mainBranch(root);
+  // a clone made by CI has no local main branch
+  const main = [...(local ? [`refs/heads/${local}`, `refs/remotes/origin/${local}`] : []), 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/remotes/origin/master']
+    .find((ref) => listed(root, 'rev-parse', '--verify', '--quiet', ref).length && isAncestor(root, tip, ref));
+  const refs = (...args) => listed(root, 'for-each-ref', '--format=%(refname)', ...args, 'refs/heads', 'refs/remotes').filter((ref) => !ref.startsWith('refs/remotes/pull/'));
+  const ofSlice = (ref) => ref === `refs/heads/${branch}` || /^refs\/remotes\/[^/]+\/(.*)$/.exec(ref)?.[1] === branch;
+  const onBranch = currentBranch(root) === branch || (!currentBranch(root) && refs('--points-at', 'HEAD').some(ofSlice));
+  if (!main && onBranch) return { end: headSha(root), joined: false };
+  const line = main ?? 'HEAD';
+  // the first commit of the main line that has the slice, when it came with a merge
+  const has = new Set(listed(root, 'rev-list', '--ancestry-path', `${tip}..${line}`));
+  const join = listed(root, 'rev-list', '--first-parent', '--reverse', `${tip}..${line}`).find((sha) => has.has(sha));
+  if (!join) return null;
+  // a pull request is tested in a merge that no branch has yet
+  if (!isAncestor(root, tip, `${join}^1`)) return { end: join, joined: Boolean(main) || refs('--contains', join).length > 0 };
+  // the main branch moved forward to the slice's branch, with no merge of its own
+  const end = refs('--contains', tip).filter(ofSlice).find((ref) => isAncestor(root, ref, line));
+  return end ? { end: resolve(root, git(root, ['rev-parse', end]).trim()), joined: true } : null;
+}
+
+/**
+ * C17: the approved tests of a closed strict slice that somebody changed on its way to the main branch: a merge settled by hand, or a commit
+ * no slice answers for. { files, joined }, or null. C06 reads up to the close, and no audit has what comes after it. What git merges alone is
+ * left out: each side of it was approved or audited where it was written.
+ */
+function changedAfterClose(model, root, s, named = commitsBySlice(root)) {
+  if (s.status !== 'done' || !s.audit || !s.started_at || !s.red_approved_at) return null;
+  const [start, approved] = [s.started_at, s.red_approved_at].map((sha) => resolve(root, sha));
+  const last = latestOf(root, s.audit.commits.map((c) => resolve(root, String(c.sha))).filter(Boolean));
+  if (!start || !approved || !last || !isAncestor(root, last, 'HEAD') || !isAncestor(root, approved, 'HEAD')) return null;
+  const from = isAncestor(root, last, approved) ? approved : last;
+  const place = whereItEnds(root, s.id, from);
+  if (!place) return null;
+  const { end, joined } = place;
+  const after = (...args) => listed(root, 'rev-list', '--ancestry-path', ...args);
+  const merges = after('--merges', `${from}..${end}`);
+  const others = answeredElsewhere(model, root, s.id);
+  const answered = new Set([...others.audited, ...[...named.values()].flat()]); // C10 sees to it that a commit named for a slice is in its audit
+  const files = ownTests(model, root, start, approved, others).filter((path) => {
+    const now = blobAt(root, end, path);
+    if (joined && blobAt(root, 'HEAD', path) !== now) return false; // it changed again since
+    if (now !== blobAt(root, approved, path) && after('--no-merges', '--full-history', `${from}..${end}`, '--', `:(literal)${path}`).some((sha) => !answered.has(sha))) return true;
+    return merges.some((sha) => !approvedWith(root, sha, others.settled) && settledByHand(root, sha, path));
+  });
+  return files.length ? { files, joined } : null;
 }
 
 /** The `test` script of package.json at a revision; undefined when there is no readable package.json. */
@@ -461,6 +556,13 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
       }
     }
     if (first.red && first.green && !isAncestor(root, first.red, first.green)) add('C05', file, `${s.id}: the red commit ${first.red.slice(0, 7)} is not an ancestor of the green commit ${first.green.slice(0, 7)}`);
+  }
+  for (const { file, data: s } of model.slices) {
+    const { files, joined } = changedAfterClose(model, root, s, named) ?? {};
+    if (!files) continue;
+    const what = `${s.id}: ${files.join(', ')} changed after the slice closed, in a merge settled by hand or a commit no slice answers for, and nobody approved the result`;
+    if (joined) add('C17', file, `${what}. It is already in main: read what those tests check now, and put right what is wrong in a new slice`, 'warning');
+    else add('C17', file, `${what}. A person decides: on the branch ${sliceBranch(s.id)}, ppc ask ${s.id} --change-tests "${testsToKeep(files)}"`);
   }
   out.push(...blueprintChanges(model, root));
   out.push(...unsignedRereads(model, root));

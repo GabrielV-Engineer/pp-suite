@@ -251,6 +251,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `C14` | error | Once a slice has started (the earliest `started_at`), a commit changes `.architect/blueprint.yaml` without raising its `revision`, or raises it with nothing a person decided behind it: a change request `accepted` or `applied`, with `decided_by`, opened at the revision before, or at an earlier one if no earlier commit had marked it applied, and each request stands behind one revision only; or a cut in `additions.yaml` (`decision: cut`, `decided_by`) that the commit carried out. `ppc start` refuses a slice while this fires, and `ppc finish` refuses a close. Read along the first parent; nothing for projects whose slices have no `started_at`. |
 | `C15` | error | A commit moves an existing slice to a newer `blueprint_revision` without the signature `ppc reread` writes for that revision (`reread_by`, `reread_revision`). A slice is known by its id, whatever its file is called. Putting the old revision back, or signing, settles it. Read along the first parent, from the commit that added `.sddpp/ppc-version`; nothing for projects without that file. |
 | `C16` | error | A commit named `chore(SL-…): close slice` says a slice is closed, and its record says it is not (`ppc finish` refused, or never ran). Read against the record as it is now: closing the slice settles it, without rewriting history. Not reported for a dropped slice, nor for one whose tests a person reopened after that commit. (`ppc check-git`) |
+| `C17` | error / warning | The approved tests of a closed strict slice changed on its way to the main branch: in a merge settled by hand (a conflict, or a result git alone would not give), or in a commit no slice answers for. An error while the slice is not in the main branch, where `ppc change-tests` reopens it; a warning once it is there, until the file changes again. What git merges alone is left out, and so is a merge that was in when the person approved the tests of a strict slice. Only the tests the slice itself wrote before its approval. Not read after a squash, nor for a slice built on the main branch itself. (`ppc check-git`) |
 | `A01` | error / warning | An ADR lacks a required section (error when accepted, warning otherwise). |
 | `W01` | warning | A work slice does not state what it leaves out of scope. |
 | `W02` | warning | Evidence has expired and must be re-checked. |
@@ -318,6 +319,8 @@ of the repository the project lives in, for every slice that has an audit:
 - no test file and no `test` script in `package.json` changed between the approved red commit and the end of the slice, whether
   or not the audit lists the commit (`C06`, `C07`); for the test files, what other closed slices' audits account for is left out, except on
   the tests the slice itself had approved;
+- after a strict slice closes, no merge settled by hand and no loose commit changes its approved tests before it reaches the main branch
+  (`C17`), whoever joins it: `ppc parallel finish`, a person, or a pull request;
 - a listed commit changes nothing under `.architect/`, and the design at the end of the slice is the design at `started_at` unless a
   change request raised its revision (`C08`); no listed commit changes a file of a component the slice does not list (`C09`, when
   components declare `paths`);
