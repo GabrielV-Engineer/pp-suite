@@ -65,6 +65,7 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
    and say how many are left. For one that looks like a known entry on another line, ask first whether it is the same.
    - **Fix it:** go to step 7. - **Live with it** or **It is not a fault:** it is not brought up again. - **Not yet:** it is not asked again for a day; `/pp` still names it.
 7. **What is to be fixed** goes to `/pp-plan DEBT-…`, with all the ids chosen: a `fix` slice whose first test fails the way service does. One cause, one slice.
+   They already said to fix it, so its approval is one question with the slice's: `ppc ask <slice> --pays DEBT-…`.
    For one that came back, the test has to fail where the earlier one passed. From there it is an ordinary slice, and it reaches people with `/pp-release`.
 8. **Learn from what is already fixed**, one incident at a time, when the practice says (by default what was urgent or came back: `LEARN` lists those). Tell the person
    the times `ppc` prints, as facts and with nobody to blame. Then find what would have warned of it before a person met it, and say which it is, with what shows it:

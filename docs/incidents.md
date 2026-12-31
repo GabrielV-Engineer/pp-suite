@@ -90,7 +90,7 @@ what joins them and proposes one entry (`ppc incidents --record INC-… --with I
 
 | Answer | What happens |
 |---|---|
-| **Fix it** | `/pp-plan` makes a `fix` slice whose first test fails as service does. It goes through the usual cycle and reaches people with `/pp-release` |
+| **Fix it** | `/pp-plan` makes a `fix` slice whose first test fails as service does. You approve the slice and the debt it pays in one question. It goes through the usual cycle and reaches people with `/pp-release` |
 | **Live with it** | Recorded with its reason; not brought up again |
 | **It is not a fault** | Recorded as dropped; not brought up again |
 | **Not yet** | Not asked again for a day. `/pp` still names it, with what waiting costs, and `ppc ask DEBT-…` decides it before |

@@ -54,3 +54,21 @@ export function testsOpen(model, s) {
   const entries = new Map(model.debt.flatMap((d) => d.data.entries ?? []).map((e) => [e.id, e]));
   return s.pays.every((id) => entries.get(id)?.kind === 'test');
 }
+
+/**
+ * The debt a slice is approved with (`--pays DEBT-A,DEBT-B`): `{ entries }`, or `{ problem }` when one cannot be paid by it. Proposed or open
+ * debt only: approving the slice says yes to both, so what a person already decided otherwise is not reopened.
+ */
+export function paysWith(model, slice, list) {
+  const ids = [...new Set(String(list).split(',').map((x) => x.trim()).filter(Boolean))];
+  if (!ids.length) return { problem: '--pays: name the debt entries the slice pays (DEBT-…, separated by commas)' };
+  const all = model.debt.flatMap((d) => d.data.entries);
+  const entries = [];
+  for (const id of ids) {
+    const debt = all.find((e) => e.id === id);
+    const problem = !debt ? `unknown debt ${id}` : !['proposed', 'open'].includes(debt.status) ? `${id} is ${debt.status}; only a proposed or open entry can be approved with a slice` : payProblem(slice, debt);
+    if (problem) return { problem: `--pays: ${problem}` };
+    entries.push(debt);
+  }
+  return { entries };
+}
