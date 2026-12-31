@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { payProblem, paysWith, screenApproved, redrawFirst } from './policy.mjs';
+import { CYCLE_TYPES, modeOf, payProblem, paysWith, riskOf, screenApproved, redrawFirst } from './policy.mjs';
+import { hasStryker, howLong, lastRun, sliceProductionFiles } from './mutation.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
-import { allPaths } from './gitmeasure.mjs';
+import { allPaths, sliceCommits } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
-import { testGlobs, isTestPath } from './testpaths.mjs';
+import { generatedGlobs, testGlobs, isTestPath } from './testpaths.mjs';
 import { SURFACES, surfacesFor } from './rubric.mjs';
 import { stepsFor } from './steps.mjs';
 import { maturityReport } from './maturity.mjs';
@@ -106,6 +107,7 @@ function sliceCard(model, entry, { redFiles, auditInput, changes } = {}) {
   const s = entry.data;
   const red = s.status === 'in_progress' && s.phase === 'red';
   const out = [`${s.id}  ${s.title}`, row('Kind', `${s.type}${s.mode ? `, ${s.mode} cycle` : ''}`)];
+  if (s.risk) out.push(row('High risk', riskOf(s)));
   const does = section(entry.body, 'Behavior');
   if (does) out.push(row('Does', oneLine(does)));
   const not = section(entry.body, 'Out of scope');
@@ -501,7 +503,7 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
   if (tool === undefined) {
     const now = stands ? ` Now: ${toolWords(stands)} (deciding again keeps this in its history).` : '';
     const k = role.known;
-    const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
+    const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${k.about ? ` ${k.about}` : ''}${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
     const use = k ? [choose(`Use ${k.name}`, `ppc decide-tool ${id} --adopt ${k.name} --kind ${k.kind} --source ${k.source} --pinned ${k.pinned}`, `Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for ${role.title.toLowerCase()} will name it`)] : [];
     return { questions: [{ question: `${role.title}: does this project need a tool for it?${now}${known} To use ${k ? 'another' : 'one'}, choose Other and name it; the agent then puts it here to confirm.`, header, multiSelect: false, options: [
       ...use,
@@ -635,10 +637,56 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
+/**
+ * The ways to approve a slice to start. A high-risk one that would follow the light cycle offers both, strict first: the risk is approved
+ * with the slice, in the same question, and which cycle it follows is the person's.
+ */
+function startsOf(model, slice, words, flags, description) {
+  if (!slice.risk || !CYCLE_TYPES.includes(slice.type) || modeOf(model.blueprint?.data, slice) === 'strict') return [choose(words, `ppc approve ${slice.id}${flags}`, description)];
+  return [
+    choose(`${words}, strict cycle (recommended)`, `ppc approve ${slice.id}${flags} --mode strict`, `${description}. You approve its tests before the code is written, and they are locked while it is`),
+    choose(`${words}, light cycle`, `ppc approve ${slice.id}${flags} --mode light`, `${description}. Tests and code are written together, and you are not asked about the tests`),
+  ];
+}
+const riskWords = (slice) => (slice.risk ? ` It is planned as high risk (${riskOf(slice)}).` : '');
+
+/** The question that offers mutation testing before a high-risk slice closes. It never holds the close up. */
+function askMutation(model, slice) {
+  if (!slice) throw new DecisionError('--mutation goes with a slice: ppc ask SL-… --mutation');
+  if (slice.status !== 'in_progress' || slice.phase === 'red') return null;
+  if (!slice.risk) throw new DecisionError(`${slice.id} is not planned as high risk, so it is not offered; to run it anyway: ppc mutation --slice ${slice.id}`);
+  const bp = model.blueprint?.data;
+  if (bp?.budgets?.min_mutation_score !== undefined) throw new DecisionError('this project has a mutation gate (budgets.min_mutation_score): ppc finish runs it by itself');
+  const files = sliceProductionFiles(model.root, sliceCommits(model.root, slice).map((sha) => ({ sha })), generatedGlobs(bp), testGlobs(bp));
+  if (!files.length) throw new DecisionError(`${slice.id} has no committed JavaScript or TypeScript file, the only code ppc can mutate today. Say so in the audit: how much its tests notice is not known`);
+  if (!hasStryker(model.root)) throw new DecisionError('Stryker (@stryker-mutator/core) is not in this project, and ppc does not install it. Say so in the audit: how much its tests notice is not known');
+  const last = lastRun(model.root);
+  const time = last ? `The last time it took ${howLong(last.seconds)} for ${last.files} file${last.files === 1 ? '' : 's'}.` : 'It has not run here yet, so how long it takes is not known: it runs the tests many times, and may take many minutes.';
+  return { questions: [{ question: `${slice.id} "${slice.title}" is high risk (${riskOf(slice)}). Before it closes, check that its tests would notice a fault? Mutation testing puts small faults in its ${files.length} file${files.length === 1 ? '' : 's'}, one at a time, and says which ones no test notices. ${time}`, header: 'Mutation', multiSelect: false, options: [
+    choose('Yes, run it', `ppc mutation --slice ${slice.id}`, 'What no test notices is told to you in plain words, to add a test or leave it as debt'),
+    { label: 'No, close without it', description: 'The slice closes the same, and its audit has no mutation score' },
+  ] }] };
+}
+
+/** The question that turns the scanner of the code on: what it sends, what it does with what it finds, and what it does not do. */
+function askCodeScanner(model, name) {
+  if (name !== 'semgrep') throw new DecisionError('--code-scanner: semgrep is the one there is');
+  const own = standardsOf(model).find((x) => x.id === 'security');
+  if (own?.decision !== 'adopt') throw new DecisionError('--code-scanner: security is not adopted yet; decide it first (ppc ask security)');
+  if (own.code_scanner) return null;
+  return { questions: [{ question: 'Have the CI look for faults in the project\'s own code with Semgrep? It reads the code by fixed rules, in the CI only, and takes a few minutes of it at each push. Its rules come from semgrep.dev at each run, under their own licence; the code is not sent. It never stops anything: what is new is put to you, and it is wrong at times.', header: 'Semgrep', multiSelect: false, options: [
+    choose('Yes, turn it on', 'ppc decide-standard security --code-scanner semgrep', 'Recorded with your name; ppc init then writes its workflow'),
+    { label: 'No', description: 'Nothing changes; secrets, dependencies and the review of each slice go on as they are' }] }] };
+}
+
+function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
+  if (codeScanner !== undefined) {
+    if (id !== 'security') throw new DecisionError('--code-scanner goes with security: ppc ask security --code-scanner semgrep');
+    return askCodeScanner(model, codeScanner);
+  }
   if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
@@ -655,6 +703,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     return { questions: [{ question: `The design changed after ${behind.length} slice${behind.length === 1 ? ' was' : 's were'} planned (${behind.map((s) => s.id).join(', ')}). Did you read what changed, and do they still fit?`, header: 'Design', multiSelect: false, options: [choose('Yes, I read it', `ppc reread ${behind.map((s) => s.id).join(' ')}`, 'The slices count as planned against the current design, and the warning goes away'), ...SAY_NO] }] };
   }
   const slice = model.slices.find((s) => s.data.id === id)?.data;
+  if (mutation) return askMutation(model, slice);
   if ([budgetReason, mutationReason, testsReason].some((x) => x !== undefined)) {
     // An exception to a rule is recorded by `ppc finish`; the reason is the one the agent proposes and the person sees in full.
     const flags = carried('--budget-reason', budgetReason) + carried('--mutation-reason', mutationReason) + carried('--tests-reason', testsReason);
@@ -697,10 +746,10 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       const { problem, entries } = paysWith(model, slice, pays);
       if (problem) throw new DecisionError(problem);
       const them = entries.map((e) => `${e.id} "${e.title}"`).join(' and ');
-      return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}`, header: 'Slice', multiSelect: false, options: [
-        choose('Yes, approve both', `ppc approve ${id} --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
+      return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}${riskWords(slice)}`, header: 'Slice', multiSelect: false, options: [
+        ...startsOf(model, slice, 'Yes, approve both', ` --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
     }
-    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}`, header: 'Slice', multiSelect: false, options: [choose('Yes, approve it', `ppc approve ${id}`, 'It becomes ready, and the build can start'), ...SAY_NO] }] };
+    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}${riskWords(slice)}`, header: 'Slice', multiSelect: false, options: [...startsOf(model, slice, 'Yes, approve it', '', 'It becomes ready, and the build can start'), ...SAY_NO] }] };
   }
   if (slice?.status === 'done' && !slice.glanced_by) {
     return { questions: [{ question: `Did you look at what ${id} "${slice.title}" built, as a user would meet it?`, header: 'Glance', multiSelect: false, options: [
