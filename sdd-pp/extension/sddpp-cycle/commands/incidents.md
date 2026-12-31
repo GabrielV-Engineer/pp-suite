@@ -38,8 +38,14 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
 1. **Read.** Run `ppc incidents`.
    - It says that no command lists them: look in the project for one (its scripts, its README). If there is one that only reads and prints what `ppc`
      expects, say what it does and put it to the person: `ppc ask production --errors "<command>"`, then run `ppc constitution`.
-     If they use Sentry or Grafana, `ppc` reads their official command lines: `--errors "sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json"`,
-     `--alerts "gcx alert rules list --limit 0 -o json"`. Do not install a tool or sign in for them: say what is missing and how to sign in only to read.
+     `ppc` reads these tools by itself. Propose the ones they use, in one command; several go in the same field, separated by ` ;; `:
+     - `--errors`: Sentry `sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json`; Datadog `pup --read-only error-tracking issues search --persona BACKEND --from 7d --limit 100`.
+     - `--alerts`: Grafana `gcx alert rules list --limit 0 -o json`; Datadog `pup --read-only monitors list --limit 1000`; Prometheus `curl -sf 'http://<host>:9090/api/v1/rules?type=alert'`;
+       Alertmanager `amtool alert query --active --silenced -o json`; CloudWatch `aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json`;
+       PagerDuty `curl -gsf -K <file> 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'`;
+       Elastic `curl -sf -K <file> 'https://<kibana>/api/alerting/rules/_find?per_page=100'`.
+     The file of `curl -K` holds the key: the person writes it, outside the repository. Never ask for the key, read that file or print it.
+     Do not install a tool or sign in for them: say what is missing and how to sign in only to read.
      If it is another service the person has connected (a monitoring MCP server, `gh issue list`), read it from there, only reading, group the
      same ones, write `{ "signals": [...], "total": <how many the service had> }` to a file outside the repository, with a `ref` that has no personal data
      and does not change from day to day, and run `ppc incidents --from <file>`. If there is neither, say so and offer to plan a slice that adds the command.

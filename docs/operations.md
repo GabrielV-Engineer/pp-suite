@@ -110,5 +110,5 @@ found cases the first two versions left wrong.
 
 ## What followed
 
-The pull request and its CI, then the deploy, are in pp-suite. Incidents were built, tried blind and found
-[no better than a plain request](incidents-trial.md#result), so they are not, and are being designed again. After a deploy, `/pp-release` reads the errors.
+The pull request and its CI, then the deploy, are in pp-suite. [Incidents](incidents.md) are too: a first design was tried blind and found
+[no better than a plain request](incidents-trial.md#result), and the second was approved after a [rehearsal](incident-cycle-trial.md#result-of-the-rehearsal).

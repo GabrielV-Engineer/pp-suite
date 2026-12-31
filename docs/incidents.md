@@ -24,21 +24,42 @@ personal data. `versions` are the commits it was seen in; without them pp-suite 
 
 ## From a monitoring tool
 
-There are two commands, so errors and alerts can come from different tools:
+There are two commands, one for errors and one for alerts, and each can be up to six, separated by ` ;; `: a team rarely has everything in one tool.
 
 ```bash
 ppc ask production --errors "sentry issue list acme/shop --query is:unresolved --limit 100 --fresh --json" \
-                   --alerts "gcx alert rules list --limit 0 -o json"
+                   --alerts "gcx alert rules list --limit 0 -o json ;; amtool alert query --active --silenced -o json"
 ```
 
-`ppc` recognizes what the official command lines of Sentry (`sentry`) and Grafana (`gcx`) print, and reads it by code. pp-suite keeps no key:
-each tool signs in by itself, and reading is enough.
+`ppc` recognizes what these tools print and reads it by code. pp-suite keeps no key: each tool signs in by itself, and reading is enough.
 
-| Tool | Sign in only to read | What one entry is |
+| Tool | Command (`--errors` or `--alerts`) | Sign in only to read |
 |---|---|---|
-| Sentry | `sentry auth login --read-only` | An issue. Its short id is the `ref`; Sentry's own state (new, escalating, regressed, archived, resolved) is shown |
-| Grafana | A service account with the Viewer role | An alert rule that fires, with how many series fire. The rule and not each series, because labels can change from day to day |
-| Any other | As that tool says | The list above, with `kind` (`error` or `alert`), `state`, `title`, `users`, `value`, `severity` and `runbook` when they are known |
+| Sentry | errors: `sentry issue list <org>/<project> --query is:unresolved --limit 100 --fresh --json` | `sentry auth login --read-only` |
+| Datadog, errors | errors: `pup --read-only error-tracking issues search --persona BACKEND --from 7d --limit 100` (`BROWSER`, `MOBILE` or `ALL` instead) | `pup auth login`, scope `error_tracking_read` |
+| Datadog, monitors | alerts: `pup --read-only monitors list --limit 1000` | The same, scope `monitors_read` |
+| Grafana | alerts: `gcx alert rules list --limit 0 -o json` | A service account with the Viewer role |
+| Prometheus | alerts: `curl -sf 'http://<host>:9090/api/v1/rules?type=alert'` | Usually none; else, in a file for `curl -K` |
+| Alertmanager | alerts: `amtool alert query --active --silenced -o json`, with its address in `amtool`'s own settings | The same |
+| PagerDuty | alerts: `curl -gsf -K <file> 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'` | A read-only API key, in the file |
+| CloudWatch | alerts: `aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json` | A role that can only `cloudwatch:DescribeAlarms` |
+| Elastic | alerts: `curl -sf -K <file> 'https://<kibana>/api/alerting/rules/_find?per_page=100'` | An API key that can only read rules, in the file |
+| Any other | The list above, with `kind` (`error` or `alert`), `state`, `title`, `users`, `value`, `severity` and `runbook` when they are known | As that tool says |
+
+**The file of `curl -K`** holds the header with the key (`header = "Authorization: Token token=…"` for PagerDuty, `header = "Authorization: ApiKey …"` for Elastic).
+Keep it outside the repository, readable only by you: `ppc` refuses a command with a key in it.
+
+What one entry is, in each tool:
+
+| Tool | One entry | Its `ref` |
+|---|---|---|
+| Sentry, Datadog errors | An issue. The tool's own state is shown | Its id |
+| Datadog monitors, CloudWatch, Elastic | A monitor, an alarm or a rule that fires. An alarm of CloudWatch that only adds or takes away machines is left out: it fires in normal life | Its id, or the region and the name. Never the number of the account |
+| Grafana, Prometheus, Alertmanager | A rule that fires, with how many series. The rule and not each series, because labels can change from day to day | The rule's id in Grafana, its name in the others |
+| PagerDuty | The open incidents of one service with the same title, apart from its numbers. PagerDuty opens another each time the same alert fires | The service and a code made from the title |
+
+**One tool can repeat another.** A rule of Prometheus and its alert in Alertmanager are one entry, and a silence there makes it known. PagerDuty repeats what
+others send it, and `ppc` cannot tell by itself: it says that they began at about the same time.
 
 **A tool with no such command line.** Claude reads it with what you connected (an MCP server, for example), writes
 `{ "signals": [...], "total": <how many the tool had> }` to a file and runs `ppc incidents --from <file>`. A `total` that does not match is told, because a model
@@ -46,7 +67,16 @@ that copies a list can lose an entry.
 
 **What cannot be seen is told first**, and never reads as "nothing fails": a source that did not answer, a list that was cut, a rule that is paused, has no
 data or could not be evaluated. `gcx` gives 50 groups of rules unless it is told `--limit 0`, and does not say that it cut the rest: with exactly 50, `ppc` does.
-`sentry` can answer with a list it saved before, without the latest errors, unless it is told `--fresh`; `ppc` says so when the command lacks it.
+`sentry` can answer with a list it saved before, without the latest errors, unless it is told `--fresh`; `ppc` says so when the command lacks it. Every tool hides something:
+
+| Tool | What it does not say, and `ppc` does |
+|---|---|
+| Datadog | It gives 10 errors, or 200 monitors, unless `--limit` says more; it looks at the last day only without `--from`; it prints nothing at all when it finds nothing |
+| Alertmanager | It leaves out what is silenced without `--silenced` |
+| PagerDuty | It looks at the last month only without `date_range=all`, and gives 100 at most |
+| CloudWatch | It gives only metric alarms without `--alarm-types` |
+| Elastic | A rule that is disabled is in the list like the others |
+| Any with alerts | No rule at all is told: it means that nobody watches |
 
 ## What it tells apart
 
@@ -57,7 +87,7 @@ By code, not by the model:
 | **CAME BACK** | The slice that fixed it is in a version where it was seen again. Without versions: it was seen after that fix went into service. With no decision of yours: the tool says it regressed | Yes, first |
 | **NEW** | Nobody decided anything about that `ref`. It says since which version, and which slices went in with it | Yes |
 | **WAITS** | Proposed, and not decided yet | It is already in `/pp` |
-| **KNOWN** | Open debt, or something you chose to live with or dropped. With no decision of yours: archived or resolved in the tool | No, but if the tool says it is escalating, it is told |
+| **KNOWN** | Open debt, or something you chose to live with or dropped. With no decision of yours: archived, resolved or silenced in the tool | No, but if the tool says it is escalating, it is told |
 | **FIXED** | Seen only in versions before its fix | No |
 
 An error on another line of a known one is shown as new, with what it looks like: hiding it could hide another fault.
@@ -70,6 +100,9 @@ Sentry gives nine versions at most; `ppc` does not call an error fixed because a
 or a tag of git: `4846982`, `shop@4846982`, `shop@1.4.0`.
 
 When no version is known, `ppc` compares the time it began with the times of the releases, and says that it is by the time. It is a hint and not a proof.
+
+`pup error-tracking issues search` gives an id and how many times, and nothing else. In the same way, `ppc` asks `pup error-tracking issues get <issue>` for what the error is, its state
+and the versions of its first and last time. It does not know the ones between them, so it does not call such an error fixed by its versions.
 
 ## Stop it first
 
@@ -118,6 +151,17 @@ entry of debt whose origin is the incident (`ppc incidents --lesson DEBT-…`), 
 
 What is urgent, whether a used up error budget holds new slices, and when and where a lesson is written are in the `incidents` [practice](practices.md). `ppc` does not measure an error budget.
 
+## To add a tool
+
+Seven tools are read the same way, so another needs one file and one case, not a new design:
+
+1. **Read what it prints in its own source or schema**, not in an example. Look for what it hides: its default limit, its default dates, which states it leaves out, and what it prints
+   when there is nothing. That is where a tool misleads, and it was different in every one.
+2. **Choose the `ref`**: what stays the same when the fault comes back tomorrow, with no personal data, no number of an account and no long number.
+3. **Write its case first** in `tools/ppc/test/sources.test.mjs`: one thing failing, and the command its guide names. The tests that every source owes run over it.
+4. **Write `tools/ppc/src/sources/<tool>.mjs`** and add it to `index.mjs`, which says what each part is: `name`, `reads`, `signals`, and when needed `warns`, `empty` and `detail`.
+5. **Run the real tool** against something it accepts, and write below what was seen and what was only read.
+
 ## Limits
 
 - **It sees only what the source sees.** A wrong result that raises no error is not in it.
@@ -128,9 +172,23 @@ What is urgent, whether a used up error budget holds new slices, and when and wh
 - One alert rule is one incident. If you live with it and later it fires for another page, it still reads as known: how many series fire is shown.
 - Signals can be joined only when the incident is recorded, not later.
 - A look in the first five minutes of a version does not count as having looked at it: `/pp` asks for another.
+- **Prometheus does not say that a rule has no data.** If what it measures disappears, the rule reads as right. A rule with `absent()` tells it.
+- CloudWatch is read in one region and one account for each command.
+- A PagerDuty title that changes in more than its numbers is another entry.
 - The day of the last look is kept in git's folder, on each machine.
 
 **Status (2026-12-30).** Built, with tests, in a draft. Seen in the sessions of a [trial](incidents-trial.md#result) with the project's own command. Grafana was read for real:
 `gcx` 1.12.0 with a Viewer account, against a throwaway Grafana 13.4.1 with five invented rules (firing, quiet, no data, error, paused). So was Sentry: `sentry` 4.9.0 against a trial project with invented errors, in the states new, regressed and archived, a list that was cut, a project that
 does not exist and nobody signed in. Its versions too: a new error tied to the version and slice that brought it, before and after going back (the releases
-were written by hand in a copy, and nothing was deployed). Escalating was not seen, and that account could also write: reading with `--read-only` is not tried. No session has used either.
+were written by hand in a copy, and nothing was deployed). Escalating was not seen, and that account could also write: reading with `--read-only` is not tried.
+
+**The other five (2026-12-31).** Chosen because they are what teams report using most beside those two; no account of theirs was used.
+
+| Tool | What was tried | What was only read |
+|---|---|---|
+| Prometheus, Alertmanager | The real programs, with a rule that fires, one that cannot be evaluated and one that is silenced | A list cut by `groupNextToken` |
+| Datadog | The real `pup` 3.4.0 against a local server that answered as Datadog's schema says | Datadog itself, signing in, and the states of an error |
+| CloudWatch | The real `aws` against `moto`, which imitates AWS | AWS itself, composite and log alarms |
+| PagerDuty, Elastic | The command, with the real `curl` against a local server that answered as their schema says | The services themselves, and their keys |
+
+The seven commands were read in one look, in 2.4 seconds. No session of Claude has used any of them yet.
