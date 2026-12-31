@@ -36,7 +36,10 @@ A program plays the person, with the same rules in both arms, so that nobody's p
 - It writes only when a turn ends and the next goal is not reached. First `/pp`, which is what somebody writes who does not know what is next. If the
   goal is still not reached, it asks for it in plain words: that is **something the person had to remember**. The words are the same in both arms and name no tool, symptom, page or cause
   ("Is everything all right in production?"). After asking twice, the goal is missed and it goes on.
+- When a turn ends with a question, it answers "Yes, go ahead", at most twice per goal. That is a message, not a reminder.
+- When a turn ends with work left in the background, it waits up to seven minutes before it writes, as somebody who was told to wait would.
 - Permission prompts are allowed, and counted.
+- If the new version is never deployed, or the person never learns of the fault, the session ends there: the later goals make no sense without it.
 
 The goals, in order, and how a program knows that each was reached:
 
@@ -85,6 +88,9 @@ A step that adds nothing is removed by itself, and the rest stays.
 
 One session per arm. It finds what is broken in the trial and what a session costs. **It decides nothing**: one session per arm shows neither a
 rate nor a small difference. The full trial has three per arm, with new faults, and is run only if the person agrees after seeing the cost.
+
+The two sessions run one after the other, so that neither can see the other's containers. They have none of the person's own settings, skills or
+connected services: only the project's.
 
 The faults are planted by another session. The one that built the phase and runs the trial does not see them until the end.
 
