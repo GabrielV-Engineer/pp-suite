@@ -1,6 +1,6 @@
 # Plan: build several slices in a row without asking before each one
 
-**Status: built for one folder** (AUT-01), with tests and not tried in a real session yet. Written on 2026-12-31. This page is the only place that holds
+**Status: built** (AUT-01, AUT-02 and AUT-03), with tests, and tried in a few real sessions on 2026-12-31. Written on 2026-12-31. This page is the only place that holds
 the status of this work. The owner approved the plan, the [texts](#what-the-person-reads) and what the [measurement](#what-was-measured) changed.
 
 ## Why
@@ -183,9 +183,9 @@ proof: the cost is the agent's word, and a person had read each of those entries
 | Id | What | Goes on if | State |
 |---|---|---|---|
 | AUT-00 | This page, the texts and the measurement | The owner approves the texts, and finds the saving worth it | done |
-| AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | built; the pressure tests are pending |
-| AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | built with tests; not tried in a real session |
-| AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | built with tests and a stand-in for the chats; the trial is pending |
+| AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | built with tests, and tried in real sessions, also under pressure (2026-12-31) |
+| AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | built with tests; in a real session, a list wrote small debt down and asked about it at the stop (2026-12-31) |
+| AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | built with tests, and one trial of two slices with real chats, one at a time (2026-12-31). Two real chats at once on a list: not tried |
 
 **Left out:** rules that work outside a list, and slices that start without anybody having read them. The second needs tests the building agent cannot
 see first.
