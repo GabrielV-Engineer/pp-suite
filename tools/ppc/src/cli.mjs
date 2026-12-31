@@ -89,10 +89,11 @@ const USAGE = `ppc — pp-suite contract tool
     ppc apply-change <CR-ID> [dir]       mark it applied, once the design revision has risen and the constitution follows it
 
   Slice cycle (each step changes the project or nothing at all)
-    ppc approve [<id>] [--by <name>] [--accept <reason> | --drop [--reason <why>] | --pay-in <slice> | --red <commit> | --pays <debts>] [dir]
+    ppc approve [<id>] [--by <name>] [--accept <reason> | --drop [--reason <why>] | --pay-in <slice> | --red <commit> | --pays <debts>] [--mode light|strict] [dir]
                                          HUMAN ONLY: approve a slice to start, its red tests, a screen's mockup (SCR-…), or decide a debt entry; with no id,
                                          the one decision that is waiting; --pay-in approves debt into the slice that pays it; --pays, a slice
-                                         with the debt it pays (DEBT-A,DEBT-B), in one step; --red, the red tests as they
+                                         with the debt it pays (DEBT-A,DEBT-B), in one step; --mode, the cycle a slice
+                                         follows, chosen as it is approved; --red, the red tests as they
                                          were at that commit.
                                          --by defaults to the git user.name
     ppc show <id> | reread | standards [dir]
@@ -141,6 +142,7 @@ const USAGE = `ppc — pp-suite contract tool
                                          HUMAN ONLY: say someone other than the builder tried it (--skip: it will not happen); never holds anything up
     ppc reread (--all | SL-001 ...) [--by <name>] [dir]
                                          HUMAN ONLY: say you read what changed in the design since the slices were planned (clears W03)
+    ppc ask <slice> --mutation [dir]     offer mutation testing before a high-risk slice closes; it never holds the close up
     ppc ask experience --no-measure   the question that decides no command measures the quality targets
     ppc ask <id> [--budget-reason <why>] [--mutation-reason <why>] [--tests-reason <why>] [--pay-in <slice>] [--pays <debts>] [--details <text>] [dir]
                                          the question for the panel that decides it: the option that approves ends with the exact
@@ -195,7 +197,8 @@ const USAGE = `ppc — pp-suite contract tool
                                          close the slice; the diff size is measured from git, and the files it changed are printed as links.
                                          The reason flags record an exception: HUMAN ONLY
     ppc mutation (--files a,b | --slice <id>) [dir]
-                                         run mutation testing and print the score and the surviving mutants
+                                         run mutation testing and print the score and the surviving mutants; with --slice, the close records
+                                         the score if nothing changed since
     ppc prompt [<slice>] [--task red|green|refactor|audit|explore] [--stdout] [--force] [dir]
                                          write the system, negative and (when it applies) design prompt for one task
                                          under .sddpp/prompts/; without a slice or task, the one in progress
@@ -261,8 +264,8 @@ const VALUE_OPTIONS = new Set(['--since', '--main', '--pre-push', '--secret', '-
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   secrets: ['--since', '--main', '--pre-push'], dependencies: [], 'allow-secret': ['--reason', '--by'],
-  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red'],
-  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
+  rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red', '--mode'],
+  pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--mutation', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
   rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
@@ -522,7 +525,7 @@ switch (command) {
     const isId = (p) => /^(SL|DEBT|CR|[A-Z]+)-/.test(p) && !p.includes('/');
     const id = positionals.find(isId);
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
-    transition(() => approve(root, id, { by: options.get('by') ?? gitUserName(root), accept: options.get('accept'), drop: flags.has('--drop'), reason: options.get('reason'), payIn: options.get('pay-in'), pays: options.get('pays'), mockup: options.get('mockup'), red: options.get('red') }));
+    transition(() => approve(root, id, { by: options.get('by') ?? gitUserName(root), accept: options.get('accept'), drop: flags.has('--drop'), reason: options.get('reason'), payIn: options.get('pay-in'), pays: options.get('pays'), mockup: options.get('mockup'), red: options.get('red'), mode: options.get('mode') }));
     break;
   }
   case 'show': {
@@ -571,7 +574,7 @@ switch (command) {
     let question;
     try {
       if (FOLDER.includes(id) && options.has('command') && commandProblem(options.get('command'))) throw new DecisionError(`--command: ${commandProblem(options.get('command'))}`);
-      question = id === 'secret' ? askSecret(options.get('secret'), options.get('reason')) : FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
+      question = id === 'secret' ? askSecret(options.get('secret'), options.get('reason')) : FOLDER.includes(id) ? askFolder(id, options.get('command') ?? { install: installFromLocks, test: testFromPackage }[id]?.(root) ?? null) : id === 'cost' ? askCost(options.get('cost')) : id === 'pace' ? askPace(root) : id === 'inbox' ? (flags.has('--all') ? askAll(root) : askInbox(loadProject(root))) : id ? askFor(loadProject(root), id, { mutation: flags.has('--mutation'), noMeasure: flags.has('--no-measure'), redFiles: redCommitFiles(root, id), redHead: shortHead(root), budgetReason: options.get('budget-reason'), mutationReason: options.get('mutation-reason'), testsReason: options.get('tests-reason'), payIn: options.get('pay-in'), pays: options.get('pays'), addComponent: options.get('add-component'), changeTests: options.get('change-tests'), details: options.get('details'), measure: options.get('measure'), tools: options.get('tools'), addTool: options.get('add-tool'), tool: named, kind: options.get('kind'), source: options.get('source'), pinned: options.get('pinned'), access: options.get('access'), accessReason: options.get('access-reason'), installed, use: options.get('use'), inventory, check: options.get('check-command'), knownInstalled, deploy: options.get('deploy'), verify: options.get('verify'), rollback: options.get('rollback'), ready: options.get('ready'), errors: options.get('errors'), alerts: options.get('alerts') }) : null;
     } catch (error) {
       if (!(error instanceof DecisionError)) throw error;
       console.error(error.message);

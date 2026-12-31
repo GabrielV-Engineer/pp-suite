@@ -97,6 +97,15 @@ a command to type in a terminal. Instead:
    console error is a fault to fix before closing. With no capture tool, open the app, say what you saw, and give the reason
    in `no_screenshots_reason`. The first real project's interface failed at start-up for 23 slices because every test used
    a double that was always ready.
+   **Would the tests notice?** If the slice's card says "High risk", run `ppc ask <id> --mutation` once its code and tests are committed
+   and before step 4, and ask that question. If it says there is nothing it can run on, say in a deviation that how much the tests notice
+   is not known, and go on: never install Stryker yourself. It never holds the close up, so where nobody is there to answer (a chat that
+   works alone), do not leave the question: go on, and `ppc finish` says it was not run. When it ran, do not show the list of mutants:
+   say each gap as what could go wrong unseen ("no test notices if the discount is taken twice"), leaving out the changes that alter
+   nothing a person could see. For each gap, add the test, or propose debt of kind `test` (step 4). In the light cycle, add it in a
+   `build(<id>)` commit; in the strict cycle the tests are locked, so it is debt, or `ppc ask <id> --change-tests "<what they miss>"`.
+   After a test or a line of code changes, the score no longer says anything of what closes: run `ppc mutation --slice <id>` again for
+   `ppc finish` to record it.
 4. **Debt.** For every shortcut, compromise or known weakness you introduced or noticed, add an entry to
    the debt register `.sddpp/debt.yaml` (create it with `entries:` if it does not exist). Name the owning component in
    `component:`, and use the next free id for it (`DEBT-<code>-NNN`, the code is in `.architect/blueprint.yaml`; when

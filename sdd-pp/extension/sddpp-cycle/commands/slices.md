@@ -59,6 +59,20 @@ first; do not run those, and do not write `spec.md`, `plan.md` or `tasks.md`.
   budget, split by behavior before showing the list: `ppc validate` warns on it (`B02`), and the slice card and its
   approval say so to the person. If it cannot be split without leaving a half nobody can see working, say so in the list:
   the person decides, before approving it, knowing its close will need an exception. At most 5 acceptance criteria per slice.
+- **Say which slices are high risk, and why.** A slice whose fault would hurt someone more than the others gets
+  `risk: { of: [<what>], reason: "<what goes wrong for someone>" }`, with `of` from `money`, `permissions`, `personal-data`,
+  `data-loss` (it deletes or overwrites what cannot be made again) and `calculations` (a number people act on: a dose, a tax, a grade).
+  The reason names the harm, in the person's words: "a card charged twice", not "touches payments". Mark it for what this slice does,
+  not for the subject of the product: a page that lists the invoices of a payments product moves no money. If nearly every slice ends
+  up marked, the mark says nothing: keep the ones whose fault you could not undo. Show the mark and its reason in the list; the person
+  approves it with the slice, and there is no separate question. `ppc ask` then recommends the strict cycle for it, and `/pp-audit`
+  offers mutation testing before it closes.
+- **A slice that shows or changes what belongs to a user gets a permission criterion**: someone who is signed in and is not its
+  owner asks for it and does not get it. Write it with two named people and one thing, so its test can be written from it: "Given an
+  order of Luis, when Ana asks for it by its address, then she is told it does not exist and nothing of it is shown". Cover each way in
+  this slice adds (read, change, delete, a list, a file), in one criterion when they share the check. Without it, tests that all sign in as the
+  owner pass while anyone can read everyone's data. It does not apply when the design has one user, or data that is public by design:
+  say which when you leave it out. If the design does not say who may see what, that is a change request, not a guess.
 - **Every capability gets a slice, and every quality attribute is referenced by one** that delivers or checks it. Plan every
   capability, also the ones a later phase will build: a slice stays `planned` until a person approves it, so it costs nothing
   to wait, and `T06` asks only that a live slice exists. Approve and start only the ones to build now.
@@ -112,7 +126,7 @@ a command to type in a terminal. Instead:
 2. Read `.architect/blueprint.yaml`, `.architect/architecture.md` and the decisions. List `.sddpp/slices/` to see what
    exists and which ids are taken.
 3. **Show the person the list before writing any file**: a table with id, title, type, capability, components,
-   `depends_on`, why it depends (what code or data it needs from each) and why this order. Before showing it, check every
+   `depends_on`, why it depends (what code or data it needs from each), its risk with the reason when it is high, and why this order. Before showing it, check every
    row against the rules above: a capability's first slice reaches all its components or is a spike, and every dependency
    has a reason. Say what you left out and why. Ask whether to write them. Planning is where scope is set, so this is a
    decision for a person.
@@ -121,7 +135,7 @@ a command to type in a terminal. Instead:
    want to change something there, rewrite the file and ask again.
 4. When they agree, write each slice file with the frontmatter that `slice.schema.json` defines (`id`, `title`, `type`,
    `status: planned`, `blueprint_revision` = the blueprint's current `revision`, `capability`, `quality_attributes`,
-   `components`, `depends_on`, `acceptance`, and `screens` when it touches the interface), then `## Behavior` (two to
+   `components`, `depends_on`, `acceptance`, `screens` when it touches the interface, and `risk` when it is high), then `## Behavior` (two to
    four sentences) and `## Out of scope`.
 5. Run `ppc validate .` and fix every error. Read the warnings: fix the ones your files caused (a `W07` or `W08` on a
    slice you wrote is one of them), report the others.

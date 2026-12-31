@@ -5,9 +5,9 @@ import { loadProject } from './load.mjs';
 import { validateModel, designFindings } from './validate.mjs';
 import { sealBroken, sealBrokenMessage, writeSeal } from './seal.mjs';
 import { blueprintChanges, checkGit, currentBranch, dirtyDesign, dirtyPaths, headSha, isInstalledPath, latestOf, measure } from './gitcheck.mjs';
-import { git, resolve } from './gitmeasure.mjs';
-import { runMutation, sliceProductionFiles } from './mutation.mjs';
-import { modeOf, testPolicy, PAYERS, payProblem, paysWith, testsOpen } from './policy.mjs';
+import { git, isBookkeeping, resolve, sliceCommits } from './gitmeasure.mjs';
+import { keepRun, runMutation, runThatStands, sliceProductionFiles } from './mutation.mjs';
+import { modeOf, riskOf, testPolicy, PAYERS, payProblem, paysWith, testsOpen } from './policy.mjs';
 import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
@@ -231,7 +231,8 @@ export function widen(root, id, component) {
 }
 
 /** A human approves a planned slice to start. The only way a slice becomes ready. */
-export function approveSlice(root, id, by, { pays } = {}) {
+export function approveSlice(root, id, by, { pays, mode } = {}) {
+  if (mode !== undefined && !['light', 'strict'].includes(mode)) fail('--mode is light or strict: the cycle the slice follows');
   return transact(root, () => {
     if (!by || !by.trim()) fail('--by <name> is required: a human approves a slice to start');
     // a slice may already list in `pays` the debt being approved with it: that T10 error is what this resolves, as in scheduleDebt
@@ -239,6 +240,7 @@ export function approveSlice(root, id, by, { pays } = {}) {
     const model = loadValid(root, { allow: (f) => f.rule === 'T10' && named.some((d) => f.message.startsWith(`${id} pays ${d},`)) });
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     if (entry.data.status !== 'planned') fail(`${id} is ${entry.data.status}; only a planned slice can be approved`);
+    if (mode !== undefined && !WORK_TYPES.includes(entry.data.type)) fail(`${id} is a ${entry.data.type} slice, which has no light or strict cycle: approve it without --mode`);
     const { problem, entries = [] } = pays === undefined ? {} : paysWith(model, entry.data, pays);
     if (problem) fail(problem);
     const own = slicesElsewhere(root).get(id);
@@ -250,11 +252,12 @@ export function approveSlice(root, id, by, { pays } = {}) {
     editFrontmatter(root, entry.file, (doc) => {
       doc.set('status', 'ready');
       doc.set('approved_by', by.trim());
+      if (mode !== undefined) doc.set('mode', mode);
       const all = [...new Set([...(entry.data.pays ?? []), ...entries.map((e) => e.id)])];
       if (entries.length && all.length !== (entry.data.pays ?? []).length) doc.set('pays', all);
     });
     ensureValid(root);
-    return { slice: id, status: 'ready', ...(entries.length ? { pays: entries.map((e) => e.id) } : {}) };
+    return { slice: id, status: 'ready', ...(mode ? { mode } : {}), ...(entries.length ? { pays: entries.map((e) => e.id) } : {}) };
   });
 }
 
@@ -427,14 +430,17 @@ export function reread(root, { ids = [], all = false, by } = {}) {
  * progress in the red phase); a debt id decides the debt; with no id it takes the one decision `ppc next` is asking for, and
  * refuses to guess when there are several. A change request is decided with `ppc decide-change`, which needs accept or reject.
  */
-export function approve(root, id, { by, accept, drop, reason, payIn, pays, mockup, red } = {}) {
+export function approve(root, id, { by, accept, drop, reason, payIn, pays, mockup, red, mode } = {}) {
   if (!by || !by.trim()) fail('no name to record: set one with `git config user.name "<your name>"` or pass --by <name>');
   if (!id?.startsWith('SCR-') && mockup !== undefined) fail('--mockup applies to a screen: `ppc approve SCR-… --mockup <hash>`');
+  if (mode !== undefined && !id?.startsWith('SL-')) fail('--mode applies to a slice: `ppc approve SL-… --mode strict`');
+  if (mode !== undefined && red !== undefined) fail('--mode goes with approving a slice to start, not with its red tests');
   if (pays !== undefined) {
     if (!id?.startsWith('SL-')) fail('--pays applies to a slice: `ppc approve SL-… --pays DEBT-…`');
     if (red !== undefined) fail('--pays goes with approving a slice to start, not with its red tests');
-    return approveSlice(root, id, by, { pays });
+    return approveSlice(root, id, by, { pays, mode });
   }
+  if (mode !== undefined) return approveSlice(root, id, by, { mode });
   if (red !== undefined) {
     if (!id?.startsWith('SL-')) fail('--red applies to the red tests of a slice: `ppc approve SL-… --red <commit>`');
     return approveRed(root, by, { id, seen: red });
@@ -833,6 +839,7 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
     let toolsRecorded;
     let stepsRecorded = [];
     let tests;
+    let mutation;
     if (s.type === 'spike') {
       if (typeof input?.outcome !== 'string') fail('a spike needs "outcome": what it learned');
       editFrontmatter(root, entry.file, (doc) => {
@@ -875,6 +882,12 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
           const more = result.survivors.length > shown.length ? [`  ... and ${result.survivors.length - shown.length} more`] : [];
           fail(`mutation score ${mutation_score} is below the gate ${gate}. Mutants the tests did not detect:\n${[...shown, ...more].join('\n')}\nThe tests must detect them (a human decides whether to reopen the tests) or a human records mutation_override_reason.`);
         }
+      } else if (gate === undefined) {
+        // no gate: a run made before the close is recorded if it was of what closes, and a high-risk slice says when there was none
+        const run = runThatStands(root, id);
+        mutation_score = run?.score ?? null;
+        if (run) mutation = run.score === null ? 'nothing to judge in its files' : `score ${run.score}; ${run.missed} fault${run.missed === 1 ? '' : 's'} no test noticed`;
+        else if (s.risk) mutation = `not run on what closes, and this slice is high risk (${riskOf(s)}). It does not stop the close: ppc ask ${id} --mutation, before it, offers it`;
       }
       const steps = stepsAccount(model, s, readUses(root));
       stepsRecorded = steps;
@@ -934,7 +947,7 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
     const join = joinFrom(root, model.standards?.data?.standards, id);
     const merge = join && currentBranch(root) === sliceBranch(id) ? `After that commit, ppc joins it to the main branch, only if all the tests pass with the main branch in it: ${join.command}` : mergeAtFinish(model.standards?.data?.standards, s);
-    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
+    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(mutation ? { mutation } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
   });
 }
 
@@ -952,8 +965,8 @@ export function keepCommits(root, id) {
 }
 
 /**
- * Mutation-test on demand, without changing the project: either the given files, or the production
- * files of a finished slice (taken from its audit commits).
+ * Mutation-test on demand, without changing the project: either the given files, or the production files of a slice, from its audit's
+ * commits once it is closed and from those that carry its id until then. How it went is kept in git's folder for the close.
  */
 export function mutate(root, { files, slice } = {}, mutationRunner) {
   if (files && slice) fail('give --files or --slice, not both');
@@ -962,10 +975,16 @@ export function mutate(root, { files, slice } = {}, mutationRunner) {
   if (slice) {
     const model = loadProject(root);
     const entry = model.slices.find((s) => s.data.id === slice) ?? fail(`unknown slice ${slice}`);
-    if (!entry.data.audit) fail(`${slice} has no audit yet, so its files are not known; pass --files`);
-    targets = sliceProductionFiles(root, entry.data.audit.commits, generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data));
+    const commits = sliceCommits(root, entry.data).map((sha) => ({ sha }));
+    if (!commits.length) fail(`${slice} has no commits yet, so its files are not known; pass --files`);
+    targets = sliceProductionFiles(root, commits, generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data));
   }
-  return runMutation(root, targets, mutationRunner);
+  const head = dirtyPaths(root).some((p) => !isBookkeeping(p)) ? null : headSha(root);
+  const from = Date.now();
+  const result = runMutation(root, targets, mutationRunner);
+  const seconds = Math.round((Date.now() - from) / 1000);
+  if (slice && targets.length) keepRun(root, { slice, head, seconds, files: targets.length, score: result.score, missed: result.survivors.length });
+  return { ...result, seconds };
 }
 
 export function status(root) {
