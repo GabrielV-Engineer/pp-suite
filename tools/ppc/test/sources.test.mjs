@@ -8,10 +8,12 @@ import { incidents, renderIncidents } from '../src/incidents.mjs';
 import { decideStandard, LifecycleError } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
 import { askFor } from '../src/decisions.mjs';
+import { productionProblem } from '../src/standards.mjs';
 import { repo } from './helpers.mjs';
 
 // The tools a team uses together (docs/incidents.md, "From a monitoring tool"). The shapes were read on 2026-12-31 in each tool's own source
-// or published schema: DataDog/pup, prometheus/prometheus, prometheus/alertmanager, PagerDuty/api-schema, boto/botocore, elastic/kibana.
+// or published schema: DataDog/pup, prometheus/prometheus, prometheus/alertmanager, PagerDuty/api-schema, boto/botocore, elastic/kibana,
+// monitoring.googleapis.com (discovery v3), oracle/oci-cli, Azure/azure-rest-api-specs, cloudflare/api-schemas, vercel/vercel.
 // Every value here is invented.
 
 const NOW = Date.parse('2026-12-31T12:00:00Z');
@@ -33,10 +35,14 @@ const alarm = (over = {}) => ({ AlarmName: 'checkout-slow', AlarmArn: 'arn:aws:c
 const cw = (...MetricAlarms) => ({ MetricAlarms, CompositeAlarms: [], LogAlarms: [] });
 const elRule = (over = {}) => ({ id: '3583a470-74f6-11ed-9801-35303b735aef', name: 'Checkout is slow', enabled: true, mute_all: false, muted_alert_ids: [], execution_status: { status: 'active', last_execution_date: SINCE }, last_run: { outcome: 'succeeded', alerts_count: { active: 2, new: 0, recovered: 0, ignored: 0 } }, ...over });
 const el = (...data) => ({ page: 1, per_page: 100, total: data.length, data });
+const gcAlert = (over = {}, policy = {}) => ({ name: 'projects/shop/alerts/9197795611871994069', state: 'OPEN', openTime: SINCE, policy: { name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', severity: 'CRITICAL', ...policy }, resource: { type: 'global', labels: { project_id: 'shop' } }, metric: { type: 'custom.googleapis.com/lat', labels: { route: '/pay' } }, ...over });
+const gcPolicy = (over = {}) => ({ name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', enabled: true, conditions: [], combiner: 'OR', ...over });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
 const PD = "curl -gsf -K ops/pd.conf 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'";
+const GC = 'gcloud monitoring alerts list --format=json --project shop';
+const GCP = 'gcloud monitoring policies list --format=json --project shop';
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -48,6 +54,7 @@ const CASES = [
   { name: 'PagerDuty', command: PD, failing: pd(pdIncident()), kind: 'alert', ref: /^pagerduty:PIJ90N7\/[0-9a-f]{8}$/ },
   { name: 'CloudWatch', command: CW, failing: cw(alarm()), kind: 'alert', ref: 'cloudwatch:us-east-1/checkout-slow' },
   { name: 'Elastic', command: "curl -sf -K ops/kibana.conf 'https://kibana.example.com/api/alerting/rules/_find?per_page=100'", failing: el(elRule()), kind: 'alert', ref: 'elastic:3583a470-74f6-11ed-9801-35303b735aef' },
+  { name: 'Google Cloud', command: GC, failing: [gcAlert()], kind: 'alert', ref: 'gcloud:shop/Checkout is slow' },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -68,12 +75,16 @@ for (const c of CASES) {
   });
 }
 
+test('every source: the commands the guide names can be registered', () => {
+  for (const c of [...CASES.map((x) => x.command), GCP]) assert.equal(productionProblem(c, 'alerts'), null, c);
+});
+
 test('every source is in the contract test above, so a new one cannot come without it', () => {
   assert.deepEqual([...new Set(CASES.map((c) => c.name))].sort(), SOURCES.map((s) => s.name).sort());
 });
 
 test('a tool that answers something else, or an error, is refused and never reads as nothing', () => {
-  for (const x of ['', 'Unauthorized', { status: 'error', errorType: 'x', error: 'y' }, { error: { message: 'No' } }, { errors: ['Forbidden'] }, { statusCode: 403 }]) assert.throws(() => read(x), LifecycleError, JSON.stringify(x));
+  for (const x of ['', 'Unauthorized', { status: 'error', errorType: 'x', error: 'y' }, { error: { message: 'No' } }, { errors: ['Forbidden'] }, { statusCode: 403 }, { success: false, errors: [{ message: 'Forbidden' }], messages: [], result: null }, { error: { code: 'AuthorizationFailed', message: 'x' } }]) assert.throws(() => read(x), LifecycleError, JSON.stringify(x));
 });
 
 // ── Datadog ──────────────────────────────────────────────────────
@@ -161,6 +172,30 @@ test('elastic: a disabled rule and one that failed are not right, a muted one is
   assert.deepEqual(list.map((e) => [e.ref, e.source_state, e.series]), [['elastic:c', 'silenced', 2]]);
   assert.match(blind.join('\n'), /"off" of Elastic is disabled[\s\S]*"bad" of Elastic could not be evaluated/);
   assert.match(read({ ...el(elRule()), total: 150 }).blind[0], /150/);
+});
+
+// ── Google Cloud ─────────────────────────────────────────────────
+
+test('google cloud: the alerts of one policy are one signal, and a closed one is over', () => {
+  const { list } = read([gcAlert(), gcAlert({ openTime: '2026-12-31T11:00:00Z' }), gcAlert({ state: 'CLOSED' }, { displayName: 'Old' })], GC);
+  assert.deepEqual(list.map((e) => [e.title, e.series, e.first_seen, e.severity]), [['Checkout is slow', 2, '2026-12-31T11:00:00.000Z', 'CRITICAL']]);
+  assert.equal(read([gcAlert({ name: 'projects/123456789012/alerts/1' })], GC).list[0].ref, 'gcloud:Checkout is slow', 'the number of a project is not written');
+});
+
+test('google cloud: gcloud cuts at a page and ends well without saying it', () => {
+  assert.match(read([gcAlert(), gcAlert()], `${GC} --page-size=2`).blind[0], /2 alerts/);
+  assert.match(read([gcAlert(), gcAlert()], `${GC} --limit 2`).blind[0], /2 alerts/);
+  assert.match(read(Array.from({ length: 1000 }, () => gcAlert()), GC).blind[0], /1000 alerts/);
+  assert.deepEqual(read([gcAlert()], `${GC} --page-size=2`).blind, []);
+});
+
+test('google cloud: no alert is nothing open; no policy, one that is off and an invalid one are not all well', () => {
+  assert.deepEqual(read([], GC), { list: [], blind: [] });
+  assert.match(read([], GCP).blind[0], /no alert policy/);
+  assert.deepEqual(read([gcPolicy()], GCP), { list: [], blind: [] });
+  const { list, blind } = read([gcPolicy({ displayName: 'Off', enabled: false }), gcPolicy({ displayName: 'Bad', validity: { code: 3, message: 'x' } })], GCP);
+  assert.deepEqual(list, []);
+  assert.match(blind.join('\n'), /"Off" of Google Cloud is disabled[\s\S]*"Bad" of Google Cloud is not valid/);
 });
 
 // ── the ones that were there ─────────────────────────────────────
