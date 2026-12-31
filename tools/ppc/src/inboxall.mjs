@@ -103,7 +103,7 @@ export function gather(root) {
 export const waitingElsewhere = (root) => gather(root).filter((i) => i.slice && i.folder !== root).length;
 
 /** A folder as an argument of a command run from `root`: '' for the same one. */
-function place(root, folder) {
+export function folderArg(root, folder) {
   const path = relative(resolve(root), folder);
   if (!path) return '';
   return /^[\w./-]+$/.test(path) ? ` ${path}` : ` "${path.replace(/["$`\\]/g, '\\$&')}"`;
@@ -111,8 +111,8 @@ function place(root, folder) {
 const name = (d) => d.id ?? d.type;
 /** The same question, with the folder in the command of each option: its answer serves there and nowhere else. */
 function forFolder(q, root, folder) {
-  const at = place(root, folder);
-  return at ? { ...q, options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${o.label.replace(`--audit ${AUDIT_INPUT}`, `--audit${place(root, join(folder, AUDIT_INPUT))}`)}${at}` } : o)) } : q;
+  const at = folderArg(root, folder);
+  return at ? { ...q, options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${o.label.replace(`--audit ${AUDIT_INPUT}`, `--audit${folderArg(root, join(folder, AUDIT_INPUT))}`)}${at}` } : o)) } : q;
 }
 /** A question asked from another folder than the one it is about (`ppc ask <slice> --change-tests ... <folder>`). */
 export const askedFrom = (asked, root, folder) => ({ ...asked, questions: asked.questions.map((q) => forFolder(q, root, folder)) });
@@ -127,7 +127,7 @@ export function askAll(root) {
     if (!asked) continue;
     askable += asked.questions.length;
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;
-    const at = place(root, folder);
+    const at = folderArg(root, folder);
     questions.push(...asked.questions.map((q) => ({ ...forFolder(q, root, folder), header: name(decision).slice(0, 12) })));
     read.push(`ppc show ${name(decision)}${at}`);
   }

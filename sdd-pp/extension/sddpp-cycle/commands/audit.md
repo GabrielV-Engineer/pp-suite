@@ -34,20 +34,26 @@ $ARGUMENTS
 - Tests are measured from git, not reported. If the slice changed no test files, `ppc finish` refuses it when the test policy
   is `required`, and otherwise proposes a debt entry of kind `test` itself: do not write that entry yourself, and do not
   claim tests that are not in the commits. A person decides on the proposal (see **When the person decides**).
-- Say what you verified and what you did not. Run the project's tests and type check before finishing; if
+- `ppc finish` runs the whole test suite itself, with the command a person recorded, and refuses to close when it does not end well.
+  Its output is in the log it names: read it and fix the cause, in the slice or outside it. Never write `suite_override_reason`
+  yourself, and never change the recorded command, a test or its setup only to make it pass. When a failure cannot be fixed in this slice,
+  propose one debt entry of kind `test` that names the failing tests and why, list it in `debt_created`, and put it to the person
+  (`ppc ask <id> --tests-reason "<the reason you propose>"`, see **When the person decides**). Their yes closes the slice and approves
+  that debt: do not ask about that entry again in step 9.
+- Say what you verified and what you did not. Run the project's type check before finishing; if
   a command is refused, write that in the deviations instead of implying it passed.
 
 ## When the person decides
 
 Approving a slice, its red tests or a screen's mockup, accepting or rejecting a change request, deciding a debt entry or a standard (security, observability, git, CI), an exception to the
-budget or the mutation score, and saying they read what changed in the design are the person's decisions. Never give them
+budget, the mutation score or tests that fail, and saying they read what changed in the design are the person's decisions. Never give them
 a command to type in a terminal. Instead:
 
 1. Run `ppc show <id>` and say in your own words what it is and what each choice means. Write every file they should
    read as a link, `[path](path)`. If the card ends with a `Map:` line, give that link and say in a line which components the
    decision touches, so they can see it there before choosing.
 2. Run `ppc ask <id>` (for an exception: `ppc ask <slice> --budget-reason "<the reason you propose>"`, or
-   `--mutation-reason`) and ask exactly that question with the AskUserQuestion tool: the same options in the same order,
+   `--mutation-reason`, `--tests-reason`) and ask exactly that question with the AskUserQuestion tool: the same options in the same order,
    without an `answers` field. You may put the words in the person's language; everything after the last ` — ` stays as
    printed. Before the panel, say in one line per option what happens if they pick it. For a debt entry that a planned
    slice touching its component should pay, add `--pay-in <that slice>`: debt left open with no slice to pay it is
@@ -151,7 +157,9 @@ a command to type in a terminal. Instead:
 
    Kinds: `red`, `green`, `refactor`, `build`, `structural`, `docs`. Do not add `mutation_score`: `ppc finish` rejects it.
 
-   Run the project's whole test suite, not only the slice's tests, and add `"suite": { "command": "<what ran it>", "failed":
+   **The tests.** `ppc pace` says whether a command for all the tests is recorded. With one, leave `suite` out: `ppc finish` runs it and
+   writes the result. Without one, put the command the project uses to the person: `ppc ask test --command "<command>"`. Only if they
+   leave it for later, run the whole suite yourself, not only the slice's tests, and add `"suite": { "command": "<what ran it>", "failed":
    <how many failed> }`. If any failed, inside the slice or not, propose a debt entry of kind `test` for them (step 4) and
    list it in `debt_created`: `ppc finish` refuses a failed suite without one, so the failure reaches the person.
 
@@ -176,10 +184,11 @@ a command to type in a terminal. Instead:
    the plan: `"debt_paid": ["DEBT-…"]` for what the commits fixed, and `"debt_unpaid": [{ "id": "DEBT-…", "reason": "<why
    not>" }]` for what they did not. A feature slice does not close without this account. What is not paid is open again,
    and `ppc next` asks the person which slice pays it now.
-7. Run `ppc finish <id> --audit .sddpp/audit-input.json`. If it refuses, read why, fix the cause and run
+7. Run `ppc finish <id> --audit .sddpp/audit-input.json`. It can take as long as the whole suite, so run it in the background, or with a
+   timeout longer than the suite takes. If it refuses, read why, fix the cause and run
    it again. It either closes the slice or changes nothing.
 8. Delete `.sddpp/audit-input.json`. Do not commit yet: the debt decided in the next step goes in the same commit.
-9. Report to the person: what shipped, the measured size, the deviations, the debt paid and not paid, and the debt proposed.
+9. Report to the person: what shipped, the measured size, the `tests` line `ppc finish` printed, the deviations, the debt paid and not paid, and the debt proposed.
    Then give them the list of files `ppc finish` printed, in your message: they do not see the command's output. Copy it as it is,
    with every link, count and `⚠`; you may put the words in their language, but do not drop, reorder or add files. If a test that
    already existed was modified or deleted, say in one line why.
@@ -197,11 +206,12 @@ a command to type in a terminal. Instead:
    slice should pay it; see **When the person decides**), and each entry left unpaid (`ppc ask DEBT-… --pay-in <slice>`).
 10. **One commit for the records.** Commit everything `ppc` left in `.sddpp/` since the last slice (approvals, the start, the
    audit, the debt decided, the map) together, as `chore(<id>): close slice`. Screenshots stay out of git (`ppc init` ignores them): never add them
-   with `-f`. An entry the person left undecided does not hold it up:
+   with `-f`. Leave out the files the `tests` line says the tests changed. An entry the person left undecided does not hold it up:
    that decision goes with the next slice's records.
 11. **Back to the main branch**, after the commit of step 10. If the main branch has commits this branch lacks (it was
    left in step 1, or it moved again since), merge it into this branch first and run the tests again: two slices can merge without a conflict and
-   still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, do as in step 1.
+   still break each other. Do not rebase: the audit names the commits as they are. If git reports a conflict, do as in step 1;
+   the question about the tests can be put after the close too, until the slice is in the main branch, and `ppc parallel finish` prints it when it is needed.
    Then, when `ppc finish` printed `merge`, do what it says. If that is `ppc parallel finish` and it refuses, repair what it names only when it is this
    slice's own to repair, as in step 1; otherwise tell the person, and never join it by hand instead. Unless the card lists `/pp-pr` under "Steps", pushing, and opening
    or merging a pull request, are the person's to ask for.

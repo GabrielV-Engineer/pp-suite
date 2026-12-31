@@ -138,3 +138,63 @@ test('C06 still fires: the tests the person approved for this slice stay locked,
   assert.equal(readFileSync(join(dir, SHARED), 'utf8'), 'weaker\n');
   refused(dir, commits, SHARED);
 });
+
+/** SL-001 with a merge that leaves the shared test unlike both its parents, before the person approves its tests or after. */
+function closeSettled(main, { after = false } = {}) {
+  start(main, 'SL-001');
+  const base = git(main, 'rev-parse', 'HEAD');
+  const commits = [{ sha: commit(main, 'red(SL-001): tests', { [SHARED]: 'one\n' }), kind: 'red' }];
+  const settle = () => {
+    git(main, 'stash', '-q');
+    git(main, 'switch', '-q', '-c', 'side', base);
+    commits.push({ sha: commit(main, 'red(SL-001): more tests', { [SHARED]: 'more\n' }), kind: 'red' });
+    git(main, 'switch', '-q', 'main');
+    try {
+      git(main, 'merge', '-q', 'side');
+    } catch {
+      // the conflict it is about
+    }
+    commit(main, 'merge the side', { [SHARED]: 'one and more\n' });
+    git(main, 'stash', 'pop', '-q');
+  };
+  if (!after) settle();
+  approveRed(main, 'owner');
+  commits.push({ sha: commit(main, 'green(SL-001): code', { 'backend/src/one.ts': 'one\n' }), kind: 'green' });
+  finish(main, 'SL-001', audit(commits));
+  git(main, 'add', '-A');
+  git(main, 'commit', '-q', '-m', 'chore(SL-001): close slice');
+  if (after) {
+    // what a chat did by hand after the close: no approval has seen it
+    git(main, 'switch', '-q', '-c', 'side', base);
+    commit(main, 'chore: tidy', { 'notes.md': 'x\n' });
+    git(main, 'switch', '-q', 'main');
+    git(main, 'merge', '-q', '--no-ff', '--no-commit', 'side');
+    commit(main, 'merge the side', { [SHARED]: 'weaker\n' });
+  }
+}
+
+test('a merge that another strict slice settled before the person approved its tests is that slice\'s, and holds nobody else up', (t) => {
+  const { main, dir, commits } = strictPair(t);
+  closeSettled(main);
+  bringMain(dir);
+  assert.equal(close(dir, commits).slice, 'SL-002');
+});
+
+test('C06 still fires: a merge settled after the approval of the other slice', (t) => {
+  const { main, dir, commits } = strictPair(t);
+  closeSettled(main, { after: true });
+  bringMain(dir);
+  refused(dir, commits, SHARED);
+});
+
+test('C06 still fires: a merge from before the other slice began is not that slice\'s', (t) => {
+  const { main, dir, commits } = strictPair(t);
+  git(main, 'switch', '-q', '-c', 'side');
+  commit(main, 'chore: tidy', { 'notes.md': 'x\n' });
+  git(main, 'switch', '-q', 'main');
+  git(main, 'merge', '-q', '--no-ff', '--no-commit', 'side');
+  commit(main, 'merge the side', { [SHARED]: 'weaker\n' });
+  closeOther(main, { [OTHER]: 'one\n', [SHARED]: 'weaker, and one\n' });
+  bringMain(dir);
+  refused(dir, commits, SHARED);
+});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CLI } from './helpers.mjs';
 import { until } from './automatic.mjs';
@@ -65,6 +65,7 @@ test('the tests of a chat that is still writing them are not offered', async (t)
   assert.deepEqual(p.questions(), []);
   one.kill('SIGKILL'); // whether or not the program that launched it is there
   assert.deepEqual(p.questions(), []);
+  writeFileSync(`${p.env.FAKE_LOG}.go`, '');
   assert.ok(await until(() => p.questions().length === 1), 'they are, once it ends');
   assert.match(p.questions()[0].question, /more\.test\.ts/);
   assert.match(p.questions()[0].question, /did not finish/, 'and say how it ended, though nobody has noted it yet');

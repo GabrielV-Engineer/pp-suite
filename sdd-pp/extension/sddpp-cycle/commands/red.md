@@ -24,6 +24,8 @@ $ARGUMENTS
   so make them easy to read.
 - **Tests a person sent back.** When the slice file has `tests_changes`, its last `reason` is what the person wants changed: change
   that and leave the other tests as they are. Code written before stays, and a test it already passes does not have to fail. When
+  the reason is that the main branch changed the same tests, bring it in first (`git merge --autostash --no-edit <main branch>`): settle a
+  conflict in a test file by keeping what each slice tests, and with one in any other file, `git merge --abort` and tell the person. When
   nothing is left to change (a merge brought it, for example), say so with an empty commit: `git commit --allow-empty -m
   "red(<id>): <why>"`.
 - If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
@@ -32,14 +34,14 @@ $ARGUMENTS
 ## When the person decides
 
 Approving a slice, its red tests or a screen's mockup, accepting or rejecting a change request, deciding a debt entry or a standard (security, observability, git, CI), an exception to the
-budget or the mutation score, and saying they read what changed in the design are the person's decisions. Never give them
+budget, the mutation score or tests that fail, and saying they read what changed in the design are the person's decisions. Never give them
 a command to type in a terminal. Instead:
 
 1. Run `ppc show <id>` and say in your own words what it is and what each choice means. Write every file they should
    read as a link, `[path](path)`. If the card ends with a `Map:` line, give that link and say in a line which components the
    decision touches, so they can see it there before choosing.
 2. Run `ppc ask <id>` (for an exception: `ppc ask <slice> --budget-reason "<the reason you propose>"`, or
-   `--mutation-reason`) and ask exactly that question with the AskUserQuestion tool: the same options in the same order,
+   `--mutation-reason`, `--tests-reason`) and ask exactly that question with the AskUserQuestion tool: the same options in the same order,
    without an `answers` field. You may put the words in the person's language; everything after the last ` — ` stays as
    printed. Before the panel, say in one line per option what happens if they pick it. For a debt entry that a planned
    slice touching its component should pay, add `--pay-in <that slice>`: debt left open with no slice to pay it is

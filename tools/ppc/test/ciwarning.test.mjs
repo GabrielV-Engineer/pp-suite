@@ -34,13 +34,13 @@ test('the same for gitlab and .gitlab-ci.yml', (t) => {
   assert.match(ciWarning(r.dir), /gitlab.*\.gitlab-ci\.yml.*ppc init --apply/s);
   r.commit('ci: our own pipeline', { '.gitlab-ci.yml': 'build: { script: [make] }\n' });
   assert.match(ciWarning(r.dir), /does not run ppc check-git/, 'a pipeline of the project, which ppc init never overwrites');
-  r.commit('ci: ppc in it', { '.gitlab-ci.yml': 'pp: { script: [ppc check-git .] }\n' });
+  r.commit('ci: ppc in it', { '.gitlab-ci.yml': 'pp: { script: [ppc check-git ., ppc secrets, ppc dependencies] }\n' });
   assert.equal(ciWarning(r.dir), '');
 });
 
 test('with the workflow in place, or another CI choice, nothing is said', (t) => {
   const r = onGithub(t);
-  r.commit('ci: the workflow', { '.github/workflows/pp.yml': 'name: pp\n' });
+  r.commit('ci: the workflow', { '.github/workflows/pp.yml': 'name: pp\n', '.github/workflows/pp-security.yml': 'jobs: { a: { steps: [{ run: ppc secrets }, { run: ppc dependencies }] } }\n' });
   assert.equal(ciWarning(r.dir), '');
   assert.equal(ciWarning(repo(t).dir), '');
 });

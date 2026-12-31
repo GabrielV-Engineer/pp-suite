@@ -11,6 +11,7 @@ import { LifecycleError, loadValid } from './lifecycle.mjs';
 import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
 import { redrawFirst } from './policy.mjs';
 import { howJoined, sliceBranch } from './standards.mjs';
+import { placeEnv, runLogged } from './suite.mjs';
 import { folderRecord, mainBranch, otherWorktrees, slicesElsewhere, writeFolderRecord } from './worktrees.mjs';
 
 const fail = (message) => {
@@ -152,15 +153,8 @@ function copyIgnored(top, target, files) {
 
 /** Run one command of the project in a slice's folder. What it prints may hold a secret, so it goes to a file in git's own folder. */
 export function runStep(place, name, command, minutes = STEP_MINUTES) {
-  const r = spawnSync('sh', ['-c', command], {
-    cwd: place.folder, encoding: 'utf8', timeout: minutes * 60 * 1000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PP_FOLDER_NUMBER: String(place.number), PP_SLICE: place.slice, PP_MAIN_FOLDER: place.main },
-  });
-  if (r.status === 0) return null;
-  const log = join(git(place.folder, ['rev-parse', '--absolute-git-dir']).trim(), 'sddpp', `${name}.log`);
-  mkdirSync(dirname(log), { recursive: true });
-  writeFileSync(log, `$ ${command}\n${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? `${r.error.message}\n` : ''}`, { mode: 0o600 });
-  return `${place.slice}: ${name} failed (${r.status === null ? 'it did not finish' : `exit ${r.status}`}). Its folder stays, and what the command printed is in ${log}`;
+  const failure = runLogged(place.folder, name, command, { minutes, env: placeEnv(place) });
+  return failure && `${place.slice}: ${name} failed (${failure.how}). Its folder stays, and what the command printed is in ${failure.log}`;
 }
 
 /** `ppc parallel start <slice>...`: a worktree beside the project for each, from the local main branch, with what git leaves out. */

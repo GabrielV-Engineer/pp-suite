@@ -260,18 +260,45 @@ function testPathsChanged(root, from, to, generated = [], testPaths = []) {
 
 /**
  * Whether other slices account for all that happened to a file between two revisions: each commit that touched it, on any branch, is in
- * `audited`, and no merge left it different from all its parents (an edit made inside the merge).
+ * `audited`, and no merge left it different from all its parents (an edit made inside the merge), unless the person approved the tests of
+ * another strict slice with that merge in (`settled`).
  */
-function changedByOthers(root, from, to, path, audited) {
+function changedByOthers(root, from, to, path, { audited, settled }) {
   const commits = (...args) => git(root, ['rev-list', ...args]).split('\n').filter(Boolean);
   const touched = commits('--full-history', '--no-merges', `${from}..${to}`, '--', `:(literal)${path}`);
   if (!touched.length || touched.some((sha) => !audited.has(sha))) return false;
-  return commits('--merges', `${from}..${to}`).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(literal)${path}`]).trim());
+  return commits('--merges', `${from}..${to}`).filter((sha) => !settled.some((s) => isAncestor(root, sha, s.approved) && !isAncestor(root, sha, s.start))).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(literal)${path}`]).trim());
 }
 
-/** The commits that the audits of the other closed slices list. */
-const auditedElsewhere = (model, root, id) => new Set(model.slices.filter((e) => e.data.id !== id && e.data.status === 'done' && e.data.audit)
-  .flatMap((e) => e.data.audit.commits.map((c) => resolve(root, String(c.sha)))).filter(Boolean));
+/** What the other closed slices answer for: the commits their audits list, and from where to where a person approved the tests of the strict ones. */
+function answeredElsewhere(model, root, id) {
+  const others = model.slices.map((e) => e.data).filter((s) => s.id !== id && s.status === 'done' && s.audit);
+  return {
+    audited: new Set(others.flatMap((s) => s.audit.commits.map((c) => resolve(root, String(c.sha)))).filter(Boolean)),
+    settled: others.map((s) => ({ start: s.started_at && resolve(root, s.started_at), approved: s.red_approved_at && resolve(root, s.red_approved_at) })).filter((s) => s.start && s.approved),
+  };
+}
+
+/**
+ * The test files of a slice that are not, at `tip`, as they were in the commit whose tests the person approved. Tests that came with the main
+ * branch were approved or audited in the slice that wrote them. The ones this slice wrote before its approval stay locked whoever changed
+ * them, so without `started_at`, which says where it began, nothing is let through.
+ */
+function lockedChanged(model, root, s, approved, tip) {
+  const globs = [generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data)];
+  const changed = testPathsChanged(root, approved, tip, ...globs);
+  const start = s.started_at ? resolve(root, s.started_at) : null;
+  if (!changed.length || !start || !isAncestor(root, start, approved)) return changed;
+  const others = answeredElsewhere(model, root, s.id);
+  const own = new Set(testPathsChanged(root, start, approved, ...globs).filter((p) => !changedByOthers(root, start, approved, p, others)));
+  return changed.filter((p) => own.has(p) || !changedByOthers(root, approved, tip, p, others));
+}
+
+/** The same for a closed slice at the commit its folder is on: what changed after the close is in no audit, so C06 does not see it. */
+export function changedSinceApproval(model, root, s) {
+  const approved = s.red_approved_at && resolve(root, s.red_approved_at);
+  return approved && isAncestor(root, approved, 'HEAD') ? lockedChanged(model, root, s, approved, 'HEAD') : [];
+}
 
 /** The `test` script of package.json at a revision; undefined when there is no readable package.json. */
 function testScriptAt(root, rev) {
@@ -313,7 +340,8 @@ function commitsBySlice(root) {
 
 /**
  * C16: the history says a slice was closed (`chore(SL-…): close slice`) and its record says it was not: `ppc finish` refused, or never ran.
- * Read against the record as it is now, so closing the slice settles it without rewriting history.
+ * Read against the record as it is now, so closing the slice settles it without rewriting history. A slice whose tests a person reopened after
+ * that commit was closed when it said so.
  */
 function falseCloses(model, root) {
   let log;
@@ -328,7 +356,8 @@ function falseCloses(model, root) {
     const id = /^chore\((SL-\d+)\): close slice$/.exec(subject ?? '')?.[1];
     if (id && !said.has(id)) said.set(id, sha);
   }
-  return model.slices.filter(({ data: s }) => said.has(s.id) && !['done', 'dropped'].includes(s.status)).map(({ file, data: s }) => ({ rule: 'C16', severity: 'error', file,
+  const reopened = (s) => s.tests_changes?.some((c) => c.phase === 'closed' && isAncestor(root, said.get(s.id), c.at));
+  return model.slices.filter(({ data: s }) => said.has(s.id) && !['done', 'dropped'].includes(s.status) && !reopened(s)).map(({ file, data: s }) => ({ rule: 'C16', severity: 'error', file,
     message: `${s.id}: ${said.get(s.id)} says the slice is closed, but its status is ${s.status}: close it with ppc finish and commit the record again` }));
 }
 
@@ -416,14 +445,7 @@ export function checkGit(model, root, { tips = new Map() } = {}) {
     const approvedAt = s.red_approved_at ? resolve(root, s.red_approved_at) : null;
     if (approvedAt) lastRed = approvedAt;
     if (lastRed && tip && isAncestor(root, lastRed, tip)) {
-      let changed = testPathsChanged(root, lastRed, tip, generated, testPaths).filter((p) => !reported.has(p));
-      // Tests that came with the main branch were approved or audited in the slice that wrote them. The ones this slice wrote before its
-      // approval stay locked whoever changed them, so without `started_at`, which says where it began, nothing is let through.
-      if (changed.length && start && isAncestor(root, start, lastRed)) {
-        const audited = auditedElsewhere(model, root, s.id);
-        const own = new Set(testPathsChanged(root, start, lastRed, generated, testPaths).filter((p) => !changedByOthers(root, start, lastRed, p, audited)));
-        changed = changed.filter((p) => own.has(p) || !changedByOthers(root, lastRed, tip, p, audited));
-      }
+      const changed = lockedChanged(model, root, s, lastRed, tip).filter((p) => !reported.has(p));
       if (changed.length) add('C06', file, `${s.id}: ${changed.join(', ')} changed between the red commit ${lastRed.slice(0, 7)} and ${tip.slice(0, 7)}; the approved tests are locked`);
       const before = testScriptAt(root, lastRed);
       const after = testScriptAt(root, tip);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadProject } from '../src/load.mjs';
+import { finish } from '../src/lifecycle.mjs';
 import { validateModel } from '../src/validate.mjs';
 import { git, errors, ppc, put } from './joinproject.mjs';
 import { ALL, FILE, free } from './delegateproject.mjs';
@@ -61,6 +62,31 @@ test('a close that leaves something serious stops it, whatever the person chose'
   assert.match(p.ask().questions[0].question, /dependencies/);
   p.ok(...command(labels(p.ask())[0]));
   assert.equal(p.next().command, 'ppc start SL-003');
+});
+
+test('failing tests that a person let pass stop it too', (t) => {
+  const p = free(t, { suite: 'exit 3' });
+  p.hand(ALL, 0);
+  p.ok('start', 'SL-004');
+  put(p.dir, { 'src/a.ts': 'a\n', 'tests/a.test.ts': 'a\n' });
+  git(p.dir, 'add', 'src/a.ts', 'tests/a.test.ts');
+  git(p.dir, 'commit', '-qm', 'build(SL-004): code');
+  const file = join(p.dir, '.sddpp/debt.yaml');
+  writeFileSync(file, `${readFileSync(file, 'utf8').trimEnd()}
+  - id: DEBT-BE-009
+    component: backend
+    title: One test fails
+    description: The test of another part fails since before this slice began.
+    kind: test
+    origin: { type: slice, ref: SL-004 }
+    created: 2026-12-31
+    proposed_by: ai
+    cost_of_delay: { level: low, rationale: It fails in one place only. }
+    trigger: The next slice there.
+    status: proposed
+`);
+  finish(p.dir, 'SL-004', { commits: [{ sha: git(p.dir, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: ['DEBT-BE-009'], deviations: [], suite_override_reason: 'Not caused by this slice' }, { by: 'Owner' });
+  assert.deepEqual(p.slice('SL-004').audit.look_first, ['its tests fail']);
 });
 
 test('a slice closed without a list says nothing new in its audit', (t) => {

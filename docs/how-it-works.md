@@ -258,7 +258,9 @@ A design change crosses folders the same way, through git. The confirmation that
 versions collided, so `ppc` was changed.
 
 **What was tried.** On 2026-12-29 three chats, and later two, built five light slices of a real project, and all five closed. The second
-trial showed that fix working. Not tried: strict slices with real chats, more than three chats, and two people. What went wrong, and what
+trial showed that fix working. On 2026-12-31 four strict slices and a light one closed in
+a small throwaway project, where a program recorded the approvals; the four faults it showed were fixed afterwards, and those fixes have not
+been tried with real chats. Not tried: more than three chats, and two people. What went wrong, and what
 changed because of it, is in the [plan for parallel work](parallel-plan.md#what-the-trial-with-real-chats-showed).
 
 ### What the release check does not know

@@ -53,7 +53,7 @@ the person's own settings was not tried; it would run in all their projects and 
 | An addition cut from the design could never come back, not even with an accepted change request | **Done**: `restored_by` in `additions.yaml` (rules `X02`, `X03`, `X05`) |
 | Going back deletes the evidence: replacing the container removes its log | **Done in the pilot** (its slice 16): the log is kept, and a command lists the errors of every version. Nothing in pp-suite asks for it yet |
 | A deploy check that asks only "do you answer?" misses errors in single pages | **Done**: `/pp-release` looks at the errors after a deploy ([below](#pp-release-in-real-sessions)) |
-| The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | Open |
+| The CI workflow `ppc init` writes checks the design and the plan, not the project's tests. Green can be misread | **Written, not yet seen on GitHub**: `ppc init` writes a second workflow that runs the project's tests ([standards](standards.md#not-built-yet)) |
 | `/pp-audit` leaves the pull request for after the close, so CI fixes would fall outside the audit | **Done**: `/pp-pr` ([below](#pp-pr-in-real-sessions)) |
 | A commit named `close slice` was pushed while `ppc finish` had refused the audit. Neither `validate` nor `check-git` said so | **Done**: rule `C16` |
 | `ppc finish` refuses the reason for an unused tool when the hook recorded nothing, and `W11` then warns that the reason is missing (seen in different slices) | Open |
