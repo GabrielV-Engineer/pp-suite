@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { git, isBookkeeping, resolve } from './gitmeasure.mjs';
+import { git, isBookkeeping, projectPaths, resolve } from './gitmeasure.mjs';
 import { isGeneratedPath, isTestPath } from './testpaths.mjs';
 
 // The files a slice changed, for the person who looks after the agent worked on its own: read from git (the commits its audit names),
@@ -23,11 +23,9 @@ function commitFiles(root, full) {
   const names = read('--name-status');
   const status = new Map();
   for (let i = 0; i < names.length; i += 2) status.set(names[i + 1], names[i]);
-  return read('--numstat').map((record) => {
-    const [added, removed, ...rest] = record.split('\t');
-    const path = rest.join('\t');
-    return { path, letter: status.get(path), added: Number(added) || 0, removed: Number(removed) || 0 };
-  });
+  const records = read('--numstat').map((record) => record.split('\t'));
+  const paths = projectPaths(root, records.map(([, , ...rest]) => rest.join('\t')));
+  return records.map(([added, removed, ...rest], i) => ({ path: paths[i], letter: status.get(rest.join('\t')), added: Number(added) || 0, removed: Number(removed) || 0 }));
 }
 
 /**

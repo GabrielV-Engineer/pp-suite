@@ -13,8 +13,8 @@ export const FAKE = fileURLToPath(new URL('./fake', import.meta.url));
 export const REPO = fileURLToPath(new URL('../../../', import.meta.url));
 
 /** A project in the automatic pace, whose chats do what `plan` says: { 'SL-003': ['die', 'resume'] }. */
-export function automatic(t, plan = {}, { settings = 'chats: 2\ncost: 10\n', mode, files, standards, ms = 0 } = {}) {
-  const p = project(t, { ids: null, mode, files, standards });
+export function automatic(t, plan = {}, { settings = 'chats: 2\ncost: 10\n', mode, files, standards, inside, ms = 0 } = {}) {
+  const p = project(t, { ids: null, mode, files, standards, inside });
   // SL-001 touches every component, so it would go alone: it is out of these tests
   const env = { ...process.env, PATH: `${FAKE}${delimiter}${process.env.PATH}`, FAKE_REPO: REPO, FAKE_PLAN: join(p.base, 'plan.json'), FAKE_LOG: join(p.base, 'log'), FAKE_MS: String(ms), CLAUDE_PROJECT_DIR: '/elsewhere', CLAUDECODE: '1' };
   writeFileSync(env.FAKE_PLAN, JSON.stringify(plan));

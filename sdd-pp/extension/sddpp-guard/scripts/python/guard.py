@@ -115,7 +115,7 @@ MATURITY_DIR = ".sddpp/maturity/"
 # of the slice in progress. A state that no longer matches it was changed by another hand, however the command was written, so the lock
 # state is unknown. `_state_text` must build the same text as `stateText` in seal.mjs (tools/ppc/test/seal.test.mjs runs both).
 # A git worktree has its own, in the folder its `.git` file names (`.git/worktrees/<name>/sddpp/`).
-SEAL_FILE = "sddpp/state.seal"
+# See `_seal_path`.
 SEAL_PLACE = re.compile(r"\.git/(?:[^\s'\"]*/)?sddpp/")
 # With no slice in progress there may be no active.json, or the one `ppc` writes then: a merge or a checkout brings it or takes it away (as in seal.mjs).
 NOTHING_IN_PROGRESS = ("\0", '{"slice":null,"phase":null}\n\0')
@@ -306,16 +306,27 @@ def _state_text(root: Path) -> str:
     return active + "\0" + "\n".join(lines)
 
 
-def _git_dir(root: Path) -> Path:
-    """Where git keeps what belongs to this checkout: `.git`, or the folder a worktree's `.git` file names (seal.mjs, gitDir)."""
-    dot = root / ".git"
-    named = re.search(r"^gitdir: (.+)$", _read(dot, "") if dot.is_file() else "", re.MULTILINE)
-    return root / named.group(1).strip() if named else dot
+def _seal_path(root: Path):
+    """Where the seal of this checkout is, or None outside git (seal.mjs, sealPath): in `.git` at the top of the repository, or in the folder
+    a worktree's `.git` file names; a project that is a folder of its repository has its own, under the name of that folder."""
+    project = root.resolve()
+    for top in (project, *project.parents):
+        dot = top / ".git"
+        if not dot.exists():
+            continue
+        if dot.is_file():
+            named = re.search(r"^gitdir: (.+)$", _read(dot, ""), re.MULTILINE)
+            if not named:
+                return None
+            dot = top / named.group(1).strip()
+        return dot / "sddpp" / project.relative_to(top) / "state.seal"
+    return None
 
 
 def seal_broken(root: Path) -> bool:
     """True when `ppc` sealed the state and it no longer matches. No seal: nothing is known, and the state is trusted as before."""
-    sealed = _read(_git_dir(root) / SEAL_FILE, None)
+    path = _seal_path(root)
+    sealed = _read(path, None) if path else None
     if sealed is None:
         return False
     now = _state_text(root)

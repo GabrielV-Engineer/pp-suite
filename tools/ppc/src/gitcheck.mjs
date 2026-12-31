@@ -3,7 +3,7 @@ import { claimedGlobs, generatedGlobs, isGeneratedPath, isTestPath, testGlobs } 
 import { matchesGlob } from './globs.mjs';
 import { testsOpen } from './policy.mjs';
 import { KEEP_REFS } from './standards.mjs';
-import { allPaths, changes, git, isBookkeeping, measure, resolve } from './gitmeasure.mjs';
+import { allPaths, changes, git, isBookkeeping, measure, projectPaths, resolve } from './gitmeasure.mjs';
 
 export { isBookkeeping, measure };
 
@@ -54,7 +54,7 @@ export function touches(model, s, files) {
  */
 export function dirtyPaths(root) {
   const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all']);
-  return raw.split('\0').filter(Boolean).map((record) => record.slice(3)).filter((path) => !isBookkeeping(path));
+  return projectPaths(root, raw.split('\0').filter(Boolean).map((record) => record.slice(3))).filter((path) => !isBookkeeping(path));
 }
 
 /** The full id of HEAD, or null outside a repository or before the first commit. */
@@ -78,13 +78,13 @@ export function currentBranch(root) {
 /** Uncommitted changes under .architect/ (tracked or not). */
 export function dirtyDesign(root) {
   const raw = git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect']);
-  return raw.split('\0').filter(Boolean).map((record) => record.slice(3));
+  return projectPaths(root, raw.split('\0').filter(Boolean).map((record) => record.slice(3)));
 }
 
-/** A file's text at a revision, or null when it is not there. */
+/** The text of a file of the project at a revision, or null when it is not there (`./`: the project may be a folder of its repository). */
 function textAt(root, rev, path) {
   try {
-    return git(root, ['show', `${rev}:${path}`]);
+    return git(root, ['show', `${rev}:./${path}`]);
   } catch {
     return null;
   }
@@ -114,7 +114,7 @@ const isInterface = (path) => path === '.architect/ui.md' || path.startsWith('.a
  * `app.check` changes nothing else in ui.md; a redraw that was due when the slice began (`redraw_before`) changes only the interface.
  */
 function designChangedWithoutRequest(root, start, tip) {
-  const changed = git(root, ['diff', '--name-only', '-z', '--no-renames', start, tip, '--', '.architect']).split('\0').filter(Boolean);
+  const changed = git(root, ['diff', '--relative', '--name-only', '-z', '--no-renames', start, tip, '--', '.architect']).split('\0').filter(Boolean);
   if (!changed.length || revisionAt(root, tip) > revisionAt(root, start)) return [];
   if (changed.every(isInterface)) {
     const before = frontOf(textAt(root, start, '.architect/ui.md'));
@@ -140,7 +140,7 @@ const decided = (v) => typeof v === 'string' && v.trim() !== '';
 function requestsAt(root, rev) {
   let names = [];
   try {
-    names = git(root, ['ls-tree', '--name-only', '-z', `${rev}:.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
+    names = git(root, ['ls-tree', '--full-tree', '--name-only', '-z', `${rev}:./.sddpp/change-requests`]).split('\0').filter((f) => f.endsWith('.md'));
   } catch {
     // no change requests at that commit
   }
@@ -220,7 +220,7 @@ export function unsignedRereads(model, root) {
   const planned = new Map(); // the last revision each slice was planned or reread against
   const open = new Map();
   for (const sha of git(root, ['rev-list', '--reverse', '--first-parent', `${pinned}..HEAD`, '--', SLICES]).split('\n').filter(Boolean)) {
-    const paths = git(root, ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=AM', `${sha}^`, sha, '--', SLICES]).split('\0').filter(sliceId);
+    const paths = git(root, ['diff', '--relative', '--name-only', '-z', '--no-renames', '--diff-filter=AM', `${sha}^`, sha, '--', SLICES]).split('\0').filter(sliceId);
     for (const path of paths) {
       const id = sliceId(path);
       const slice = read(sha, path);
@@ -254,7 +254,7 @@ function isAncestor(root, older, newer) {
 
 /** Hand-written test files that differ between two commits. */
 function testPathsChanged(root, from, to, generated = [], testPaths = []) {
-  const raw = git(root, ['diff', '--name-only', '-z', '--no-renames', from, to]);
+  const raw = git(root, ['diff', '--relative', '--name-only', '-z', '--no-renames', from, to]);
   return raw.split('\0').filter(Boolean).filter((p) => !isBookkeeping(p) && !isGeneratedPath(p, generated) && isTestPath(p, testPaths));
 }
 
@@ -264,9 +264,9 @@ function testPathsChanged(root, from, to, generated = [], testPaths = []) {
  */
 function changedByOthers(root, from, to, path, audited) {
   const commits = (...args) => git(root, ['rev-list', ...args]).split('\n').filter(Boolean);
-  const touched = commits('--full-history', '--no-merges', `${from}..${to}`, '--', `:(top,literal)${path}`);
+  const touched = commits('--full-history', '--no-merges', `${from}..${to}`, '--', `:(literal)${path}`);
   if (!touched.length || touched.some((sha) => !audited.has(sha))) return false;
-  return commits('--merges', `${from}..${to}`).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(top,literal)${path}`]).trim());
+  return commits('--merges', `${from}..${to}`).every((sha) => !git(root, ['diff-tree', '-r', '-c', '--no-commit-id', '--name-only', '--no-renames', '-z', sha, '--', `:(literal)${path}`]).trim());
 }
 
 /** The commits that the audits of the other closed slices list. */
@@ -276,7 +276,7 @@ const auditedElsewhere = (model, root, id) => new Set(model.slices.filter((e) =>
 /** The `test` script of package.json at a revision; undefined when there is no readable package.json. */
 function testScriptAt(root, rev) {
   try {
-    return JSON.parse(git(root, ['show', `${rev}:package.json`])).scripts?.test ?? null;
+    return JSON.parse(git(root, ['show', `${rev}:./package.json`])).scripts?.test ?? null;
   } catch {
     return undefined;
   }
