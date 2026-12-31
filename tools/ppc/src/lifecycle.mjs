@@ -12,7 +12,7 @@ import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { changedTestsFacts, gitSubjects } from './session.mjs';
-import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
+import { behindDesign, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
@@ -616,23 +616,49 @@ export function changeTests(root, id, { reason, by } = {}) {
     if (!by?.trim()) fail('--by <name> is required: a person says that the tests have to change');
     if (!id) fail('which slice? ppc change-tests <slice> --reason "<what to change>"');
     if (!reason || reason.trim().length < 10) fail('--reason "<what to change>" is required, with at least 10 characters: whoever writes the tests again reads it');
-    const entry = inProgress(loadValid(root));
+    const model = loadValid(root);
+    // closed and not joined yet: another slice that closed at the same time changed the same tests (docs/parallel-plan.md, PAR-37)
+    const closed = model.slices.find((x) => x.data.id === id && x.data.status === 'done');
+    const problem = closed && reopenProblem(root, closed);
+    if (problem) fail(problem);
+    if (closed && model.slices.some((x) => x.data.status === 'in_progress')) fail(`another slice is in progress here; finish it before ${id} is reopened`);
+    const entry = closed ?? inProgress(model);
     const s = entry.data;
     if (s.id !== id) fail(`${id} is not the slice in progress here (${s.id})`);
     if (!WORK_TYPES.includes(s.type)) fail(`${id} is a ${s.type} slice: it has no approved tests to reopen`);
     if (s.mode === 'light') fail(`${id} follows the light cycle: its tests are not locked, so they change with the code`);
     if (!gitSubjects(root).some((subject) => subject.startsWith(`red(${id})`))) fail(`${id} has no committed tests yet; there is nothing to change`);
-    const change = { at: headSha(root), phase: s.phase, ...(s.red_approved_at ? { approved_at: s.red_approved_at } : {}), reason: reason.trim(), tests_changed_by: by.trim() };
+    const change = { at: headSha(root), phase: closed ? 'closed' : s.phase, ...(s.red_approved_at ? { approved_at: s.red_approved_at } : {}), reason: reason.trim(), tests_changed_by: by.trim() };
     editFrontmatter(root, entry.file, (doc) => {
+      if (closed) for (const field of ['audit', 'closed_on', 'glanced_by', 'glanced_on', 'glance_skipped']) doc.delete(field);
+      doc.set('status', 'in_progress');
       doc.set('phase', 'red');
       doc.delete('red_approved_by');
       doc.delete('red_approved_at');
       doc.set('tests_changes', [...(s.tests_changes ?? []), change]);
     });
+    // the debt it paid is paid when it closes again (L05)
+    for (const register of closed ? model.debt : []) {
+      for (const e of register.data.entries) if (e.status === 'paid' && e.paid_by === id) setDebtFields(root, register, e.id, { status: 'scheduled' });
+    }
     writeActive(root, id, 'red');
     ensureValid(root);
     return { slice: id, phase: 'red', reason: change.reason };
   });
+}
+
+/** Why the tests of a closed slice cannot be reopened, or null: only on its own branch, while the main branch has not got it. */
+export function reopenProblem(root, { data: s, file }) {
+  if (currentBranch(root) !== sliceBranch(s.id)) return `${s.id} is closed, and this folder is not on its branch, ${sliceBranch(s.id)}`;
+  const main = mainBranch(root);
+  if (!main) return `${s.id} is closed, and git does not say which is the main branch, so nobody can tell whether it is there`;
+  let there = '';
+  try {
+    there = git(root, ['show', `${main}:./${file}`]);
+  } catch {
+    // the main branch has not got that file
+  }
+  return /^status: done$/m.test(there) ? `${s.id} is already in ${main}: what has to change there is a new slice` : null;
 }
 
 export function toRefactor(root) {

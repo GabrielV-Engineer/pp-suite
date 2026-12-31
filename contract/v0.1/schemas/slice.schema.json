@@ -61,7 +61,7 @@
         "required": ["at", "phase", "reason", "tests_changed_by"],
         "properties": {
           "at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice was at." },
-          "phase": { "enum": ["red", "green", "refactor"], "description": "The phase it was in: red sends the tests back, the others reopen them." },
+          "phase": { "enum": ["red", "green", "refactor", "closed"], "description": "The phase it was in: red sends the tests back, the others reopen them; closed is a slice not joined yet." },
           "approved_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit whose approval this took back." },
           "reason": { "type": "string", "minLength": 10, "description": "What to change, in the person's words." },
           "tests_changed_by": { "type": "string", "minLength": 1 }

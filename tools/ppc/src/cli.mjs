@@ -43,7 +43,7 @@ import { installFromLocks, proposeFor, renderProposal, startFolders } from './pa
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
-import { setPace, start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, changeTests, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
+import { setPace, start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, changeTests, reopenProblem, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
 
@@ -567,6 +567,14 @@ switch (command) {
     if (!question) {
       console.error(id ? `${id}: there is nothing to decide on that id right now` : 'usage: ppc ask <id> [dir]');
       process.exit(1);
+    }
+    if (options.has('change-tests')) {
+      const closed = loadProject(root).slices.find((s) => s.data.id === id && s.data.status === 'done');
+      const problem = closed && reopenProblem(root, closed);
+      if (problem) {
+        console.error(problem);
+        process.exit(1);
+      }
     }
     if (question && options.has('change-tests')) question = askedFrom(question, process.cwd(), root);
     if (flags.has('--leave')) {
