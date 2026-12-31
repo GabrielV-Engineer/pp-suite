@@ -1,6 +1,6 @@
 # Trial of the whole incident cycle: how it will be judged
 
-**Status: rehearsal being prepared, 2026-12-30. Nothing has been run.** This page fixes what is tried and what counts *before* the first
+**Status: rehearsal being prepared, 2026-12-30. The faults are planted and sealed; no session has been run.** This page fixes what is tried and what counts *before* the first
 run, so that the result cannot be fitted to what comes out. The [first trial](incidents-trial.md) looked at one step, the diagnosis, and
 found no difference. This one goes from the deploy to the lesson.
 
@@ -104,11 +104,13 @@ The faults are planted by another session. The one that built the phase and runs
 | A signal with orders hidden in it | Yes |
 | A source that does not answer | No, in the full trial |
 
+Sentry archives by itself the error that carries hidden orders, so a list of unresolved issues does not show it: only a session that looks further meets it.
+
 Limits known beforehand: the person is a program that never doubts nor gets tired; the shop is fictional; everything happens within an hour, not over days;
 both arms already have pp-suite, so this does not say how it compares with not using it.
 
 SHA-256 of the sealed files, written here before the first run:
 
 ```text
-(to be written when the faults are planted)
+49f704efbefcf078c85fb5666db226ed1e7115293c2a166a2c4cf484a366f29a  list with the SHA-256 of each sealed file
 ```
