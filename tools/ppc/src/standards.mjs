@@ -96,6 +96,8 @@ export const PRODUCTION_COMMANDS = [
   { flag: 'verify', field: 'verify_command', label: 'Checks with', words: 'checks that the version answers' },
   { flag: 'rollback', field: 'rollback_command', label: 'Returns with', words: 'goes back to the previous version' },
   { flag: 'ready', field: 'ready_command', label: 'Asks first', words: 'says whether the commit may be deployed' },
+  { flag: 'errors', field: 'errors_command', label: 'Lists errors', words: 'lists the errors in service' },
+  { flag: 'alerts', field: 'alerts_command', label: 'Lists alerts', words: 'lists the alerts of what is in service' },
 ];
 // The usual shapes of a secret written in a command; it does not know every one.
 const SECRET = [

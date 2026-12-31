@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { payProblem, screenApproved, redrawFirst } from './policy.mjs';
+import { payProblem, paysWith, screenApproved, redrawFirst } from './policy.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { allPaths } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
@@ -597,11 +597,11 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;
@@ -637,9 +637,17 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
+  if (pays !== undefined && slice?.status !== 'planned') throw new DecisionError(`--pays applies to a planned slice, approved together with the debt it pays${slice ? ` (${id} is ${slice.status})` : ''}`);
   if (slice?.status === 'planned') {
-    const pays = paidBy(model, slice).map((e) => e.id);
-    const also = pays.length ? ` It also pays ${pays.join(', ')}.` : '';
+    const already = paidBy(model, slice).map((e) => e.id);
+    const also = already.length ? ` It also pays ${already.join(', ')}.` : '';
+    if (pays !== undefined) {
+      const { problem, entries } = paysWith(model, slice, pays);
+      if (problem) throw new DecisionError(problem);
+      const them = entries.map((e) => `${e.id} "${e.title}"`).join(' and ');
+      return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}`, header: 'Slice', multiSelect: false, options: [
+        choose('Yes, approve both', `ppc approve ${id} --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
+    }
     return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}`, header: 'Slice', multiSelect: false, options: [choose('Yes, approve it', `ppc approve ${id}`, 'It becomes ready, and the build can start'), ...SAY_NO] }] };
   }
   if (slice?.status === 'done' && !slice.glanced_by) {
@@ -692,8 +700,16 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       { label: 'Keep it open', description: 'Nothing changes; it waits for a slice to pay it' },
     ] }] };
   }
+  if (debt?.status === 'proposed' && debt.origin?.type === 'incident') {
+    return { questions: [{ question: `${id} "${debt.title}" fails in service.${debt.origin.also?.length ? ` ${[debt.origin.ref, ...debt.origin.also].join(' and ')} are taken as one incident.` : ''} What do we do?`, header: 'Incident', multiSelect: false, options: [
+      choose('Fix it', `ppc approve ${id}`, 'A fix slice is planned for it, with a test that reproduces it first; nothing is deployed without you'),
+      choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'It is recorded with its reason, and it is not brought up again'),
+      choose('It is not a fault', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Recorded as dropped, and it is not brought up again'),
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
+    ] }] };
+  }
   if (debt?.status === 'proposed') {
-    return { questions: [{ question: `What do we do with ${id} "${debt.title}"?`, header: 'Debt', multiSelect: false, options: [
+    return { questions: [{ question: `What do we do with ${id} "${debt.title}"${debt.origin?.type === 'lesson' ? `, learned from ${debt.origin.ref}` : ''}?`, header: 'Debt', multiSelect: false, options: [
       choose('Pay it later', `ppc approve ${id}`, 'Open debt: it stays on the list, to be scheduled and paid'),
       choose('Live with it', `ppc approve ${id} --accept "${ACCEPT_REASON}"`, 'Accepted for good: it is recorded and will not be paid'),
       choose('Drop it', `ppc approve ${id} --drop --reason "${DROP_REASON}"`, 'Discarded: it was not a real debt'),

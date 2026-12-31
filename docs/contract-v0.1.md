@@ -116,7 +116,7 @@ that component's code), and `also_affects` links the others. Status flow: `propo
 - `accepted` needs `accepted_reason`; `scheduled` and `paid` need `paid_by` (a refactor, fix or feature slice that
   touches the debt's component and lists the debt in `pays`; a fix slice pays with a change of behavior, often born from a change
   request; a feature slice pays it as part of its own work, and its audit says whether it did). `dropped` may carry `dropped_reason` (optional, at least 10 characters), the person's reason for discarding it.
-- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component).
+- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component). An `incident` is an error in service; its `ref` is the error as the source names it, and only one entry about it may be unsettled (`T09`). `also` (optional) lists the other signals of the same incident, and the same rule covers them. `began` and `noticed` (optional) are when it began, by its source, and when it was recorded. A `lesson` is the improvement an incident left; its `ref` is the entry of that incident.
 
 ## Standards (`.sddpp/standards.yaml`)
 
@@ -125,7 +125,7 @@ and, only if a person brings it up, `production`
 (`standards.schema.json`; see [standards](standards.md)). Each is `adopt`ed with a choice (or `custom` with `details`),
 deferred (`later`) until a `trigger` happens, or `not_needed` with a `reason` (only the product standards and `production`). `production` also carries
 the project's commands, one line each and with no secret: `deploy_command` (required with `on-approval`, refused with `platform`),
-`verify_command`, `rollback_command` and `ready_command`. Only
+`verify_command`, `rollback_command`, `ready_command`, `errors_command` and `alerts_command`. Only
 `ppc decide-standard` writes the file, and the guard keeps it from an agent: a person decides in the panel. A standard decided
 again keeps the earlier decision in `history`. Undecided standards are only warnings (`S01`): deciding them never holds the
 work up, and "later" is always an answer.

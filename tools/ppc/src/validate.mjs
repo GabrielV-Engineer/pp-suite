@@ -413,7 +413,8 @@ export function validateModel(model, { now = new Date() } = {}) {
   }
 
   // ── debt: T09, L05 ────────────────────────────────────────────
-  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), shortcut: (r) => sliceById.has(r), maturity: (r) => comps.has(r) };
+  const originOk = { slice: (r) => sliceById.has(r), decision: (r) => adrIds.has(r), blueprint: (r) => requirementIds.has(r), audit: () => true, review: (r) => reviews.some((x) => x.data.id === r), shortcut: (r) => sliceById.has(r), maturity: (r) => comps.has(r), incident: () => true, lesson: (r) => debtFiles.some((d) => d.data.entries.some((x) => x.id === r && x.origin.type === 'incident')) };
+  const unsettled = new Map(); // an incident is one thing to decide, so it has one entry that is not settled
   for (const df of debtFiles) {
     for (const e of df.data.entries) {
       const comp = comps.get(e.component);
@@ -423,6 +424,12 @@ export function validateModel(model, { now = new Date() } = {}) {
       }
       if (!new RegExp(`^DEBT-${comp.code}-\\d{3,}$`).test(e.id)) error('T09', df.file, `${e.id} must use prefix DEBT-${comp.code}-, the code of its component ${comp.id}`);
       if (!originOk[e.origin.type](e.origin.ref)) error('T09', df.file, `${e.id} has unknown ${e.origin.type} origin "${e.origin.ref}"`);
+      if (e.origin.type === 'incident' && ['proposed', 'open', 'scheduled'].includes(e.status)) {
+        const same = [e.origin.ref, ...(e.origin.also ?? [])].map((ref) => unsettled.get(ref)).find(Boolean);
+        if (same) error('T09', df.file, `${e.id} is about the same incident as ${same}, which is not settled`);
+        else for (const ref of [e.origin.ref, ...(e.origin.also ?? [])]) unsettled.set(ref, e.id);
+      }
+      for (const only of ['also', 'began', 'noticed']) if (e.origin[only] && e.origin.type !== 'incident') error('T09', df.file, `${e.id} has "${only}" in an origin that is not an incident`);
       for (const other of e.also_affects ?? []) if (!comps.has(other) || other === comp.id) error('T09', df.file, `${e.id} also_affects invalid component ${other}`);
       if (e.paid_by) {
         const payer = sliceById.get(e.paid_by)?.data;

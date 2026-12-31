@@ -37,6 +37,8 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    If `deploy` is there, this project has a command that deploys. With `urgent` true, what is in service is not certain: say it before
    anything else and ask whether to see to it now with `/pp-release`. Otherwise, say `deploy.why` once per run in a line and offer
    `/pp-release` when you stop; never run it in the middle of the work or without their yes.
+   If `incidents` is there, it is time to look at the errors in service, which only reads: say `incidents.why` in a line and run `/pp-incidents` now, before
+   the next step. With a slice in progress, do not stop its work for one that can wait: say it, and leave its question for when the slice closes.
 2. By `kind`:
    - **`agent-step`**: run the skill named in `skill` with the Skill tool, passing `args` when there are any, then go back to
      step 1. If `changes` holds a
@@ -62,7 +64,9 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    - If `map.descriptions.review` is above 0, the code of those files changed since they were described: run
      `ppc map --describe`, rewrite only the entries that have a `review` field so they say what the code does now, delete
      that field, and run `ppc map --html`. Files that have no description yet are described when their slice closes.
-5. Before you stop, put to the person the decisions that wait in `waiting` (debt) and `changes`, one question each. An item
+5. Before you stop, put to the person the decisions that wait in `waiting` (debt) and `changes`, one question each. What is in `put_off`
+   they answered "not yet" to in the last day: do not ask it again. Say it in one line together, with what waiting costs when it is
+   high, and ask one only if they name it. An item
    whose command is `ppc ask DEBT-… --pay-in <slice>` is debt a closed slice did not pay: pick the next planned slice that
    touches its component (say why), and ask with that slice in place of `<slice>`. An item whose command is `/pp-plan DEBT-…` is open debt no slice could pay: run `/pp-plan` with those ids
    (it holds nothing up, so do it when the person is ready to plan, not in the middle of a slice). An item for you (`who` is `agent`) whose command is `/pp-experience RV-…` is an open review: run it.
@@ -124,7 +128,8 @@ a command to type in a terminal. Instead:
    printed. Before the panel, say in one line per option what happens if they pick it. For a debt entry that a planned
    slice touching its component should pay, add `--pay-in <that slice>`: debt left open with no slice to pay it is
    forgotten. When a slice's card says "Ask before approving it", put each entry it names to them (`ppc ask DEBT-… --pay-in
-   <slice>`) before the slice's own approval.
+   <slice>`) before the slice's own approval. For debt they already said to fix, and a slice planned to pay it, do not ask twice:
+   `ppc ask <slice> --pays DEBT-…,DEBT-…` is one question for both.
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.

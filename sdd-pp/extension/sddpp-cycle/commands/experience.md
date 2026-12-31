@@ -68,7 +68,8 @@ a command to type in a terminal. Instead:
    printed. Before the panel, say in one line per option what happens if they pick it. For a debt entry that a planned
    slice touching its component should pay, add `--pay-in <that slice>`: debt left open with no slice to pay it is
    forgotten. When a slice's card says "Ask before approving it", put each entry it names to them (`ppc ask DEBT-… --pay-in
-   <slice>`) before the slice's own approval.
+   <slice>`) before the slice's own approval. For debt they already said to fix, and a slice planned to pay it, do not ask twice:
+   `ppc ask <slice> --pays DEBT-…,DEBT-…` is one question for both.
 3. Run the command of the option they picked, exactly, right away, before anything else: an answer is good for 30
    minutes, once. For any other answer, run no approval. Only if the guard refuses
    the command, say so and give them the command to run themselves.

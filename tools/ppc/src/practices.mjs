@@ -9,7 +9,7 @@ import { BY_ID } from './standards.mjs';
 
 const SUITE = fileURLToPath(new URL('../../..', import.meta.url));
 export const PROJECT_DIR = '.sddpp/practices';
-export const PHASES = ['plan', 'design', 'build', 'red', 'green', 'refactor', 'check', 'audit', 'release'];
+export const PHASES = ['plan', 'design', 'build', 'red', 'green', 'refactor', 'check', 'audit', 'release', 'incidents'];
 
 /**
  * `phases`: where a practice someone wrote is read. `defaults`: where pp-suite's own is; fewer, so a project that customizes nothing reads what
@@ -24,6 +24,7 @@ export const AREAS = [
   { id: 'frontend', what: 'how screens are designed and built', file: 'architect-pp/extension/design-guide.md', phases: ['design', 'build', 'green'], defaults: ['design'], components: ['frontend'] },
   { id: 'review', what: 'what a review looks for', file: 'sdd-pp/practices/review.md', phases: ['check', 'audit'], defaults: ['check'] },
   { id: 'operations', what: 'how a version is deployed, what is looked at after and what is urgent', file: 'sdd-pp/practices/operations.md', phases: ['release'], defaults: ['release'] },
+  { id: 'incidents', what: 'which errors in service matter and how soon', file: 'sdd-pp/practices/incidents.md', phases: ['incidents'], defaults: ['incidents'] },
 ];
 const AREA = new Map(AREAS.map((a) => [a.id, a]));
 

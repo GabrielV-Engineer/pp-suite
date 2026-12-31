@@ -110,7 +110,7 @@ for (const [phase, phrases] of Object.entries(SAID_BEFORE)) {
   });
 }
 
-const READERS = { build: 'build', red: 'red', green: 'green', refactor: 'refactor', slices: 'plan', audit: 'audit', release: 'release', analyze: 'check', clarify: 'check', converge: 'check' };
+const READERS = { build: 'build', red: 'red', green: 'green', refactor: 'refactor', slices: 'plan', audit: 'audit', release: 'release', incidents: 'incidents', analyze: 'check', clarify: 'check', converge: 'check' };
 test('every phase asks ppc for its practices, in the same words, and keeps the protections in the skill', () => {
   const RULE = readFileSync(join(SUITE, 'sdd-pp/shared/practices.md'), 'utf8').trim();
   for (const [name, phase] of Object.entries(READERS)) assert.ok(COMMAND(name).includes(RULE.replace('<phase>', phase)), name);
