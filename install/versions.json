@@ -31,7 +31,7 @@
     "note": "The repository moved from Hainrixz/the-architect. This commit differs from a25b09e, the one the interview was run with, only in LICENSE, a new NOTICE, the README footer and a copyright comment in SKILL.md (read 2026-12-11); the interview was not run again. MIT; its NOTICE asks for visible credit to the author."
   },
   "scanners": {
-    "note": "Never installed by pp-suite on a machine: ppc secrets and ppc dependencies use them when they are there, and the workflow ppc init writes downloads them and checks the sha256. The checksums are the ones GitHub gives for each release file, and the files matched them on the date in `checked_scanners`.",
+    "note": "Never installed by pp-suite on a machine: ppc secrets and ppc dependencies use the first two when they are there, and the workflows ppc init writes download the first three and check the sha256. The checksums are the ones GitHub gives for each release file, and the files matched them on the date in `checked_scanners`.",
     "checked_scanners": "2026-12-31",
     "gitleaks": {
       "version": "8.30.1",
@@ -42,6 +42,16 @@
       "version": "2.8.1",
       "home": "https://github.com/google/osv-scanner",
       "linux_x64": { "url": "https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64", "sha256": "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f" }
+    },
+    "trivy": {
+      "version": "0.77.0",
+      "home": "https://github.com/aquasecurity/trivy",
+      "linux_x64": { "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz", "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6" }
+    },
+    "semgrep": {
+      "version": "1.190.0",
+      "home": "https://github.com/semgrep/semgrep",
+      "note": "From PyPI, by version and with no checksum: what it depends on is not pinned, and its rules (p/default) come from semgrep.dev at each run, under their own licence."
     }
   },
   "capture": {

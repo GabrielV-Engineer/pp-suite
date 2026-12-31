@@ -193,6 +193,30 @@ never "nothing found".
 Seen on 2026-12-31 with the real scanners: 407 commits took 3.5 s, and the commands of the workflow, run by hand in a clone, failed on a new secret and
 warned on an old `lodash`.
 
+## What a scanner finds
+
+`ppc findings [<slice>] --from <report.sarif>` reads the report of any scanner that writes [SARIF](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html).
+No model is asked. `/pp-audit` puts what is new to the person, and `--propose-debt` writes what they pick as proposed debt.
+
+| Scanner | Looks at | Runs in the CI (`github`) |
+|---|---|---|
+| [Trivy](https://github.com/aquasecurity/trivy) | Dockerfiles, Terraform and Kubernetes in files (`trivy config`). Not the packages inside an image, nor a compose file | `ppc init --apply` writes `pp-trivy.yml` when the repository has any |
+| [Semgrep](https://github.com/semgrep/semgrep) | The project's own code, with the rules `p/default` | `ppc init --apply` writes `pp-semgrep.yml` once a person turned it on (`ppc ask security --code-scanner semgrep`) |
+
+- **They warn and never fail.** Each keeps its report 14 days as an artifact (`pp-trivy`, `pp-semgrep`). On GitLab `ppc init` says the lines to add.
+- **New** is a line that a commit of the slice wrote, or one after `--since`. A fault that the slice caused on a line it did not touch counts as from
+  before: it is counted in the output, not proposed as new.
+- **One debt entry per rule and component**, with its places. What was there before is one entry per scanner and component, written once. A finding is known again by
+  its rule, its file and the text of its line, so it is not proposed twice when the code moves. Semgrep's own fingerprint is not used: without an account it is the
+  same words for every finding.
+- **"Not known"** (exit 3) when the report is missing, cannot be read, or says that the scanner failed. Semgrep 1.190.0 with rules it cannot load writes a
+  successful run with no result, and the error only in its notifications (seen 2026-12-31); `ppc` reads them.
+- **What is left out:** the message and the code of a finding, since both may carry a secret. The text kept is the rule's own.
+- **What leaves the machine:** Trivy gets its rules and Semgrep gets its own from the internet; the code is not sent (`--metrics=off`). Semgrep's rules have
+  [a licence of their own](https://github.com/semgrep/semgrep-rules), and are not pinned: the same code may give another result another day.
+
+Seen on 2026-12-31 with the real Trivy 0.77.0 and Semgrep 1.190.0, on a small project made for it: 10 and 5 findings, read and placed.
+
 ## Before a command that destroys
 
 When the project's files show Terraform, Docker, Kubernetes or a cloud (AWS, Google Cloud, Azure, Oracle), `ppc init --apply` adds `ask` rules to
@@ -203,7 +227,7 @@ it, is left as it is. They help and are not a barrier: a script that runs the sa
 
 ## Not built yet
 
-- Seeing `pp-security.yml` run on GitHub: its commands ran by hand only.
+- Seeing `pp-security.yml`, `pp-trivy.yml` and `pp-semgrep.yml` run on GitHub: their commands ran by hand only.
 
 - Running the GitLab pipeline on GitLab. `ppc init` writes the workflow once, `.github/workflows/pp.yml` for `github` and
   `.gitlab-ci.yml` for `gitlab`: `ppc validate .` (errors fail it, warnings are only shown) and `ppc check-git .` on every push, with pp-suite at the commit

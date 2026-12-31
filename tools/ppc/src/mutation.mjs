@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { extname, join } from 'node:path';
-import { isOutside, measure } from './gitmeasure.mjs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, extname, join } from 'node:path';
+import { git, isBookkeeping, isOutside, measure } from './gitmeasure.mjs';
 import { isTestPath } from './testpaths.mjs';
 
 const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
@@ -61,3 +61,48 @@ export function runMutation(root, files, runner = strykerRunner) {
   if (files.length === 0) return { score: null, killed: 0, timeout: 0, survived: 0, no_coverage: 0, survivors: [], files };
   return { ...summarize(runner(root, files)), files };
 }
+
+/** Whether the project has Stryker: installed in its folder, or named in its package.json. */
+export function hasStryker(root) {
+  if (existsSync(join(root, 'node_modules/@stryker-mutator/core'))) return true;
+  try {
+    const { dependencies, devDependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    return '@stryker-mutator/core' in { ...dependencies, ...devDependencies };
+  } catch {
+    return false;
+  }
+}
+
+// The last run stays in git's own folder: it is what the close records, and what says how long the next one may take. It is no record of the
+// project, so nothing is written in `.sddpp/` by a run a person asked for to look.
+const lastFile = (root) => join(git(root, ['rev-parse', '--absolute-git-dir']).trim(), 'sddpp', 'mutation.json');
+
+export function keepRun(root, run) {
+  const file = lastFile(root);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify(run)}\n`, { mode: 0o600 });
+}
+
+export function lastRun(root) {
+  try {
+    const run = JSON.parse(readFileSync(lastFile(root), 'utf8'));
+    return typeof run?.seconds === 'number' && typeof run?.files === 'number' ? run : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The last run, only if it was of this slice and nothing but the project's records changed since: any other says nothing of what closes. */
+export function runThatStands(root, id) {
+  const run = lastRun(root);
+  if (run?.slice !== id || !run.head) return null;
+  try {
+    const since = git(root, ['diff', '--name-only', '--relative', '-z', run.head, 'HEAD']).split('\0').filter(Boolean);
+    return since.every(isBookkeeping) ? run : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How long something took, as a person says it. */
+export const howLong = (seconds) => (seconds < 90 ? `${Math.max(1, Math.round(seconds))} s` : `${Math.round(seconds / 60)} min`);
