@@ -1,7 +1,7 @@
 # Plan: build several slices in a row without asking before each one
 
-**Status: planned, not built.** Written on 2026-12-31. This page is the only place that holds the status of this work. The owner approved the plan;
-the [texts](#what-the-person-reads) and what the [measurement](#what-was-measured) changes wait for the owner before any code is written.
+**Status: built for one folder** (AUT-01), with tests and not tried in a real session yet. Written on 2026-12-31. This page is the only place that holds
+the status of this work. The owner approved the plan, the [texts](#what-the-person-reads) and what the [measurement](#what-was-measured) changed.
 
 ## Why
 
@@ -105,7 +105,8 @@ What it says:
   slice that pays them; and closed 5. The rule alone would have left those 28 with nobody to pay them.
 - **The rule for `reread` is hardly worth building.** Of 24 questions, 3 were not needed for any slice (4 if only the sections of `architecture.md`
   that name its components are compared). That document changes with almost every design change. An earlier count, 163 of 201, looked only at the
-  blueprint, and was wrong as a promise. **Proposed: leave it out**, and ask as today.
+  blueprint, and was wrong as a promise. The owner
+  left it out: it is asked as today.
 - **20 of the 73 slices would ask something at their close**: 15 went over the size limit, 5 closed with failing tests in the suite, 2 left high debt, 1 added
   a dependency.
 
@@ -143,12 +144,22 @@ One function answers for a single folder, for the chat of each folder and for th
 - What waits for the person comes once, in the one inbox, not in each chat.
 - The limits stay: three slices at once, `--chats` and `--cost`.
 
+### What AUT-01 does differently
+
+- There is no `ppc settle`. `ppc next` names the next slice of the list and `ppc start` starts it if the list covers it, so the agent has nothing to choose.
+- What is serious at a close (new dependencies, failing tests, console errors, debt of medium or high cost) stops the list instead of asking inside the close. The
+  slice is closed, and nothing is built on it until the person looks.
+- **Paths marked as sensitive are not there.** The design has no field that marks them. A slice that should not go this way is left out of the list.
+- The hash of the text is checked when a slice starts. `ppc check-git` does not check yet that the list was on the main branch: that comes with several folders.
+- All debt is still asked, when it stops. Writing small debt down is AUT-02.
+- With a pull request for each slice, it waits for the person to merge each one, so there is little to gain. The explanation says it.
+
 ## Status
 
 | Id | What | Goes on if | State |
 |---|---|---|---|
-| AUT-00 | This page, the texts and the measurement | The owner approves the texts, and finds the saving worth it | in review |
-| AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | pending |
+| AUT-00 | This page, the texts and the measurement | The owner approves the texts, and finds the saving worth it | done |
+| AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | built; the pressure tests are pending |
 | AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | pending |
 | AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | pending |
 

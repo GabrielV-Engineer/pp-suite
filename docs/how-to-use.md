@@ -447,6 +447,16 @@ locked.
 
 **Underneath:** [two cycles](how-it-works.md#two-cycles-light-and-strict) and [practices](how-it-works.md#practices)
 
+**To be asked less.** Once you have read several slices, you can let it build them one after another. Say it in the chat:
+
+```
+Build the next four slices without asking me before each one.
+```
+
+It explains first what it will not ask, what it still asks and the risk, and then asks how often to stop so that you can look. Nothing starts
+before you choose. It never deploys, changes the design or merges a pull request that way, and it stops by itself when a slice closes with new
+dependencies, failing tests or debt that matters. To end it, say "stop". It is off unless you ask, and it does not work with the automatic pace yet.
+
 ### Step 13. Build several slices at once
 
 **What happens.** Two or three chats work at the same time, each in its own folder. You create the folders and join the work; pp-suite

@@ -192,7 +192,8 @@ a command to type in a terminal. Instead:
    lists (in `floorplan/descriptions/`): with shared descriptions, `ppc map --html` copies each one to its own file in
    `.sddpp/map/descriptions/`, committed with the other records. If it warns that a shared description is not
    valid JSON (a merge left it broken), delete that file and write that description again.
-   Then put each proposed debt entry to them, one question each (`ppc ask DEBT-…`, with `--pay-in <slice>` when a planned
+   When `ppc finish` printed `delegated`, with its `state` in `building`, do not ask about the debt now: go to step 10, and it is asked when the list stops.
+   Otherwise, put each proposed debt entry to them, one question each (`ppc ask DEBT-…`, with `--pay-in <slice>` when a planned
    slice should pay it; see **When the person decides**), and each entry left unpaid (`ppc ask DEBT-… --pay-in <slice>`).
 10. **One commit for the records.** Commit everything `ppc` left in `.sddpp/` since the last slice (approvals, the start, the
    audit, the debt decided, the map) together, as `chore(<id>): close slice`. Screenshots stay out of git (`ppc init` ignores them): never add them
