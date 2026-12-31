@@ -121,7 +121,7 @@ a command to type in a terminal. Instead:
    **Shortcut comments.** Run `ppc shortcuts <id>`: it lists the `shortcut: <limit>, <when to upgrade>` comments this slice's
    commits added and are still in the code (the convention of the `lean-code` tool, Ponytail; any code can use it). If it lists
    any, put them to the person in one question, "Track these N shortcuts as debt?", with the choices all · pick · none (on pick,
-   ask which). Then run `ppc shortcuts <id> --propose-debt` for all, or add `--only <file:line>,...` for the ones they picked: it
+   ask which; in a slice with `approved_under`, do not ask: propose all, and they are asked about when the list stops). Then run `ppc shortcuts <id> --propose-debt` for all, or add `--only <file:line>,...` for the ones they picked: it
    writes one proposed entry per component, and you list those ids in `debt_created`. Do not write those entries by hand, and do
    not add the same shortcuts again above. On none, write nothing.
 5. **Deviations.** List anything that differs from the slice or the blueprint, or that you decided
@@ -192,7 +192,7 @@ a command to type in a terminal. Instead:
    lists (in `floorplan/descriptions/`): with shared descriptions, `ppc map --html` copies each one to its own file in
    `.sddpp/map/descriptions/`, committed with the other records. If it warns that a shared description is not
    valid JSON (a merge left it broken), delete that file and write that description again.
-   When `ppc finish` printed `delegated`, with its `state` in `building`, do not ask about the debt now: go to step 10, and it is asked when the list stops.
+   When `ppc finish` printed `delegated`, with its `state` in `building`, do not ask about the debt now: go to step 10, and it is asked when the list stops. The entries in `noted` are written down already.
    Otherwise, put each proposed debt entry to them, one question each (`ppc ask DEBT-…`, with `--pay-in <slice>` when a planned
    slice should pay it; see **When the person decides**), and each entry left unpaid (`ppc ask DEBT-… --pay-in <slice>`).
 10. **One commit for the records.** Commit everything `ppc` left in `.sddpp/` since the last slice (approvals, the start, the

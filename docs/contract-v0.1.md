@@ -115,7 +115,8 @@ Status flow: `planned` → `ready` → `in_progress` → `done` (or `dropped`).
 One YAML register for the project (`.sddpp/debt.yaml`). Each entry names the component that owns it (and its id carries
 that component's code), and `also_affects` links the others. Status flow: `proposed` → `open` → `scheduled` → `paid` (or `accepted` / `dropped`).
 
-- Anything beyond `proposed` needs `approved_by`: the AI proposes, a human decides (`ppc approve-debt`).
+- Anything beyond `proposed` needs `approved_by`: the AI proposes, a human decides (`ppc approve-debt`). One exception: small debt that a [list of slices](#slices-built-in-a-row-sddppautonomyyaml)
+  wrote down is `open` with `settled_by_rule`, the list, and no `approved_by` until a person decides on it.
 - `accepted` needs `accepted_reason`; `scheduled` and `paid` need `paid_by` (a refactor, fix or feature slice that
   touches the debt's component and lists the debt in `pays`; a fix slice pays with a change of behavior, often born from a change
   request; a feature slice pays it as part of its own work, and its audit says whether it did). `dropped` may carry `dropped_reason` (optional, at least 10 characters), the person's reason for discarding it.
@@ -142,6 +143,10 @@ for them to look before it stops (without it, it does not stop); and `until`, it
 `ppc start` starts a planned slice of the list in force without another approval, while its text is the approved one and nothing about it became the person's to decide. It writes
 `approved_by`, the person who handed the list over, and `approved_under`, the list (`L07`). At its close, `audit.look_first` says what makes the list stop whatever the person chose: new
 dependencies, failing tests, console errors, or debt with a medium or high cost of waiting. It works in the main folder, and not with the automatic pace yet.
+
+At that close `ppc finish` also writes small debt down without asking: a proposed entry that comes from that slice, with a low cost of waiting in every commit since the slice started, and
+not about security, becomes `open` with `settled_by_rule: DEL-001`. It never accepts, drops or schedules one. The person decides on all of it in one question when the list stops or ends
+(`ppc ask small-debt`), and until then no slice can pay it. `small_debt: false` in the file asks about all debt instead.
 
 The hash is checked when the slice starts, not after: as with any approved slice, its text can still change while it is built.
 
@@ -241,7 +246,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `L06` | error | The phase of a slice does not belong to its mode (build is for light slices, red and green for strict ones). |
 | `L03` | error | `active.json` is missing or does not match the slice in progress. |
 | `L04` | error | More than one slice is in progress. |
-| `L07` | error | A slice says it started under a list of `.sddpp/autonomy.yaml` that does not have it, or that another person handed over. |
+| `L07` | error | A slice says it started under a list of `.sddpp/autonomy.yaml` that does not have it, or that another person handed over; or a debt says it was written down under a list that does not have its slice, or is about security. As a warning: one that is no longer small. |
 | `L05` | error | A debt entry is marked paid but its paying slice is not done. |
 | `B01` | error | A slice exceeded the production-code budget without a recorded reason. |
 | `B02` | warning | A slice still to be built is estimated over the production-code budget. |
