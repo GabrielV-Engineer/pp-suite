@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { loadProject } from './load.mjs';
-import { git } from './gitmeasure.mjs';
+import { git, projectPaths } from './gitmeasure.mjs';
 import { currentBranch } from './gitcheck.mjs';
 import { LifecycleError, loadValid } from './lifecycle.mjs';
 import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
@@ -105,8 +105,8 @@ const HOOKS = ['.claude', '.specify'];
 
 /** Changes git has not got, in what a new folder needs from a commit: the design, the plan, and what keeps the guard running. */
 function missingFromGit(root) {
-  return nul(git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect', '.sddpp', 'CLAUDE.md', ...HOOKS]))
-    .map((r) => r.slice(3)).filter((p) => !p.includes('__pycache__/') && !p.endsWith(PACE_FILE)); // the pace is read in the main folder
+  const paths = nul(git(root, ['status', '--porcelain', '-z', '--no-renames', '--untracked-files=all', '--', '.architect', '.sddpp', 'CLAUDE.md', ...HOOKS])).map((r) => r.slice(3));
+  return projectPaths(root, paths).filter((p) => !p.includes('__pycache__/') && !p.endsWith(PACE_FILE)); // the pace is read in the main folder
 }
 
 /** pp-suite's own files, and where Claude Code keeps worktrees: never copied, whatever `.worktreeinclude` says. An answer copied would count twice. */
@@ -185,7 +185,7 @@ export function startFolders(root, ids) {
   if (dirty.length) fail(`the new folders start from a commit, and would lack these changes; commit them first:\n  ${dirty.slice(0, 8).join('\n  ')}`);
 
   const top = git(root, ['rev-parse', '--show-toplevel']).trim();
-  const inside = git(root, ['rev-parse', '--show-prefix']).trim();
+  const inside = git(root, ['rev-parse', '--show-prefix']).replace(/\/?\n$/, '');
   const elsewhere = slicesElsewhere(root);
   const records = otherWorktrees(root).map((w) => ({ ...w, ...folderRecord(w.folder) }));
   const plans = ids.map((id) => {

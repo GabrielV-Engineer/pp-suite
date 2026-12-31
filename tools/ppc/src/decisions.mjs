@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { payProblem, paysWith, screenApproved, redrawFirst } from './policy.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
+import { allPaths } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
@@ -295,7 +296,7 @@ export function redCommitFiles(root, id) {
   try {
     const line = git('log', '--format=%H %s').split('\n').find((l) => l.slice(41).startsWith(`red(${id})`));
     if (!line) return [];
-    return git('diff-tree', '--no-commit-id', '--name-only', '-r', '--root', line.slice(0, 40)).split('\n').filter(Boolean);
+    return allPaths(root, line.slice(0, 40));
   } catch {
     return [];
   }

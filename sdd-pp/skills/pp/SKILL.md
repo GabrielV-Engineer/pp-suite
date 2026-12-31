@@ -103,7 +103,8 @@ on this machine. This chat only talks with the person. Do not build a slice here
 1. Run `ppc parallel run --json` in the background, and stop until it ends: do not look at it in between. If it refuses, put to the person what it names
    (`ppc ask cost`, `ppc ask test --command "<command>"`, `ppc ask install`; a figure they name goes as `ppc ask cost --cost <usd>`), then run it again.
 2. When it ends, say in a few lines what was joined, what waits and why, and what was spent (say that it is estimated when `spent.estimated` is true).
-   - `decide`: put the decisions to them with `ppc ask inbox --all`, as in step 1 above, then run it again. If their answers changed files under
+   - `decide`: put the decisions to them with `ppc ask inbox --all`, as in step 1 above, then run it again at once, before any other question:
+     while they think, nothing is launched. What holds nothing up (a standard, a tool role, a glance) you offer when it ends as `waiting` or `finished`. If their answers changed files under
      `.sddpp/` in this folder, commit those first, as `chore: record decisions`: nothing is joined over uncommitted changes.
    - `waiting`: each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
      tried again, run it with `--retry <slice>`; never on your own. With `limit`, only they raise it: `ppc ask cost`.

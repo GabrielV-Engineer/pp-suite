@@ -123,7 +123,7 @@ export function lastClosedSlice(root, model) {
   if (!best) return { slice: null, files: [] };
   const files = new Set();
   for (const sha of best.shas) {
-    for (const f of (git(root, ['show', '--name-only', '--format=', sha]) ?? '').split('\n')) {
+    for (const f of (git(root, ['show', '--relative', '--name-only', '--format=', sha]) ?? '').split('\n')) {
       if (f && !/^(\.sddpp|\.architect)\//.test(f)) files.add(f);
     }
   }

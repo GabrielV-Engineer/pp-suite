@@ -17,10 +17,12 @@ export const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}`).joi
  * A real git repository holding a copy of the example, so checks run against real history. The example's slices name the screen
  * they build to, so closing one needs a check of the real app (ui_check); most tests are about something else, so the copy drops
  * `screens` unless `{ screens: true }` asks to keep them (a slice without screens is only a U06 warning).
+ * `{ inside: 'app' }` puts the project in that folder of its repository, whose top is `top`.
  */
-export function repo(t, { screens = false, constitution = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'ppc-git-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+export function repo(t, { screens = false, constitution = true, inside = '' } = {}) {
+  const top = mkdtempSync(join(tmpdir(), 'ppc-git-'));
+  t.after(() => rmSync(top, { recursive: true, force: true }));
+  const dir = join(top, inside);
   cpSync(EXAMPLE, dir, { recursive: true });
   if (!screens) {
     const slices = join(dir, '.sddpp/slices');
@@ -31,7 +33,7 @@ export function repo(t, { screens = false, constitution = true } = {}) {
   // `{ constitution: false }` leaves CLAUDE.md out, for the tests of writing it.
   if (constitution) writeConstitution(dir);
   const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
-  git('init', '-q', '-b', 'main');
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: top });
   git('config', 'user.email', 'test@example.com');
   git('config', 'user.name', 'Test');
   git('config', 'commit.gpgsign', 'false');
@@ -49,5 +51,5 @@ export function repo(t, { screens = false, constitution = true } = {}) {
     git('commit', '-q', '-m', message);
     return git('rev-parse', 'HEAD');
   };
-  return { dir, git, write, commit };
+  return { dir, top, git, write, commit };
 }

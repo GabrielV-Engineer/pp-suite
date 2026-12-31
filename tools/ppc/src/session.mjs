@@ -41,7 +41,7 @@ export function buildFacts(root, testPaths = []) {
   const built = new Set();
   const tested = new Set();
   try {
-    const log = execFileSync('git', ['log', '--format=%x01%s', '--name-only'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+    const log = execFileSync('git', ['log', '--format=%x01%s', '--relative', '--name-only'], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
     for (const commit of log.split('\x01').slice(1)) {
       const [subject, ...files] = commit.split('\n').filter(Boolean);
       const id = /^build\((SL-\d+)\)/.exec(subject)?.[1];

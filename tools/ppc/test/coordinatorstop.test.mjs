@@ -112,8 +112,8 @@ test('in a project that joins by pull request, a closed slice waits for the pers
   assert.ok(existsSync(p.folder('SL-003')));
 });
 
-test('a chat the person has open is left alone: no second one is launched beside it, and its folder is not taken away', (t) => {
-  const p = automatic(t);
+for (const inside of ['', 'web']) test(`a chat the person has open is left alone: no second one is launched beside it, and its folder is not taken away${inside && ' (a project in a folder of its repository)'}`, (t) => {
+  const p = automatic(t, {}, { inside });
   p.run();
   p.yes('SL-003', 'SL-004');
   const chat = spawn('sleep', ['120'], { argv0: 'claude', cwd: p.folder('SL-003') });

@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { checkoutOf } from './checkout.mjs';
 import { commandProblem } from './pace.mjs';
 
 // How a project handles security, observability, git, CI, experience and code review (`.sddpp/standards.yaml`). pp-suite does not prescribe the
@@ -141,9 +142,10 @@ export function projectFacts(root) {
     // not a git repository
   }
   const ciConfig = [];
-  const workflows = join(root, '.github/workflows');
+  const top = checkoutOf(root)?.top ?? root; // GitHub and GitLab read their files there, and the project may be a folder of the repository
+  const workflows = join(top, '.github/workflows');
   if (existsSync(workflows) && readdirSync(workflows).some((f) => /\.ya?ml$/.test(f))) ciConfig.push('.github/workflows');
-  if (existsSync(join(root, '.gitlab-ci.yml'))) ciConfig.push('.gitlab-ci.yml');
+  if (existsSync(join(top, '.gitlab-ci.yml'))) ciConfig.push('.gitlab-ci.yml');
   const hosting = HOSTING_FILES.filter((f) => existsSync(join(root, f)));
   return { gitRemote, ciConfig, hosting };
 }

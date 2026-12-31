@@ -38,7 +38,7 @@ flowchart TB
 |---|---|
 | `.architect/` | The design. It is empty until step 3 |
 | `.sddpp/` | Slices, debt, design changes, rules and practices |
-| `.claude/` | The `/pp` commands and the hooks |
+| `.claude/` | The `/pp` commands, the hooks, and a setting that keeps Claude Code from signing the commits and pull requests |
 | `.specify/` | Spec Kit, which installs the extensions and runs most of the hooks |
 | A block in `CLAUDE.md` | The project's rules, which every session reads. It is written after the design exists |
 
@@ -129,9 +129,14 @@ flowchart LR
 
 *Behind [step 7](how-to-use.md#step-7-build-the-first-one).*
 
-`/pp` is a single agent loop in your own Claude Code session. It reads what is next, does it, and reads again. No model
+`/pp` is a single agent loop in a Claude Code session. It reads what is next, does it, and reads again. No model
 decides who goes next: `ppc next` does, in plain code, from the files and the git history. There is no router and no
-specialist agent for design, build or audit; one context window goes through all of them.
+specialist agent for design, build or audit; one context window takes a slice through all of them.
+
+With several slices at once there are several of these loops, not a team: each has its own slice, folder and locks, and they
+do not talk to each other. In the automatic pace, a program, `ppc parallel run`, launches them and joins what is closed. It is
+code, not a model: it looks at git and the folders, does one thing, and looks again. What it cannot settle waits for the
+person ([the coordinator](parallel-plan.md#par-32-the-coordinator)).
 
 What the agent should not have to remember, and must not be left to choose, is kept outside the conversation:
 
@@ -443,4 +448,10 @@ Before each task the agent offers to prepare its prompts (`/pp-build prompts`): 
 
 - **An existing project:** `/architect-brownfield` maps the repository first, and slices start with tests of the current behavior. pp-suite
   has not been tried on one.
+- **A project that is one folder of its repository** (`shop/web` next to `shop/api`): open the chats in that folder and use it as any other.
+  A file outside it that a commit of a slice changes counts in that slice, and is named `../api/...`; what others change outside does not
+  touch the slice's locks. `ppc init` writes the CI file at the top of the repository, where GitHub and GitLab read it, with a job of its own
+  for that folder (its commands are tested; not run on GitHub yet). If `.gitlab-ci.yml` exists, you add the job. Uncommitted changes anywhere in the repository stop a slice from starting or closing. Status: tested, not seen in
+  a session. Two projects in one repository with slices open at once are not supported in the same working folder: use one folder (git
+  worktree) for each.
 - **An idea to explore:** a `spike`: time-boxed, no TDD, thrown away; only its `outcome` is kept.

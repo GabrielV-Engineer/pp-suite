@@ -107,7 +107,7 @@ export async function end(chat) {
   for (let i = 0; i < 20 && all().length; i++) await pause(100);
 }
 
-/** How a chat that is no longer running ended: { how: 'done' | 'budget' | 'error' | 'died', usd, words }. Anything not understood is 'died', never 'done'. */
+/** How a chat that is no longer running ended: { how: 'done' | 'budget' | 'error' | 'died', usd, words, asks }. Anything not understood is 'died', never 'done'. */
 export function report({ id, out }) {
   let data;
   try {
@@ -123,7 +123,8 @@ export function report({ id, out }) {
   }
   if (data?.type !== 'result' || data.session_id !== id) return { how: 'died', words: 'its report was not understood' };
   const usd = Number.isFinite(data.total_cost_usd) && data.total_cost_usd >= 0 ? data.total_cost_usd : undefined;
-  const words = typeof data.result === 'string' ? data.result.trim().slice(0, 600) : '';
+  const all = typeof data.result === 'string' ? data.result.trim() : '';
+  const words = all.length > 600 ? `${all.slice(0, 200)} … ${all.slice(-400)}` : all; // a question comes at the end
   const how = data.subtype === 'success' && data.is_error === false ? 'done' : data.subtype === 'error_max_budget_usd' ? 'budget' : 'error';
-  return { how, usd, words };
+  return { how, usd, words, asks: /[?？]/.test(all) };
 }

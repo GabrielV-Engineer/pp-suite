@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { approveRed, start, LifecycleError } from '../src/lifecycle.mjs';
-import { SEAL, sealPath } from '../src/seal.mjs';
+import { SEAL, sealBroken, sealPath, writeSeal } from '../src/seal.mjs';
 import { repo } from './helpers.mjs';
 
 // docs/enforcement.md, R2: the guard refuses a write to the state of the work when it recognises one in the command, so a disguised write
@@ -89,3 +89,39 @@ for (const relative of [false, true]) {
     assert.equal(guard(r.dir, 'tests/health.test.js').status, 0, 'the main checkout is not affected');
   });
 }
+
+// Found in the trial of the three paces (docs/parallel-plan.md, PAR-34): the main folder was sealed when it had no active.json; joining the first
+// slice brought the file in, with no slice in it, and ppc and the guard took that for a change made by another hand.
+const IDLE = `${JSON.stringify({ slice: null, phase: null })}\n`;
+const ACTIVE = '.sddpp/active.json';
+
+test('no active.json and one that says nothing is in progress are the same state, whichever was sealed', (t) => {
+  const r = repo(t);
+  rmSync(join(r.dir, ACTIVE), { force: true });
+  writeSeal(r.dir);
+  writeFileSync(join(r.dir, ACTIVE), IDLE);
+  assert.equal(sealBroken(r.dir), false, 'a merge brought the file in');
+  assert.equal(guard(r.dir, 'tests/health.test.js').status, 0, 'and the guard says the same');
+  writeSeal(r.dir);
+  rmSync(join(r.dir, ACTIVE));
+  assert.equal(sealBroken(r.dir), false, 'a checkout took it away');
+  assert.equal(guard(r.dir, 'tests/health.test.js').status, 0);
+});
+
+test('with a slice in progress sealed, taking active.json away or emptying it is still seen', (t) => {
+  const r = inGreen(t);
+  for (const change of [() => rmSync(join(r.dir, ACTIVE)), () => writeFileSync(join(r.dir, ACTIVE), IDLE)]) {
+    change();
+    assert.equal(sealBroken(r.dir), true);
+    assert.match(guard(r.dir, 'tests/health.test.js').stderr, /changed outside ppc/);
+  }
+});
+
+test('nothing in progress sealed, and a slice put in by another hand, is still seen', (t) => {
+  const r = repo(t);
+  rmSync(join(r.dir, ACTIVE), { force: true });
+  writeSeal(r.dir);
+  writeFileSync(join(r.dir, ACTIVE), `${JSON.stringify({ slice: 'SL-001', phase: 'red' })}\n`);
+  assert.equal(sealBroken(r.dir), true);
+  assert.match(guard(r.dir, 'tests/health.test.js').stderr, /changed outside ppc/);
+});

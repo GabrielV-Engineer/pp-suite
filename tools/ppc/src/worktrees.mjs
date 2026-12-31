@@ -14,7 +14,7 @@ export function otherWorktrees(root) {
     if (folders.length < 2) return [];
     const line = (flag) => git(root, ['rev-parse', flag]).replace(/\n$/, '');
     const here = line('--show-toplevel');
-    const inside = line('--show-prefix'); // the project may be a folder of its repository
+    const inside = line('--show-prefix').replace(/\/$/, ''); // the project may be a folder of its repository; a chat is found by the exact path of its folder
     // git lists the main folder first; it is the one that `git worktree remove` refuses
     return folders.map((f, i) => ({ top: f, folder: join(f, inside), main: i === 0 })).filter((w) => w.top !== here);
   } catch {

@@ -20,8 +20,8 @@ const ROUTES = [
 ].join('\n') + '\n';
 const DB = "import { DatabaseSync } from 'node:sqlite';\nexport const db = new DatabaseSync('tasks.db');\n";
 
-function project(t) {
-  const r = repo(t);
+function project(t, options) {
+  const r = repo(t, options);
   r.commit('code', { 'src/routes.ts': ROUTES, 'src/db.ts': DB, 'src/tool.go': 'package main\n', 'public/app.js': "document.title = 'Tasks';\n" });
   return r;
 }
@@ -156,8 +156,8 @@ test('a change asks again only about the code that changed; what no longer exist
   assert.equal(r.rollup.at_needed, 2);
 });
 
-test('history: the slice that last changed a file must have changed tests for production, and recorded a mutation score for hardened', (t) => {
-  const { dir, commit } = project(t);
+for (const inside of ['', 'web']) test(`history: the slice that last changed a file must have changed tests for production, and recorded a mutation score for hardened${inside && ' (a project in a folder of its repository)'}`, (t) => {
+  const { dir, commit } = project(t, { inside });
   const [input, failing, sql] = maturityWorksheet(dir, 'backend').candidates;
   recordMaturity(dir, 'backend', { answers: [pass(input, 4, 'includes(status)'), pass(failing, 5, 'res.json(db.prepare('), pass(sql, 4, 'includes(status)')] });
   assert.deepEqual(maturityReport(dir, 'backend').files[0].checks, { size: { lines: 6, ok: true }, tests: null, mutation: null });
