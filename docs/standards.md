@@ -174,6 +174,10 @@ other people, and GitLab.
   say so. The GitHub one ran on GitHub on 2026-12-28, in a private copy of the example project: it passed on a clean branch and failed on
   a branch that changed the blueprint without a decision (`C14`). It read the commit from the workflow itself then, not from
   `.sddpp/ppc-version`. The GitLab one has not run on GitLab; its commands were run by hand.
+- Seeing the tests workflow run on GitHub. When a person has recorded the command that runs all the tests (`ppc ask test`) and no workflow
+  runs tests, `ppc init --apply` writes `.github/workflows/pp-tests.yml` once: it installs the dependencies and runs that command on every push.
+  It sets up Node, and `uv`, `poetry`, `pnpm`, `yarn` or `bun` when the commands use them; a database or a version of another language is for
+  the project to add. "Runs tests" is read from the words of the workflow files, so a job that only names tests counts too. On GitLab nothing is written: `ppc init` says the lines to add.
 - Making a merge wait for the check: a person turns that on in the host's settings (`ppc init` says where), and `ppc` cannot see it.
 - `check-git` reading the git standard (branch names, a warning before a squash).
 - A team profile file reused across projects.

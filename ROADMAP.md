@@ -136,8 +136,8 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | # | Item | Applies when | State |
 |---|---|---|---|
 | | **1. Base** | | |
-| 1 | `ppc finish` runs the project's tests and goes by how the command ends, instead of recording the count the agent writes. It replaces the agent's run, so the suite does not run twice. If the suite is slow, the close runs the slice's tests and the whole suite must pass in CI before the merge | Always, light and strict | Planned, **first** |
-| 2 | The CI file `ppc init` writes also runs the project's tests. Today it runs only `ppc validate` and `ppc check-git`, so green says nothing about the tests | Always, when the CI standard is adopted | Planned |
+| 1 | `ppc finish` runs all the tests with the command a person recorded (`ppc ask test`) and goes by how it ends, instead of recording the count the agent writes. With failing tests only a person closes the slice, with a reason ([contract](docs/contract-v0.1.md#the-tests-at-the-close)) | Always, light and strict, once the command is recorded | **Built** (tests). It always runs the whole suite: a shorter run for slow suites is not built |
+| 2 | `ppc init` writes a second workflow, which runs the project's tests on every push ([standards](docs/standards.md#not-built-yet)). For GitLab it says the lines to add | The CI standard is adopted and the test command is recorded | **Built** (tests; its commands were run by hand in a clean clone, where a broken test failed). Not seen on GitHub |
 | 3 | Gitleaks before a push and in CI. A secret found stops the push (rule `R19` of [enforcement](docs/enforcement.md)) | Always, light and strict | Planned |
 | 4 | OSV-Scanner in CI and before a deploy: a known vulnerability can appear with no change to the code | Always; never while building | Planned |
 | | **2. Security** | | |
@@ -174,7 +174,7 @@ Broken tests and secrets stop the work; the rest is proposed. The clouds of rows
 | Java, Kotlin | PIT | Format and support for Kotlin to be checked |
 | Ruby | mutant | Format and licence to be checked |
 
-**Not measured:** how long rows 1, 3 and 4 take. Measure them on a real project before turning them on for everyone.
+**Measured:** the suites of one real project take 50 s (Python) and 11 s (interface), without its slow tests. **Not measured:** how long rows 3 and 4 take. Measure them on a real project before turning them on for everyone.
 
 ## Later
 

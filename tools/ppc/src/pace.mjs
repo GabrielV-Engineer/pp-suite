@@ -93,7 +93,7 @@ export function askFolder(id, command) {
   const words = {
     install: { question: 'How does a new folder of this project get its dependencies?', header: 'Dependencies', why: 'git does not copy them, so without them the tests fail there. The command runs in each folder that ppc parallel start makes.', none: 'Nothing to install' },
     prepare: { question: 'How does a new folder get a port and a local database of its own?', header: 'Folder setup', why: 'folders share them, so two copies of the app can clash. The command runs in each new folder, with PP_FOLDER_NUMBER (1 to 3), PP_SLICE and PP_MAIN_FOLDER to work from.', none: 'It needs none' },
-    test: { question: 'Which command runs all the tests of this project?', header: 'All the tests', why: 'ppc parallel finish runs it in the slice\'s folder, with the main branch in it, and joins the slice only if it ends well.' },
+    test: { question: 'Which command runs all the tests of this project?', header: 'All the tests', why: 'ppc finish runs it and closes a slice only if it ends well, instead of taking the agent\'s word; ppc parallel finish runs it again with the main branch in before it joins one.' },
   }[id];
   return { questions: [{
     question: `${words.question} Why: ${words.why}`,
@@ -101,7 +101,7 @@ export function askFolder(id, command) {
     multiSelect: false,
     options: [
       ...(command ? [{ label: `Run this — ppc pace --${id} "${command}"`, description: 'Recorded in .sddpp/parallel.yaml with your name and the date' }] : []),
-      words.none ? { label: `${words.none} — ppc pace --no-${id}`, description: 'Recorded, and it is not asked again' } : { label: 'I join them by hand', description: 'Nothing is recorded: ppc joins nothing without the tests' },
+      words.none ? { label: `${words.none} — ppc pace --no-${id}`, description: 'Recorded, and it is not asked again' } : { label: 'None for now', description: 'Nothing is recorded: the agent says how the tests went, and ppc joins nothing by itself' },
       { label: 'Not yet', description: 'Nothing is decided; to name another command, choose Other' },
     ],
   }] };

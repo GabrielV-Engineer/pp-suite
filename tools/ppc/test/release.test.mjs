@@ -236,3 +236,14 @@ test('ppc next points at it only when every slice is done, and /pp runs it then 
   assert.match(skill, /allowed-tools:.*Bash\(ppc release-check \*\)/);
   assert.match(skill.replace(/\s+/g, ' '), /`release_check`.*ready for production/);
 });
+
+test('tests: what ppc ran at the close counts; a close with failing tests holds it up; a count the agent wrote is said to be so', (t) => {
+  const p = finished(t);
+  p.close('SL-007', { suite: { command: 'npm test', passed: false, seconds: 4 }, suite_override_reason: 'The fold is redesigned next.' });
+  assert.equal(check(p.facts(), 'Tests').state, 'blocks');
+  p.slice('SL-007').audit.suite = { command: 'npm test', passed: true, seconds: 4 };
+  assert.equal(check(p.facts(), 'Tests').state, 'ok');
+  assert.doesNotMatch(check(p.facts(), 'Tests').text, /agent/);
+  p.slice('SL-007').audit.suite = PASSED.suite;
+  assert.match(check(p.facts(), 'Tests').text, /agent/);
+});
