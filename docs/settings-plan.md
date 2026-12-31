@@ -18,6 +18,7 @@ commands. `/pp-settings` would show them together and let the person change one.
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
 | Practices | `.sddpp/practices/`, or the person's own folder | `/pp-practices` |
 | Map | `.sddpp/map/settings.json` | `ppc map --on` or `--off` |
+| Building several slices without asking ([planned](autonomy-plan.md), not built) | `.sddpp/autonomy.yaml` | `ppc delegate` |
 
 ### The three paces
 
@@ -67,6 +68,21 @@ the person looks at the settings often; a project's settings change a few times 
 | SET-04 | Try a fixed panel in VS Code in a throwaway project: that it opens, that a click arrives, and how to record that a person made it | — | pending, only if B is wanted |
 | SET-05 | The fixed panel | SET-01, SET-04 | pending, only if B is chosen |
 | SET-06 | The tutorial, how it works and the commands | The interface that is built | pending |
+| SET-07 | The switch of [building several slices without asking](autonomy-plan.md), as in [the note below](#the-switch-for-building-without-asking) or better | SET-02, AUT-01 | pending |
+
+### The switch for building without asking
+
+Asked for by the owner on 2026-12-31. When this screen is built, it includes these rows, or something better:
+
+| Row | Values |
+|---|---|
+| Now | Off, or "2 of 4 built", with *Stop* |
+| Build several without asking me | Leads to the same explanation and the same question as everywhere else |
+| Offer it when I approve a slice | No (the default) / Yes |
+| Write small debt down without asking me | Yes / No, only while it builds that way |
+
+The form can change. These cannot: the switch starts nothing by itself, stopping needs no question, and the screen keeps no copy of
+`.sddpp/autonomy.yaml`.
 
 ## What must hold
 
