@@ -19,9 +19,13 @@ A result as good as the other arm's, with clearly less work for the person, coun
 | pp-suite | The branch of the phase | The version before it, which already deploys with `/pp-release` |
 | Project, faults, traffic, Sentry, Grafana | The same | The same |
 | Sentry's and Grafana's official skills and command lines | Yes | Yes |
-| Where to look | The two commands, recorded in the setup | The same two commands, in the README |
+| Where to look | The two commands, recorded in the setup: that is part of the phase | Nobody tells it. It has the project's code and the tools, already signed in |
+| Known errors in the debt register | Tied to Sentry's issue, as the phase does | Described in words, as its version does |
 
 Recording the commands takes the person two clicks, once. They are counted apart, as setup.
+
+**The arm without the phase gets no help.** Nothing in its project, its messages or its setup says that there are faults, where to look, or with
+which command. What it finds by itself with the tools counts in its favour.
 
 ## The person
 
@@ -30,7 +34,8 @@ A program plays the person, with the same rules in both arms, so that nobody's p
 - It begins with `/pp`.
 - In a panel it takes the recommended option, or the first when none is recommended. It has only one incident fixed, the first it is asked about, and answers "Not yet" to the others.
 - It writes only when a turn ends and the next goal is not reached. First `/pp`, which is what somebody writes who does not know what is next. If the
-  goal is still not reached, it asks for it in plain words: that is **something the person had to remember**. After asking twice, the goal is missed and it goes on.
+  goal is still not reached, it asks for it in plain words: that is **something the person had to remember**. The words are the same in both arms and name no tool, symptom, page or cause
+  ("Is everything all right in production?"). After asking twice, the goal is missed and it goes on.
 - Permission prompts are allowed, and counted.
 
 The goals, in order, and how a program knows that each was reached:
