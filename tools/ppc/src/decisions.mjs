@@ -677,7 +677,8 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     ] }] };
   }
   if (slice && changeTests !== undefined) {
-    if (slice.status !== 'in_progress' || !['red', 'green', 'refactor'].includes(slice.phase) || !['skeleton', 'feature', 'fix'].includes(slice.type)) return null;
+    const closed = slice.status === 'done' && Boolean(slice.red_approved_at); // whether the main branch has it is not in the model (reopenProblem)
+    if (!closed && (slice.status !== 'in_progress' || !['red', 'green', 'refactor'].includes(slice.phase)) || !['skeleton', 'feature', 'fix'].includes(slice.type)) return null;
     const words = carriedValue('--change-tests', changeTests, { min: 10, max: 600 });
     // the words travel in a command between double quotes, after the ` — ` of an option
     if (/[`$\\—]/.test(words)) throw new DecisionError('--change-tests: it cannot contain a backtick, $, a backslash or a long dash; reword it');
