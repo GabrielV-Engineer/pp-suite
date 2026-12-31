@@ -10,7 +10,7 @@ import { INBOX_PANEL } from './inbox.mjs';
 import { loadProject } from './load.mjs';
 import { inboxOf, nextSteps } from './next.mjs';
 import { paceFolder } from './pace.mjs';
-import { buildFacts, gitSubjects } from './session.mjs';
+import { buildFacts, changedTestsFacts, gitSubjects } from './session.mjs';
 import { sliceBranch } from './standards.mjs';
 import { testGlobs } from './testpaths.mjs';
 import { validateModel } from './validate.mjs';
@@ -50,7 +50,7 @@ function stepsIn(root) {
   const model = loadProject(root);
   if (!model.blueprint) return null;
   const errors = validateModel(model).filter((f) => f.severity === 'error');
-  const facts = { branch: currentBranch(root), ...buildFacts(root, testGlobs(model.blueprint.data)), elsewhere: slicesElsewhere(root) };
+  const facts = { branch: currentBranch(root), ...buildFacts(root, testGlobs(model.blueprint.data)), ...changedTestsFacts(root, model), elsewhere: slicesElsewhere(root) };
   const next = nextSteps(model, gitSubjects(root), errors, facts);
   return { model, errors, next, items: [...next.actions, ...next.changes, ...next.waiting.filter((a) => !a.inbox)].filter((a) => a.decision) };
 }
@@ -103,6 +103,13 @@ function place(root, folder) {
   return /^[\w./-]+$/.test(path) ? ` ${path}` : ` "${path.replace(/["$`\\]/g, '\\$&')}"`;
 }
 const name = (d) => d.id ?? d.type;
+/** The same question, with the folder in the command of each option: its answer serves there and nowhere else. */
+function forFolder(q, root, folder) {
+  const at = place(root, folder);
+  return at ? { ...q, options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${o.label.replace(`--audit ${AUDIT_INPUT}`, `--audit${place(root, join(folder, AUDIT_INPUT))}`)}${at}` } : o)) } : q;
+}
+/** A question asked from another folder than the one it is about (`ppc ask <slice> --change-tests ... <folder>`). */
+export const askedFrom = (asked, root, folder) => ({ ...asked, questions: asked.questions.map((q) => forFolder(q, root, folder)) });
 
 /** Up to four questions for one panel, each option with the folder it is for; null when nothing can be asked. `read` shows each one first. */
 export function askAll(root) {
@@ -115,7 +122,7 @@ export function askAll(root) {
     askable += asked.questions.length;
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;
     const at = place(root, folder);
-    questions.push(...asked.questions.map((q) => ({ ...q, header: name(decision).slice(0, 12), options: q.options.map((o) => (o.label.includes(' — ppc ') ? { ...o, label: `${at ? o.label.replace(`--audit ${AUDIT_INPUT}`, `--audit${place(root, join(folder, AUDIT_INPUT))}`) : o.label}${at}` } : o)) })));
+    questions.push(...asked.questions.map((q) => ({ ...forFolder(q, root, folder), header: name(decision).slice(0, 12) })));
     read.push(`ppc show ${name(decision)}${at}`);
   }
   return questions.length ? { questions, remaining: askable - questions.length, read } : null;

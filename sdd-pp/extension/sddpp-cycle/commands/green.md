@@ -16,7 +16,9 @@ $ARGUMENTS
   test policy, the cycle or the budget, keep the rule, follow the rest, and say so in one line. A practice marked personal is for you
   to follow: never copy its text into the repository, a commit or an audit.
 - The tests are **locked**: a guard blocks editing them. If a test looks wrong, do not look for a way
-  around it. Stop and tell the human, who can reopen the red phase.
+  around it. Commit the code you have, and put it to the person: `ppc ask <id> --change-tests "<which test, what is wrong, what it
+  should say>"` (see **When the person decides**). If they pick it, the slice is in red again: `/pp-red` changes the tests, the
+  person approves them again, and the code you wrote stays.
 - Write the **least code that makes the tests pass**. Nothing for requirements that are not in this
   slice's acceptance criteria, and nothing from its **Out of scope**.
 - **No behavior that no test asks for**: no extra error branch, default value or option, even if the
@@ -54,7 +56,8 @@ a command to type in a terminal. Instead:
 2. Read the slice, its tests, `.architect/blueprint.yaml` and `.architect/architecture.md`.
 3. Write the production code. Run the tests after each step until they all pass, and run any
    architecture checks the project has.
-4. Commit only production code, with the message `green(<id>): <what now works>`.
+4. Commit only production code, with the message `green(<id>): <what now works>`. After tests that were approved a second time, when
+   the code already passes them, commit that with `--allow-empty`.
 5. Optional cleanup: run `ppc refactor`, improve the structure without changing behavior, run the tests
    again, and commit with `refactor(<id>): <what changed>`. Tests stay locked.
 6. Tell the human the slice is ready for the audit (`/pp-audit`).

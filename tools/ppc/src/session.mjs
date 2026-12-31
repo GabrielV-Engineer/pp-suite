@@ -54,6 +54,25 @@ export function buildFacts(root, testPaths = []) {
   return { buildsWithoutTests: new Set([...built].filter((id) => !tested.has(id))) };
 }
 
+/**
+ * For a slice in progress whose tests a person sent back or reopened: what they asked, whether there is a red commit since, and whether there is
+ * a green one since they approved the tests again. The subjects alone would count the commits from before. Empty for any other slice.
+ */
+export function changedTestsFacts(root, model) {
+  const s = model?.slices.map((x) => x.data).find((x) => x.status === 'in_progress' && x.tests_changes?.length);
+  if (!s) return {};
+  const since = (from, kind) => {
+    try {
+      const log = execFileSync('git', ['log', '--format=%s', `${from}..HEAD`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      return log.split('\n').some((line) => line.startsWith(`${kind}(${s.id})`));
+    } catch {
+      return true; // that commit is not in this clone (a rebase): the subjects decide, as for any other slice
+    }
+  };
+  const { at, reason } = s.tests_changes.at(-1);
+  return { changedTests: { id: s.id, reason, redone: since(at, 'red'), rebuilt: Boolean(s.red_approved_at) && since(s.red_approved_at, 'green') } };
+}
+
 /** The slices that can go side by side, for the main folder and only when the pace is not manual. */
 function parallelFact(root, model) {
   if (!model?.blueprint || !existsSync(join(root, '.sddpp/parallel.yaml')) || paceFolder(root) !== root || readPace(root).pace === 'manual') return {};
@@ -77,7 +96,7 @@ function joinFact(root, model) {
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
   const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
-  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), constitution: constitutionState(root, model) };
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */

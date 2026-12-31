@@ -493,6 +493,25 @@ class GuardTest(unittest.TestCase):
         self.assertIn("human", message)
         self.assertEqual(guard.decide(payload("Bash", command="ppc touches SL-015 src/app/pipeline/run.py"), root)[0], 0)
 
+    def test_reopening_the_tests_is_the_persons_decision(self):
+        # docs/parallel-plan.md, PAR-35: reopening the red phase opens the locked tests, so an agent does not do it, nor write that a person did.
+        root = self.project({"slice": "SL-002", "phase": "green"})
+        for cmd in ('ppc change-tests SL-002 --reason "the test is wrong here"',
+                    "node tools/ppc/bin/ppc.mjs change-tests SL-002 --reason 'the test is wrong here'",
+                    'cd ../app-SL-002 && ppc change-tests SL-002 --reason "the test is wrong here"'):
+            with self.subTest(cmd=cmd):
+                code, message = guard.decide(payload("Bash", command=cmd), root)
+                self.assertEqual(code, 2)
+                self.assertIn("human", message)
+        for cmd in ('ppc ask SL-002 --change-tests "the test is wrong here"', "ppc change-tests --help"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(guard.decide(payload("Bash", command=cmd), root)[0], 0)
+        path = ".sddpp/slices/SL-002-x.md"
+        for text in ("tests_changes:\n  - at: abc\n", "    tests_changed_by: me\n"):
+            with self.subTest(text=text):
+                self.assertEqual(guard.decide(payload("Edit", file_path=path, old_string="a", new_string=text), root)[0], 2)
+                self.assertEqual(guard.decide(payload("Bash", command=f"printf '{text}' >> {path}"), root)[0], 2)
+
     def test_the_agent_cannot_record_an_exception_through_ppc_finish_either(self):
         root = self.project({"slice": "SL-002", "phase": "green"})
         for cmd in ('ppc finish SL-002 --audit a.json --budget-reason "too big but fine"',

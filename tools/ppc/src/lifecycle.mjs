@@ -11,7 +11,7 @@ import { modeOf, testPolicy, PAYERS, payProblem, testsOpen } from './policy.mjs'
 import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
-import { gitSubjects } from './session.mjs';
+import { changedTestsFacts, gitSubjects } from './session.mjs';
 import { behindDesign, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
@@ -437,7 +437,7 @@ export function approve(root, id, { by, accept, drop, reason, payIn, mockup, red
     fail(`${id} is not something to approve here: a slice (SL-…), a debt entry (DEBT-…) or a screen (SCR-…)`);
   }
   const model = loadValid(root);
-  const next = nextSteps(model, gitSubjects(root), []);
+  const next = nextSteps(model, gitSubjects(root), [], changedTestsFacts(root, model));
   // a slice whose red tests wait for a person comes first: it is the work in progress
   if (next.actions.some((a) => a.decision?.type === 'red')) return approveRed(root, by);
   const byId = new Map(model.slices.map((s) => [s.data.id, s.data]));
@@ -589,6 +589,34 @@ export function approveRed(root, by, { id, seen } = {}) {
     writeActive(root, s.id, 'green');
     ensureValid(root);
     return { slice: s.id, phase: 'green' };
+  });
+}
+
+/**
+ * HUMAN ONLY: the tests of a strict slice have to change (docs/parallel-plan.md, PAR-35). In red they go back to be written again; in green or
+ * refactor they are reopened, which takes the approval back, so a person approves them again. No commit and no file of the work is touched.
+ */
+export function changeTests(root, id, { reason, by } = {}) {
+  return transact(root, () => {
+    if (!by?.trim()) fail('--by <name> is required: a person says that the tests have to change');
+    if (!id) fail('which slice? ppc change-tests <slice> --reason "<what to change>"');
+    if (!reason || reason.trim().length < 10) fail('--reason "<what to change>" is required, with at least 10 characters: whoever writes the tests again reads it');
+    const entry = inProgress(loadValid(root));
+    const s = entry.data;
+    if (s.id !== id) fail(`${id} is not the slice in progress here (${s.id})`);
+    if (!WORK_TYPES.includes(s.type)) fail(`${id} is a ${s.type} slice: it has no approved tests to reopen`);
+    if (s.mode === 'light') fail(`${id} follows the light cycle: its tests are not locked, so they change with the code`);
+    if (!gitSubjects(root).some((subject) => subject.startsWith(`red(${id})`))) fail(`${id} has no committed tests yet; there is nothing to change`);
+    const change = { at: headSha(root), phase: s.phase, ...(s.red_approved_at ? { approved_at: s.red_approved_at } : {}), reason: reason.trim(), tests_changed_by: by.trim() };
+    editFrontmatter(root, entry.file, (doc) => {
+      doc.set('phase', 'red');
+      doc.delete('red_approved_by');
+      doc.delete('red_approved_at');
+      doc.set('tests_changes', [...(s.tests_changes ?? []), change]);
+    });
+    writeActive(root, id, 'red');
+    ensureValid(root);
+    return { slice: id, phase: 'red', reason: change.reason };
   });
 }
 

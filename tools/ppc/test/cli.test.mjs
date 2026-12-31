@@ -16,7 +16,7 @@ function planSl001({ write, dir, git }) {
 }
 
 const COMMANDS = ['practices', 'validate', 'check-git', 'start', 'stop', 'app-check', 'touches', 'widen', 'approve-slice', 'approve', 'show', 'ask', 'reread', 'glance', 'review', 'rubric', 'guide', 'outside', 'approve-debt', 'schedule-debt', 'decide-addition', 'additions', 'decide-tool', 'tools', 'shortcuts',
-  'change-request', 'decide-change', 'apply-change', 'approve-red', 'refactor', 'finish', 'mutation', 'next', 'inbox', 'asked', 'overview', 'map', 'constitution', 'session', 'init', 'prompt', 'status'];
+  'change-request', 'decide-change', 'apply-change', 'approve-red', 'change-tests', 'refactor', 'finish', 'mutation', 'next', 'inbox', 'asked', 'overview', 'map', 'constitution', 'session', 'init', 'prompt', 'status'];
 
 // Found in the first real project's fourth review: `ppc approve --help` approved the one approvable slice, in the person's name,
 // because a flag ppc did not know was ignored and `approve` with no id picks the only candidate.

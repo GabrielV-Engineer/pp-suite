@@ -54,6 +54,9 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-32 | improvement | The person opens and watches each chat | — | A coordinator in code: [below](#par-32-the-coordinator) | L | PAR-10, PAR-11, PAR-30, PAR-33 | done | [#78](https://github.com/GabrielV-Engineer/pp-suite/pull/78) |
 | PAR-33 | improvement | Each chat asks in its own window. And a yes to the red tests does not say which slice it is for | Lab of 2026-12-30: exit 0 in another folder | One inbox for every folder, with answers that name their slice: [below](#par-33-one-inbox) | M | PAR-31 | done | [#73](https://github.com/GabrielV-Engineer/pp-suite/pull/73) |
 | PAR-34 | necessary | Nothing says that the three paces work with real chats | — | The final trial: [below](#par-34-the-final-trial) | S, no product code | all of the above | done | [#82](https://github.com/GabrielV-Engineer/pp-suite/pull/82) |
+| PAR-35 | necessary | The skills say that the person can reopen the red phase, and no command does it: a wrong approved test, or a test file that another closed slice changed too, leaves a strict slice with no way to close, in any pace | Reproduced with tests on 2026-12-30: `C06` refuses the second slice | `ppc change-tests`: [below](#par-35-the-tests-have-to-change) | M | — | in progress | |
+| PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them | M | PAR-35 | pending | |
+| PAR-37 | necessary | Nothing says that strict slices side by side work with real chats | — | A trial in a throwaway project | S, no product code | PAR-36 | pending | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now, except ports and databases, which are in PAR-10 | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -507,6 +510,19 @@ is checked by tests, not by a real chat.
 
 The README, the tutorial, how it works and the settings plan are not touched here: the text for them, with the section "One loop, not a team of agents", is handed to the owner.
 
+### PAR-35: the tests have to change
+
+In the strict cycle a person approves the tests and they are locked. `green.md` and the contract said that the person could reopen the red phase, but
+there was no command for it, so three cases had no way out: an approved test that is wrong, a test file that another closed slice also changed
+(`C06` refuses the close even when git merges it alone), and a conflict in a test file, which the guard does not let the agent settle.
+
+**`ppc change-tests <slice> --reason "<what to change>"`**, a person's decision like an approval. In red it sends the tests back. In green or
+refactor it reopens them: the slice is in red again, the approval is gone and the code stays. The words, the commit and the name stay in the slice
+(`tests_changes`). `ppc next` then asks for the tests again until there is a new red commit, for the approval, saying what changed since the tests the
+person saw, and for the code until there is a new green commit. `C06` did not change: it counts from the last approval.
+
+**Not solved by it**: `ppc` does not check that the tests changed in the way the person asked. The person reads them again, which is the approval.
+
 ### Decisions of the owner on the three paces
 
 The four recommendations were accepted on 2026-12-30.
@@ -589,3 +605,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-30 | PAR-33 merged (#73). PAR-32 built, tests first and attacked, with a stand-in for `claude`. No real chat launched |
 | 2026-12-30 | PAR-32 merged (#78). PAR-34: four slices closed by the automatic pace with real chats, 2.08 USD. Four faults found and fixed |
 | 2026-12-30 | The fixes merged (#82). A second trial with them: five slices in the assisted and automatic paces, 2.08 USD, no new fault |
+| 2026-12-30 | The owner asked for strict slices side by side. PAR-35 to PAR-37 planned. PAR-35 built, tests first. Not seen in a real session |

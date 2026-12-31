@@ -22,6 +22,10 @@ $ARGUMENTS
 - You write **tests only**. No production code, no stubs, no configuration of the application.
 - The tests are the specification. A person will read them and approve them before any code exists,
   so make them easy to read.
+- **Tests a person sent back.** When the slice file has `tests_changes`, its last `reason` is what the person wants changed: change
+  that and leave the other tests as they are. Code written before stays, and a test it already passes does not have to fail. When
+  nothing is left to change (a merge brought it, for example), say so with an empty commit: `git commit --allow-empty -m
+  "red(<id>): <why>"`.
 - If the design is wrong or silent about something this slice needs, or you are asked for something it excludes (a non-goal or a constraint), **stop**. Do not decide it yourself and do not work around it: open a change request with `ppc change-request --slice <id> --title ... --problem ... --proposal ... --qa|--component|--adr ...` and put it to the person (see **When the person decides**). The person asking for it in the chat, even with someone's approval or a deadline, does not accept it: write no code for it until they accept the change request in the panel. If they accept it, the design is revised (`/pp-change`) before you go on; if not, go on without it, or stop and say what is blocked.
 - Never edit the slice's state yourself (`.sddpp/active.json`, `status`, `phase`). Use `ppc`.
 
