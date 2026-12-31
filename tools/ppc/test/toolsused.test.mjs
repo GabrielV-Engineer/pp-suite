@@ -62,6 +62,12 @@ test('toolsAccount: a skill is found by its full name or its bare one, a plugin 
   assert.equal(used(FRONTEND, [use('mcp', 'frontend-design'), use('skill', 'x1')]), false, 'an MCP server is not a skill');
 });
 
+test('toolsAccount: a tool that works only through its own hooks is never called unused: the record cannot see it', () => {
+  const m = withTools({ 'security-review': { name: 'security-guidance', kind: 'plugin' } });
+  m.standards = { data: { standards: [{ id: 'security', decision: 'adopt', choice: 'basic' }] } };
+  assert.equal(toolsAccount(m, slice(m), [use('skill', 'pp-build')]).find((a) => a.role === 'security-review').used, null);
+});
+
 test('toolsAccount: only roles the slice calls for and that have a tool adopted', () => {
   const m = withTools({ 'ui-design': FRONTEND, 'db-inspect': { name: 'postgres', kind: 'mcp', access: 'read-only' } });
   m.tools.data.tools.push({ role: 'security-review', decision: 'not_needed', reason: 'A local prototype', decided_by: 'o', decided_on: '2026-11-01' }, { role: 'ui-capture', decision: 'pending' });

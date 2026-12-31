@@ -14,6 +14,12 @@ export const testPolicy = (blueprint, slice) => slice?.test_policy ?? blueprint?
  */
 export const modeOf = (blueprint, slice) => slice?.mode ?? blueprint?.default_mode ?? 'strict';
 
+/** The slice types built in a cycle, light or strict. */
+export const CYCLE_TYPES = ['skeleton', 'feature', 'fix'];
+
+/** What is at stake in a high-risk slice and why, in one line, or null for a slice that is not one. */
+export const riskOf = (slice) => (slice?.risk ? `${slice.risk.of.map((x) => x.replace('-', ' ')).join(', ')}: ${slice.risk.reason}` : null);
+
 // The slice types that may pay debt. A feature slice pays the debt of the components it touches (the owner's choice, 2026-11-14,
 // after three entries meant for a feature slice of the first real project went unpaid); its audit says what it paid.
 export const PAYERS = ['refactor', 'fix', 'feature'];

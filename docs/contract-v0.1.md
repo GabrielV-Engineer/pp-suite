@@ -121,7 +121,7 @@ that component's code), and `also_affects` links the others. Status flow: `propo
 - `accepted` needs `accepted_reason`; `scheduled` and `paid` need `paid_by` (a refactor, fix or feature slice that
   touches the debt's component and lists the debt in `pays`; a fix slice pays with a change of behavior, often born from a change
   request; a feature slice pays it as part of its own work, and its audit says whether it did). `dropped` may carry `dropped_reason` (optional, at least 10 characters), the person's reason for discarding it.
-- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component). An `incident` is an error in service; its `ref` is the error as the source names it, and only one entry about it may be unsettled (`T09`). `also` (optional) lists the other signals of the same incident, and the same rule covers them. `began` and `noticed` (optional) are when it began, by its source, and when it was recorded. A `lesson` is the improvement an incident left; its `ref` is the entry of that incident.
+- `origin` says where it came from: a `slice`, a `decision` (ADR), the `blueprint`, an `audit`, a `review` (a finding the review proposed), a `shortcut` (the `shortcut:` comments a slice left, proposed at its close; `ref` is the slice), or `maturity` (the findings of one kind in a component, `ref` naming the component). A `finding` is what a scanner found ([standards](standards.md#what-a-scanner-finds)): `ref` is its rule, its file and the text of its line, and `also` the other places of that rule. An `incident` is an error in service; its `ref` is the error as the source names it, and only one entry about it may be unsettled (`T09`). `also` (optional) lists the other signals of the same incident, and the same rule covers them. `began` and `noticed` (optional) are when it began, by its source, and when it was recorded. A `lesson` is the improvement an incident left; its `ref` is the entry of that incident.
 
 ## Standards (`.sddpp/standards.yaml`)
 
@@ -341,6 +341,21 @@ writes the mode it applied into the slice, so changing the default later does no
   Its commits are `build`. `ppc approve-red` and `ppc refactor` refuse it.
 - `L06` checks that the phase belongs to the mode. A slice with no `mode` anywhere is checked as strict.
 
+### High-risk slices
+
+A slice may carry `risk: { of: [money], reason: "a card charged twice" }`, with `of` from `money`, `permissions`, `personal-data`, `data-loss` and
+`calculations`. `/pp-plan` proposes it, the card shows it, and the person approves it with the slice. There is no other level: without the field, a slice
+is like any other. It changes two questions and blocks nothing:
+
+- **At the approval**, when the slice would follow the light cycle, the same question offers strict (recommended) and light. `ppc approve <id> --mode
+  <light|strict>` writes the one they pick.
+- **Before the close**, `ppc ask <id> --mutation` offers mutation testing, with the reason and how long the last run took. It is not offered when the
+  project has a mutation gate, which runs by itself, nor when ppc cannot run it (today it needs JavaScript or TypeScript, and Stryker in the project); then
+  it says so. `ppc finish` records the score of the last `ppc mutation --slice <id>` if nothing but the project's records changed since, and says when
+  there was no such run. The last run is kept in git's own folder.
+
+No rule checks that a slice that touches money says so.
+
 ### Test policy
 
 The blueprint may set `test_policy`, and a slice may override it. Default: `optional`, as in Spec Kit.
@@ -379,7 +394,7 @@ If the blueprint sets `budgets.min_mutation_score`, `ppc finish` runs mutation t
 production files the slice's commits changed, and records the score in the audit. A lower score is refused,
 with the surviving mutants listed, unless a human records `mutation_override_reason` (`M01` checks the
 result later). The score is measured by `ppc`; the caller cannot supply it. Without the setting, the score
-stays `null`. `ppc mutation (--files a,b | --slice SL-NNN)` runs the same measure on demand and prints the
+stays `null`, unless a person had it measured before the close ([high-risk slices](#high-risk-slices)). `ppc mutation (--files a,b | --slice SL-NNN)` runs the same measure on demand and prints the
 score and the survivors without changing the project. The project needs `@stryker-mutator/core` installed and
 a `stryker.config.json`; the setup that was run against the demo is in [mutation testing](mutation-testing.md).
 

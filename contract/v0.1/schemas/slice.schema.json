@@ -32,6 +32,16 @@
         }
       }
     },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["of", "reason"],
+      "description": "Present when a fault in this slice would cost more than in the others: a high-risk slice. Written with the plan and approved with the slice. The strict cycle is recommended when it is approved, and mutation testing is offered before it closes; neither is ever forced.",
+      "properties": {
+        "of": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["money", "permissions", "personal-data", "data-loss", "calculations"] }, "description": "What is at stake." },
+        "reason": { "type": "string", "minLength": 10, "maxLength": 300, "description": "What goes wrong for someone if this slice has a fault, in plain words." }
+      }
+    },
     "test_policy": { "enum": ["required", "optional", "none"], "description": "Overrides the blueprint test policy for this slice." },
     "screens": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^SCR-\\d{2,}$" }, "description": "The screens of .architect/ui.md this slice builds to; it is built to their approved mockups and checked against them." },
     "estimate": {
@@ -106,7 +116,7 @@
         "debt_paid": { "type": "array", "items": { "type": "string", "pattern": "^DEBT-[A-Z]{2,5}-\\d{3,}$" }, "uniqueItems": true, "description": "The debt in `pays` this slice paid." },
         "tools": {
           "type": "array",
-          "description": "For each role the slice called for that had a tool adopted: whether the tool was used, from the record the hook keeps. `used` is null when nothing was recorded for the slice. `reason` is the agent's, for a tool it did not use.",
+          "description": "For each role the slice called for that had a tool adopted: whether the tool was used, from the record the hook keeps. `used` is null when nothing was recorded for the slice, or when the tool works only through hooks of its own, which the record does not see. `reason` is the agent's, for a tool it did not use.",
           "items": {
             "type": "object",
             "additionalProperties": false,
