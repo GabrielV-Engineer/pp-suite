@@ -107,7 +107,10 @@ on this machine. This chat only talks with the person. Do not build a slice here
    - `decide`: put the decisions to them with `ppc ask inbox --all`, as in step 1 above, then run it again at once, before any other question:
      while they think, nothing is launched. What holds nothing up (a standard, a tool role, a glance) you offer when it ends as `waiting` or `finished`. If their answers changed files under
      `.sddpp/` in this folder, commit those first, as `chore: record decisions`: nothing is joined over uncommitted changes.
-   - `waiting`: each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
+     Strict slices: the red tests come here before any code. For "I want to change something", ask what, and put it to them as in step 1 above
+     (`ppc ask <slice> --change-tests "<their words>" <folder>`); the next run launches a chat that changes the tests. When the question says that the
+     chat did not finish, say which acceptance criteria have no test before they choose.
+   - `waiting`: a decision they put off is still in `ppc ask inbox --all`. Each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
      tried again, run it with `--retry <slice>`; never on your own. With `limit`, only they raise it: `ppc ask cost`.
    - `finished` or `stopped`: say so and stop.
 3. When they ask to stop, `ppc parallel stop`. The folders stay, and `ppc parallel run` goes on later.

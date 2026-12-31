@@ -10,7 +10,8 @@ import { INBOX_PANEL } from './inbox.mjs';
 import { loadProject } from './load.mjs';
 import { inboxOf, nextSteps } from './next.mjs';
 import { paceFolder } from './pace.mjs';
-import { buildFacts, changedTestsFacts, gitSubjects } from './session.mjs';
+import { lastChat } from './runfile.mjs';
+import { buildFacts, changedTestsFacts, gitSubjects, looseRed } from './session.mjs';
 import { sliceBranch } from './standards.mjs';
 import { testGlobs } from './testpaths.mjs';
 import { validateModel } from './validate.mjs';
@@ -46,11 +47,12 @@ function leftIn(folder, model) {
   }
 }
 
-function stepsIn(root) {
+const UNFINISHED = 'The chat that wrote them did not finish, so some may be missing.';
+function stepsIn(root, more = () => ({})) {
   const model = loadProject(root);
   if (!model.blueprint) return null;
   const errors = validateModel(model).filter((f) => f.severity === 'error');
-  const facts = { branch: currentBranch(root), ...buildFacts(root, testGlobs(model.blueprint.data)), ...changedTestsFacts(root, model), elsewhere: slicesElsewhere(root) };
+  const facts = { branch: currentBranch(root), ...buildFacts(root, testGlobs(model.blueprint.data)), ...changedTestsFacts(root, model), ...more(model), elsewhere: slicesElsewhere(root) };
   const next = nextSteps(model, gitSubjects(root), errors, facts);
   return { model, errors, next, items: [...next.actions, ...next.changes, ...next.waiting.filter((a) => !a.inbox)].filter((a) => a.decision) };
 }
@@ -72,7 +74,7 @@ export function gather(root) {
   for (const folder of folders) {
     let there;
     try {
-      there = stepsIn(folder);
+      there = stepsIn(folder, (model) => looseRed(folder, model));
     } catch {
       continue; // the folder was deleted without telling git, or a merge left it half written: its own chat says so
     }
@@ -83,10 +85,14 @@ export function gather(root) {
     const own = there.items.filter(({ decision: d }) => (d.type === 'red' && d.id === id)
       || (d.type === 'change' && there.model.changeRequests.find((c) => c.data.id === d.id)?.data.raised_by === id)
       || (d.type === 'debt' && !inMain.has(d.id) && there.model.debt.flatMap((x) => x.data.entries).find((e) => e.id === d.id)?.origin?.ref === id));
+    const red = own.findIndex(({ decision: d }) => d.type === 'red');
+    const chat = red >= 0 ? lastChat(main, slice) : null;
+    if (chat?.working) own.splice(red, 1); // more tests may come
+    else if (chat && chat.how !== 'done') own[red] = { ...own[red], what: `${own[red].what}. ${UNFINISHED}`, note: UNFINISHED };
     if (slice.status === 'planned' && !there.errors.length) own.push({ decision: { type: 'slice', id }, what: `Read ${id} "${slice.title}" and approve it to start` });
     const left = leftIn(folder, there.model);
     if (left) own.push({ decision: { type: 'left', id: left.id }, options: left.options, what: `Its chat asks: ${askFor(there.model, left.id, left.options).questions[0].question}` });
-    found.push(...own.map((a) => ({ folder, slice: id, decision: a.decision, what: a.what, options: a.options, model: there.model })));
+    found.push(...own.map((a) => ({ folder, slice: id, decision: a.decision, what: a.what, note: a.note, options: a.options, model: there.model })));
   }
   // a request a slice raised is decided in the folder of that slice, which is the one that waits for it
   const taken = new Set(found.filter((i) => i.slice && i.decision.type === 'change').map((i) => i.decision.id));
@@ -116,8 +122,8 @@ export function askAll(root) {
   const questions = [];
   const read = [];
   let askable = 0;
-  for (const { folder, decision, model, options } of gather(root)) {
-    const asked = askFor(model, name(decision), options ?? { redFiles: redCommitFiles(folder, decision.id), redHead: shortHead(folder) });
+  for (const { folder, decision, model, options, note } of gather(root)) {
+    const asked = askFor(model, name(decision), options ?? { redFiles: redCommitFiles(folder, decision.id), redHead: shortHead(folder), note });
     if (!asked) continue;
     askable += asked.questions.length;
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;

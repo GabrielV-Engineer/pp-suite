@@ -13,7 +13,7 @@ import { LifecycleError } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
 import { paceFolder, readPace } from './pace.mjs';
 import { propose, startFolders } from './parallel.mjs';
-import { modeOf } from './policy.mjs';
+import { dirOf, fileOf, testsOf } from './runfile.mjs';
 import { otherWorktrees } from './worktrees.mjs';
 
 const fail = (message) => {
@@ -25,11 +25,8 @@ const LEAST = 0.5; // starting a chat alone costs up to 0.19 USD (PAR-30): with 
 const HOURS = 2;
 const USD_A_MINUTE = 0.5; // for a chat that died with no report: a guess on the high side, not a measure
 const TIMES = 4; // chats for one slice, before the person looks
-const STRICT = 'it follows the strict cycle, which the automatic pace does not launch yet';
 const cents = (n) => Math.round(n * 100) / 100;
 
-const dirOf = (root) => join(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'sddpp/run');
-const fileOf = (root) => join(dirOf(root), 'run.json');
 const stopFile = (root) => join(dirOf(root), 'stop');
 
 function read(root) {
@@ -37,7 +34,7 @@ function read(root) {
     return JSON.parse(readFileSync(fileOf(root), 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') fail(`${fileOf(root)} cannot be read (${error.message}). It holds which chats were launched and what they spent: look at it before moving it away`);
-    return { started: new Date().toISOString(), chats: [], held: {}, asked: [], joined: [], died: {}, told: {} };
+    return { started: new Date().toISOString(), chats: [], held: {}, asked: [], joined: [], told: {} };
   }
 }
 function write(root, state) {
@@ -66,7 +63,6 @@ async function reap(root, state) {
     await end(chat);
     const { how, usd, words, asks } = late ? { how: 'died', words: `it was stopped after ${HOURS} hours` } : report(chat);
     Object.assign(chat, { ended: new Date().toISOString(), how, words, ...(asks ? { asks } : {}), ...(usd === undefined ? { usd: cents(Math.min(chat.cap, Math.max(0.25, hours * 60 * USD_A_MINUTE))), guess: true } : { usd }) });
-    if (how === 'died') state.died[chat.slice] = (state.died[chat.slice] ?? 0) + 1;
     changed = true;
     write(root, state);
   }
@@ -74,12 +70,14 @@ async function reap(root, state) {
 }
 
 /** Why the slice waits for the person after its last chat, or null when another chat may go on. */
-function afterChat(state, slice, folder) {
-  const mine = state.chats.filter((c) => c.slice === slice && !c.over && c.how !== 'stopped');
+function afterChat(state, s, folder) {
+  const slice = s.id;
+  // a decision of the person about its tests starts the count again: what stopped the chat before it is no reason now (PAR-36)
+  const mine = state.chats.filter((c) => c.slice === slice && !c.over && c.how !== 'stopped' && c.tests === testsOf(s));
   const last = mine.at(-1);
   if (!last) return null;
   const words = last.words ? `: ${last.words}` : '';
-  if (last.how === 'died') return state.died[slice] > 1 ? `its chat died twice${words}` : null;
+  if (last.how === 'died') return mine.filter((c) => c.how === 'died').length > 1 ? `its chat died twice${words}` : null;
   if (last.how === 'budget') return `its chat reached the cost it had (${last.cap} USD) before closing the slice`;
   if (last.how === 'error') return `its chat ended with an error${words}`;
   if (last.mark === stateOf(folder)) return `its chat ended without changing anything${words}`;
@@ -150,16 +148,15 @@ function look(root, state, setting) {
       asks.push(...fresh.map(keyOf));
       continue;
     }
-    if (modeOf(there.blueprint?.data, s) !== 'light') hold(slice, folder, 'chat', `${STRICT}: open a chat in its folder`);
-    else if (s.status === 'planned') hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved');
+    if (s.status === 'planned') hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved');
     else if (s.status === 'in_progress' && !state.chats.some((c) => c.slice === slice) && !state.told[slice]) hold(slice, folder, 'chat', 'it is being built by a chat that ppc did not launch');
     else {
-      const why = afterChat(state, slice, folder);
+      const why = afterChat(state, s, folder);
       if (why) hold(slice, folder, 'chat', why);
       else if (chatIn(folder)) hold(slice, folder, 'open', 'a chat that ppc did not launch is open in its folder, and two would build the same slice: go on there, or close it and run this again');
       else {
         open += 1;
-        ready.push({ slice, folder });
+        ready.push({ slice, folder, tests: testsOf(s) });
       }
     }
   }
@@ -171,11 +168,9 @@ function look(root, state, setting) {
     : left < LEAST && !running(state).length ? `${cents(spentBy(state))} USD spent of the ${setting.cost} of this run (ppc pace --cost <usd>)` : null;
 
   const proposal = propose(model);
-  const light = (id) => modeOf(model.blueprint.data, model.slices.find((s) => s.data.id === id).data) === 'light';
-  const strict = proposal.group.filter((id) => !light(id));
   // a folder for each slice that can go beside them, so that the person approves them together before anything is launched
   if (!limit && open < most) {
-    const next = proposal.group.filter(light).slice(0, most - open);
+    const next = proposal.group.slice(0, most - open);
     if (next.length && !state.stuck) {
       try {
         const { problems } = startFolders(root, next);
@@ -190,16 +185,16 @@ function look(root, state, setting) {
 
   const slots = Math.min(ready.length, most - busy.size, sessions - state.chats.length);
   if (slots > 0 && left >= LEAST) {
-    const { slice, folder } = ready[0];
+    const { slice, folder, tests } = ready[0];
     const cap = Math.floor((left / Math.min(slots, Math.floor(left / LEAST))) * 100) / 100;
     const id = randomUUID();
-    const chat = { id, slice, folder, cap, at: new Date().toISOString(), mark: stateOf(folder), out: join(dirOf(root), `${slice}-${id.slice(0, 8)}.json`) };
+    const chat = { id, slice, folder, tests, cap, at: new Date().toISOString(), mark: stateOf(folder), out: join(dirOf(root), `${slice}-${id.slice(0, 8)}.json`) };
     state.chats.push(chat);
     write(root, state); // first: if this program is killed now, the chat is found by its mark
     Object.assign(chat, launch({ ...chat, usd: chat.cap }));
     return { again: true };
   }
-  return { asks, strict, limit: ready.length || (!busy.size && limit) ? limit : null };
+  return { asks, limit: ready.length || (!busy.size && limit) ? limit : null };
 }
 
 function summary(root, state, status, extra = {}) {
@@ -242,7 +237,6 @@ export async function run(root, { retry = [] } = {}) {
       const folder = otherWorktrees(root).find((w) => !w.main && sliceOf(w.folder, loadProject(w.folder)) === slice && (state.held[slice] || isLeft(w.folder)))?.folder;
       if (!folder) fail(`${slice} is not waiting to be tried again`);
       delete state.held[slice];
-      delete state.died[slice];
       state.told[slice] = true;
       for (const c of state.chats) if (c.slice === slice) c.over = true;
       dropLeft(folder);
@@ -269,8 +263,7 @@ export async function run(root, { retry = [] } = {}) {
       }
       if (running(state).length) continue;
       const waits = gather(root).some((i) => i.slice && i.folder !== root) || Object.keys(state.held).length || state.stuck || seen.limit;
-      const told = summary(root, state, waits || seen.strict.length ? 'waiting' : 'finished', seen.limit ? { limit: seen.limit } : {});
-      for (const slice of seen.strict) told.held.push({ slice, why: `${STRICT}: ppc parallel start ${slice} makes its folder, and you open the chat`, folder: root });
+      const told = summary(root, state, waits ? 'waiting' : 'finished', seen.limit ? { limit: seen.limit } : {});
       if (!waits) renameSync(fileOf(root), join(dirOf(root), 'last.json'));
       return told;
     }

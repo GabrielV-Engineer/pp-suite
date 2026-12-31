@@ -37,6 +37,8 @@ const readList = (paths) => {
   const unique = [...new Set(paths.filter(Boolean))];
   return unique.length ? ['', 'Read:', ...unique.map((p) => `  [${p}](${p})`)] : [];
 };
+/** The links of a card, from the folder where it is asked for: those of a card about another folder start with the way to it. */
+export const linksFrom = (card, way) => (way ? card.replace(/\[([^\]:]+)\]\(\1\)/g, (_, path) => `[${way}/${path}](${way}/${path})`) : card);
 const bullets = (text) => text.split('\n').map((l) => l.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
 
 // The debt a slice pays, and the open debt in its components that no slice pays yet: shown when it is approved, so debt meant for
@@ -615,7 +617,7 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors, alerts } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
@@ -691,7 +693,7 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
     const files = redFiles?.length ? ` (${redFiles.join(', ')})` : '';
     const changed = changedSince(model, slice);
     const since = changed ? ` You asked: "${changed.reason}". Changed since then: ${changed.files}.` : '';
-    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.${since}`, header: 'Red tests', multiSelect: false, options: [
+    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.${since}${note ? ` ${note}` : ''}`, header: 'Red tests', multiSelect: false, options: [
       // the answer names the slice and the commit the person saw, so it cannot be spent on another slice's tests, nor on these once they change (PAR-33)
       choose('Yes, approve the tests', `ppc approve ${id}${redHead ? ` --red ${redHead}` : ''}`, 'The tests are locked and the code is written to pass them (green)'), ...SAY_NO] }] };
   }

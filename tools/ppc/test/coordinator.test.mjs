@@ -46,16 +46,7 @@ test('it goes on by itself: a slice that waited for another starts after it is j
   assert.equal(p.run().status, 'waiting', 'what the person already saw does not wake them again');
 });
 
-test('strict slices, and a slice somebody else is building, are left to the person', (t) => {
-  const strict = automatic(t, {}, { mode: 'strict' });
-  const r = strict.run();
-  assert.equal(r.status, 'waiting');
-  assert.match(r.held.map((h) => h.why).join(' '), /strict/);
-  const own = automatic(t, {}, { mode: 'strict' });
-  assert.equal(ppc(own.dir, 'parallel', 'start', 'SL-003').status, 0);
-  own.yes('SL-003');
-  assert.match(own.settle().held.find((h) => h.slice === 'SL-003').why, /strict/);
-  assert.equal(own.log().length, 0, 'not even in a folder that is there and approved');
+test('a slice somebody else is building is left to the person', (t) => {
   const p = automatic(t);
   p.run();
   p.yes('SL-003', 'SL-004');

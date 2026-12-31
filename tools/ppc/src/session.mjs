@@ -13,7 +13,7 @@ import { constitutionState } from './constitution.mjs';
 import { folderRecord, slicesElsewhere } from './worktrees.mjs';
 import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
-import { currentBranch } from './gitcheck.mjs';
+import { currentBranch, dirtyPaths } from './gitcheck.mjs';
 import { sliceBranch } from './standards.mjs';
 import { waitingElsewhere } from './inboxall.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
@@ -53,6 +53,20 @@ export function buildFacts(root, testPaths = []) {
     // no repository: nothing to say
   }
   return { buildsWithoutTests: new Set([...built].filter((id) => !tested.has(id))) };
+}
+
+/**
+ * Files without a commit beside red tests that are committed: `ppc approve` refuses them, so the tests are not finished. A chat that died in the
+ * middle leaves this (docs/parallel-plan.md, PAR-36). Read for a launched chat and for the one inbox, not in a chat of the person's.
+ */
+export function looseRed(root, model) {
+  const s = model?.slices.map((x) => x.data).find((x) => x.status === 'in_progress' && x.phase === 'red');
+  try {
+    const files = s ? dirtyPaths(root) : [];
+    return files.length ? { looseRed: { id: s.id, files } } : {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -97,7 +111,7 @@ function joinFact(root, model) {
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
   const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
-  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), ...(process.env.PP_CHAT ? looseRed(root, model) : {}), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The lines of `.sddpp/answers.jsonl`, parsed; one that cannot be read is left out, and without the file there are none. */

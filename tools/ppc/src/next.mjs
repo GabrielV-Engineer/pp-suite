@@ -76,6 +76,9 @@ function inProgressActions(s, subjects, facts, blueprint) {
     if (!committed(subjects, 'red', id)) {
       return { headline: head, actions: [{ who: 'agent', what: 'Write the failing tests, one per acceptance criterion, and commit them', command: RED }] };
     }
+    if (facts?.looseRed?.id === id) {
+      return { headline: head, actions: [{ who: 'agent', what: `Finish the tests: ${facts.looseRed.files.slice(0, 5).join(', ')} ${facts.looseRed.files.length === 1 ? 'has' : 'have'} no commit. Commit what belongs to them, and remove what does not`, command: RED }] };
+    }
     return {
       headline: head,
       actions: [{ who: 'human', what: 'Read the committed tests. They are the specification; approve them only if they say what you want', command: 'ppc approve', decision: { type: 'red', id } }],
