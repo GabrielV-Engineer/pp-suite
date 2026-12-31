@@ -64,7 +64,9 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    - If `map.descriptions.review` is above 0, the code of those files changed since they were described: run
      `ppc map --describe`, rewrite only the entries that have a `review` field so they say what the code does now, delete
      that field, and run `ppc map --html`. Files that have no description yet are described when their slice closes.
-5. Before you stop, put to the person the decisions that wait in `waiting` (debt) and `changes`, one question each. An item
+5. Before you stop, put to the person the decisions that wait in `waiting` (debt) and `changes`, one question each. What is in `put_off`
+   they answered "not yet" to in the last day: do not ask it again. Say it in one line together, with what waiting costs when it is
+   high, and ask one only if they name it. An item
    whose command is `ppc ask DEBT-… --pay-in <slice>` is debt a closed slice did not pay: pick the next planned slice that
    touches its component (say why), and ask with that slice in place of `<slice>`. An item whose command is `/pp-plan DEBT-…` is open debt no slice could pay: run `/pp-plan` with those ids
    (it holds nothing up, so do it when the person is ready to plan, not in the middle of a slice). An item for you (`who` is `agent`) whose command is `/pp-experience RV-…` is an open review: run it.

@@ -63,7 +63,7 @@ it looks when `/pp` or the person asks. See `docs/incidents.md` in pp-suite.
 6. **One decision each.** For each one: `ppc incidents --record <INC-…> --component <id> --title "<what a person meets>" --cost <low|medium|high> --why "<why>"`, with
    `--with <INC-…>` for the other signals of the same incident (the question names them, so the person can say that they are not), then `ppc ask DEBT-…` and that question with the AskUserQuestion tool, as printed. Run exactly the command they picked. More than four: ask about the four most serious
    and say how many are left. For one that looks like a known entry on another line, ask first whether it is the same.
-   - **Fix it:** go to step 7. - **Live with it** or **It is not a fault:** it is not brought up again. - **Not yet:** it waits in `/pp`.
+   - **Fix it:** go to step 7. - **Live with it** or **It is not a fault:** it is not brought up again. - **Not yet:** it is not asked again for a day; `/pp` still names it.
 7. **What is to be fixed** goes to `/pp-plan DEBT-…`, with all the ids chosen: a `fix` slice whose first test fails the way service does. One cause, one slice.
    For one that came back, the test has to fail where the earlier one passed. From there it is an ordinary slice, and it reaches people with `/pp-release`.
 8. **Learn from what is already fixed**, one incident at a time, when the practice says (by default what was urgent or came back: `LEARN` lists those). Tell the person

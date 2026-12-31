@@ -115,6 +115,7 @@ class LedgerTest(unittest.TestCase):
         (entry,) = self.lines(root)
         self.assertNotIn("command", entry)
         self.assertEqual((entry["kind"], entry["label"], entry["question"]), ("option", "Todavía no", "Approve SL-001?"))
+        self.assertEqual(entry["declined"], ["ppc approve SL-001"], "what was turned down, whatever the language of the question")
         self.assertFalse(ledger.consume(root, ["ppc approve SL-001"], session_id="S1"))
 
     def test_own_words_are_noted_as_such_and_their_text_is_never_kept(self):

@@ -93,7 +93,7 @@ what joins them and proposes one entry (`ppc incidents --record INC-… --with I
 | **Fix it** | `/pp-plan` makes a `fix` slice whose first test fails as service does. It goes through the usual cycle and reaches people with `/pp-release` |
 | **Live with it** | Recorded with its reason; not brought up again |
 | **It is not a fault** | Recorded as dropped; not brought up again |
-| **Not yet** | It waits in `/pp` |
+| **Not yet** | Not asked again for a day. `/pp` still names it, with what waiting costs, and `ppc ask DEBT-…` decides it before |
 
 There is no second register: an incident is an entry of technical debt whose origin is `incident` and the error's `ref`. If one is urgent
 and came with the last version, going back is offered before anything else.

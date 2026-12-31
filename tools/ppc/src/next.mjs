@@ -103,6 +103,16 @@ function inProgressActions(s, subjects, facts, blueprint) {
 // A panel answer is good for this long: the guard (sddpp-guard, ledger.py, TTL_SECONDS) accepts it only within it.
 export const ANSWER_TTL_SECONDS = 30 * 60;
 
+/** "Not yet" to a proposed debt is not asked again for this long: asked at every /pp, it was 8 of 34 questions (docs/incident-cycle-trial.md). */
+export const PUT_OFF_SECONDS = 24 * 60 * 60;
+
+/** The proposed debt the person put off less than a day ago: named, with what waiting costs, and not asked. */
+function putOffOf(model, { putOff = {}, now = Date.now() / 1000 } = {}) {
+  return model.debt.flatMap((d) => d.data.entries)
+    .filter((e) => e.status === 'proposed' && now - (putOff[e.id] ?? -Infinity) < PUT_OFF_SECONDS)
+    .map((e) => ({ id: e.id, title: e.title, cost: e.cost_of_delay?.level ?? null, until: putOff[e.id] + PUT_OFF_SECONDS }));
+}
+
 /** A command as the answer ledger stores it: its words, quotes removed, without the name `--by` supplies. */
 export function normalizeCommand(command) {
   const words = [...String(command).matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2] ?? m[3]);
@@ -144,11 +154,13 @@ const CONSTITUTION = {
 };
 
 export function nextSteps(model, subjects, errors = [], facts = {}) {
-  const found = stepsOf(model, subjects, errors, facts);
+  const put_off = putOffOf(model, facts);
+  const all = stepsOf(model, subjects, errors, facts);
+  const found = { ...all, waiting: all.waiting.filter((a) => !put_off.some((x) => x.id === a.decision?.id)) };
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
-  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
+  return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), put_off, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
 }
 
 /**
@@ -357,6 +369,7 @@ export function renderNext(next, { suggest = true } = {}) {
   if (suggest && next.suggest?.length) out.push('In Claude Code (you type it):', ...next.suggest.map((s) => `  ${s.command}  (${s.why})`), '');
   const waiting = next.waiting.filter((a) => !a.inbox);
   if (waiting.length) out.push('Also waiting for a person:', ...waiting.map(line), '');
+  if (next.put_off?.length) out.push('Put off by you, and not asked again until a day has passed:', ...next.put_off.map((x) => `  ${x.id} ${x.title}${x.cost ? ` (waiting costs ${x.cost})` : ''}\n      ppc ask ${x.id}`), '');
   const inbox = inboxOf(next);
   if (inbox.length) out.push(`${inbox.length} ${inbox.length === 1 ? 'thing waits' : 'things wait'} for your look (${inboxSummary(inbox)}); none holds the work up. See them, oldest first:`, '      ppc inbox', '');
   if (suggest && next.deploy && !next.deploy.urgent) out.push(...production(next.deploy));
@@ -458,6 +471,8 @@ export function nextJson(next) {
       const items = inboxOf(next);
       return { count: items.length, summary: inboxSummary(items), items: items.map((a) => ({ ...slim(a), since: a.since ?? null })) };
     })(),
+    // proposed debt the person answered "not yet" to in the last day: said, not asked
+    put_off: next.put_off ?? [],
     changes: next.changes.map(slim),
     blocked: next.blocked,
     // the slices another worktree of this clone has: only there when there are some

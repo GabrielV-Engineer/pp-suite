@@ -78,30 +78,42 @@ function joinFact(root, model) {
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
   const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
-  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
 }
 
-/** The answers of the question panel that no command has used yet (`.sddpp/answers.jsonl`); empty when there is none. */
-export function panelAnswers(root) {
-  let lines;
+/** The lines of `.sddpp/answers.jsonl`, parsed; one that cannot be read is left out, and without the file there are none. */
+function answerLines(root) {
+  let text;
   try {
-    lines = readFileSync(join(root, '.sddpp/answers.jsonl'), 'utf8').split('\n');
+    text = readFileSync(join(root, '.sddpp/answers.jsonl'), 'utf8');
   } catch {
     return [];
   }
-  const entries = [];
-  const used = new Set();
-  for (const line of lines) {
-    let data;
+  return text.split('\n').flatMap((line) => {
     try {
-      data = JSON.parse(line);
+      return [JSON.parse(line)];
     } catch {
-      continue;
+      return [];
     }
-    if (typeof data?.consumed === 'string') used.add(data.consumed);
-    else if (typeof data?.id === 'string' && typeof data.command === 'string' && typeof data.at === 'number') entries.push(data);
+  }).filter((x) => x !== null && typeof x === 'object');
+}
+
+/** The answers of the question panel that no command has used yet; empty when there is none. */
+export function panelAnswers(root) {
+  const lines = answerLines(root);
+  const used = new Set(lines.map((x) => x.consumed).filter((x) => typeof x === 'string'));
+  return lines.filter((x) => typeof x.consumed !== 'string' && typeof x.id === 'string' && typeof x.command === 'string' && typeof x.at === 'number' && !used.has(x.id));
+}
+
+/** The debt entries the person was asked about and did not decide ("not yet"), each with when they last said so: `{ 'DEBT-…': seconds }`. */
+export function putOff(root) {
+  const out = {};
+  for (const x of answerLines(root)) {
+    if (x.kind !== 'option' || typeof x.at !== 'number' || !Array.isArray(x.declined)) continue;
+    const id = x.declined.map((c) => /^ppc approve (DEBT-\S+)/.exec(c)?.[1]).find(Boolean);
+    if (id) out[id] = Math.max(out[id] ?? 0, x.at);
   }
-  return entries.filter((e) => !used.has(e.id));
+  return out;
 }
 
 /** The name git would put on a commit here; undefined when none is configured. */

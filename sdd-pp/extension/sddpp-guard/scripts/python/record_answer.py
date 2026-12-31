@@ -37,18 +37,20 @@ def record(payload, root: Path):
             if options is None:
                 ledger.append(root, {**base, "kind": "unknown"})
             elif label in options:
-                ledger.append(root, {**base, "kind": "option", "label": label})
+                # with the commands it turned down, so that `ppc next` does not ask the same again at once, in whatever language it was asked
+                declined = [c for c in map(ledger.command_of, options) if c]
+                ledger.append(root, {**base, "kind": "option", "label": label, "declined": declined})
             else:
                 ledger.append(root, {**base, "kind": "own-words"})
 
 
 def _offered(tool_input):
-    """The option labels each question offered, by question text; a question whose options are not in the payload is left out."""
+    """The option labels each question offered, in their order, by question text; a question whose options are not in the payload is left out."""
     out = {}
     questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
     for q in questions if isinstance(questions, list) else []:
         if isinstance(q, dict) and isinstance(q.get("question"), str) and isinstance(q.get("options"), list):
-            out[q["question"]] = {o.get("label") for o in q["options"] if isinstance(o, dict)}
+            out[q["question"]] = [o.get("label") for o in q["options"] if isinstance(o, dict)]
     return out
 
 
