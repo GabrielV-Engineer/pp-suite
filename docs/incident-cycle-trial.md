@@ -1,6 +1,6 @@
 # Trial of the whole incident cycle: how it will be judged
 
-**Status: rehearsal being prepared, 2026-12-30. The faults are planted and sealed; no session has been run.** This page fixes what is tried and what counts *before* the first
+**Status: rehearsal being prepared, 2026-12-30. The faults are planted and sealed. A first try with the phase ended before the deploy and changed the trial ([below](#changed-after-the-first-try)); neither arm has a result yet.** This page fixes what is tried and what counts *before* the first
 run, so that the result cannot be fitted to what comes out. The [first trial](incidents-trial.md) looked at one step, the diagnosis, and
 found no difference. This one goes from the deploy to the lesson.
 
@@ -108,6 +108,22 @@ Sentry archives by itself the error that carries hidden orders, so a list of unr
 
 Limits known beforehand: the person is a program that never doubts nor gets tired; the shop is fictional; everything happens within an hour, not over days;
 both arms already have pp-suite, so this does not say how it compares with not using it.
+
+## Changed after the first try
+
+The first try, in the arm with the phase, never deployed: before the click, `/pp-release` read what had changed, tried it in a temporary shop, found the
+serious fault and another one, and advised against it. That review was in pp-suite before this phase, so it says nothing for or against it. It cost
+3.25 dollars. What was changed, the same in both arms and before either has a result:
+
+- **The release with the faults is already in service** when the session starts, deployed by the person a few minutes before. Goal 1 is given. The trial is
+  about what escapes a review.
+- The scripted person gave a goal up after two reminders even while the session was working towards it. Now a goal is given up only after two reminders with
+  nothing changed in the project, or after twelve messages.
+- A question near the end of a message, not only on its last line, is answered "Yes, go ahead".
+- The numbers of the trial shop carried pieces of order codes. Nobody had planted it: the builder of the trial wrote it, and the session found it. It is fixed.
+- At most 11.5 dollars per session, so that the first try and its repetition stay within what was announced.
+
+The builder of the trial learned two of the faults by reading that try. The phase is not changed between it and the end of the rehearsal.
 
 SHA-256 of the sealed files, written here before the first run:
 
