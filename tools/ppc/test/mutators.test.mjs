@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { MUTATORS, measureFiles } from '../src/mutators/index.mjs';
+import { commonFolder, fromGremlins } from '../src/mutators/gremlins.mjs';
+import { classesOf, fromPit } from '../src/mutators/pit.mjs';
 import { keeping, putBack } from '../src/mutators/keep.mjs';
 import { runMutation, sliceProductionFiles, strykerRunner } from '../src/mutation.mjs';
 import { repo } from './helpers.mjs';
@@ -18,6 +20,10 @@ const fake = (over = {}) => ({ id: 'fake', name: 'Fake', languages: ['Zig'], ext
 /** One real report per tool, cut down, and what must be read in it: a tool cannot be added without its own. */
 const CASES = {
   stryker: { file: 'src/price.js' },
+  strykernet: { file: 'Shop/Price.cs', project: { 'Shop.slnx': '' } },
+  gremlins: { file: 'price/price.go', project: { 'go.mod': 'module x\n' } },
+  pit: { file: 'src/main/java/shop/Price.java', project: { 'pom.xml': '<project/>' } },
+  mull: { file: 'src/price.c' },
 };
 test('every tool says its name, licence, languages and how to install it, and has a case here', () => {
   assert.deepEqual(MUTATORS.map((m) => m.id).sort(), Object.keys(CASES).sort());
@@ -33,8 +39,8 @@ test('every tool says its name, licence, languages and how to install it, and ha
 test('every tool, when it is not there, says so by name: it never gives a score', (t) => {
   for (const m of MUTATORS) {
     const { dir } = repo(t);
-    const { file } = CASES[m.id];
-    put(dir, { [file]: 'x\n' });
+    const { file, project } = CASES[m.id];
+    put(dir, { [file]: 'x\n', ...project });
     const env = process.env.PATH;
     process.env.PATH = `${dir}/bin`;
     put(dir, { 'bin/git': `#!/bin/sh\nPATH='${env}' exec git "$@"\n` });
@@ -206,6 +212,148 @@ test('Stryker: a report of an earlier run is never read', (t) => {
   assert.equal(out.score, null);
   assert.match(out.unknown[0].why, /failed tests in the initial/);
   assert.throws(() => strykerRunner(dir, ['src/a.js']), /no report/, 'the experiment (tools/eval) needs it to throw');
+});
+
+// ── Stryker.NET, Gremlins, PIT ──────────────────────────────────
+/** A program that writes down how it was called and does `body`, in a folder that goes first in the PATH while `work` runs. */
+function withProgram(dir, name, body, work) {
+  put(dir, { [`bin/${name}`]: `#!${process.execPath}\nconst fs = require('fs');\nconst args = process.argv.slice(2);\nconst after = (flag) => args[args.indexOf(flag) + 1];\nfs.appendFileSync(${JSON.stringify(join(dir, 'calls.jsonl'))}, JSON.stringify({ cwd: process.cwd(), args }) + '\\n');\n${body}\n` });
+  chmodSync(join(dir, 'bin', name), 0o755);
+  const env = process.env.PATH;
+  process.env.PATH = `${dir}/bin:${env}`;
+  try {
+    return work();
+  } finally {
+    process.env.PATH = env;
+  }
+}
+const calls = (dir) => readFileSync(join(dir, 'calls.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('Stryker.NET: it runs where the solution is, and stops when a test already fails', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'api/Shop.slnx': '', 'api/.config/dotnet-tools.json': '{"tools":{"dotnet-stryker":{"version":"5.2.0"}}}', 'api/Shop/Price.cs': 'x', 'api/Other/Price.cs': 'x' });
+  const body = `if (args[0] === 'stryker') { fs.mkdirSync(after('--output') + '/reports', { recursive: true }); fs.writeFileSync(after('--output') + '/reports/mutation-report.json', JSON.stringify({ files: { [process.cwd() + '/Shop/Price.cs']: { mutants: [{ status: 'Survived', location: { start: { line: 7 } } }, { status: 'Ignored' }] } } })); }`;
+  const out = withProgram(dir, 'dotnet', body, () => runMutation(dir, ['api/Shop/Price.cs']));
+  assert.deepEqual(out.survivors.map((s) => [s.file, s.line]), [['api/Shop/Price.cs', 7]]);
+  const [restore, stryker] = calls(dir);
+  assert.deepEqual(restore.args, ['tool', 'restore']);
+  assert.match(stryker.cwd, /\/api$/);
+  assert.equal(stryker.args[stryker.args.indexOf('--mutate') + 1], '**/Shop/Price.cs');
+  assert.ok(stryker.args.includes('--break-on-initial-test-failure'));
+});
+
+test('C#: the files of a project of tests are not measured, whatever its folder is called', (t) => {
+  const { dir, commit } = repo(t);
+  const sha = commit('x', { 'Shop/Shop.csproj': '<Project/>', 'Shop/Price.cs': 'x', 'Shop.Tests/Shop.Tests.csproj': '<PackageReference Include="Microsoft.NET.Test.Sdk"/>', 'Shop.Tests/PriceTests.cs': 'x' });
+  assert.deepEqual(sliceProductionFiles(dir, [{ sha }]), ['Shop/Price.cs']);
+});
+
+test('Stryker.NET with no solution: from each project of code, with the projects of tests that use it', (t) => {
+  const { dir } = repo(t);
+  const uses = (p) => `<Project><PackageReference Include="Microsoft.NET.Test.Sdk"/><ProjectReference Include="..\\\\${p}\\\\${p}.csproj" /></Project>`.replaceAll('\\\\', '\\');
+  put(dir, { 'dotnet-tools.json': '{"tools":{"dotnet-stryker":{}}}', 'Shop/Shop.csproj': '', 'Shop/Price.cs': 'x', 'Tax/Tax.csproj': '', 'Tax/Rate.cs': 'x', 'Shop.Tests/Shop.Tests.csproj': uses('Shop'), 'Tax.Tests/Tax.Tests.csproj': uses('Tax') });
+  const body = `if (args[0] === 'stryker') { const f = process.cwd() + '/' + after('--mutate').split('/').at(-1); fs.mkdirSync(after('--output') + '/reports', { recursive: true }); fs.writeFileSync(after('--output') + '/reports/mutation-report.json', JSON.stringify({ files: { [f]: { mutants: [{ status: 'Killed' }] } } })); }`;
+  const out = withProgram(dir, 'dotnet', body, () => runMutation(dir, ['Shop/Price.cs', 'Tax/Rate.cs']));
+  assert.equal(out.killed, 2, JSON.stringify(out.unknown));
+  const runs = calls(dir).filter((c) => c.args[0] === 'stryker').map((c) => [c.cwd.split('/').at(-1), c.args[c.args.indexOf('--test-project') + 1].split('/').at(-1)]);
+  assert.deepEqual(runs, [['Shop', 'Shop.Tests.csproj'], ['Tax', 'Tax.Tests.csproj']]);
+});
+
+/** What Gremlins 0.10.2 wrote of a real module, cut down. */
+const GREMLINS = { schema_version: 1, go_module: 'example.com/shop', files: [{ file_name: 'price.go', mutations: [
+  { type: 'ARITHMETIC_BASE', status: 'KILLED', original: '\t\treturn amount - amount/10', mutated: '\t\treturn amount - amount*10', line: 6, column: 25 },
+  { type: 'CONDITIONALS_BOUNDARY', status: 'LIVED', original: '\tif amount > 100 {', mutated: '\tif amount >= 100 {', line: 5, column: 12 }] }] };
+test('Gremlins: it gets the folders of the files and leaves the others out, in the module of each one', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'svc/go.mod': 'module x\n', 'svc/price/price.go': 'x', 'svc/price/other.go': 'x', 'svc/price/price_test.go': 'x', 'svc/price/deep/more.go': 'x', 'bin/go': '#!/bin/sh\n' });
+  chmodSync(join(dir, 'bin/go'), 0o755);
+  const out = withProgram(dir, 'gremlins', `fs.writeFileSync(after('--output'), ${JSON.stringify(JSON.stringify(GREMLINS))}); process.exit(10);`, () => runMutation(dir, ['svc/price/price.go']));
+  assert.equal(out.score, 0.5);
+  assert.deepEqual(out.survivors, [{ file: 'svc/price/price.go', line: 5, mutator: 'CONDITIONALS_BOUNDARY', replacement: 'if amount >= 100 {' }]);
+  const [{ cwd, args }] = calls(dir);
+  assert.match(cwd, /\/svc$/);
+  assert.deepEqual(args.slice(0, 2), ['unleash', './price']);
+  assert.deepEqual(args.filter((a, i) => args[i - 1] === '--exclude-files').sort(), ['^deep/more\\.go$', '^other\\.go$'], 'with one folder, Gremlins names the files from it');
+  assert.deepEqual([['a/b', 'a/c'], ['a/b', 'a'], ['.', 'a'], ['a/b'], ['ab', 'ac']].map(commonFolder), ['a', 'a', '', 'a/b', '']);
+});
+
+test('Gremlins: tests that already fail leave no report, so nothing is known; a module with nothing to change is no error', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'go.mod': 'module x\n', 'price/price.go': 'x', 'bin/go': '#!/bin/sh\n' });
+  chmodSync(join(dir, 'bin/go'), 0o755);
+  const out = withProgram(dir, 'gremlins', "console.log('--- FAIL: TestTotal'); process.exit(1);", () => runMutation(dir, ['price/price.go']));
+  assert.equal(out.score, null);
+  assert.match(out.unknown[0].why, /FAIL: TestTotal/);
+  assert.deepEqual(fromGremlins({ files: null }), { files: {} });
+  assert.throws(() => fromGremlins({}), /no list of files/);
+});
+
+const pitOne = (status, file, cls, line, mutator, description) => `<mutation detected='${status === 'KILLED'}' status='${status}' numberOfTestsRun='2'><sourceFile>${file}</sourceFile><mutatedClass>${cls}</mutatedClass><mutatedMethod>total</mutatedMethod><lineNumber>${line}</lineNumber><mutator>org.pitest.mutationtest.engine.gregor.mutators.${mutator}</mutator><killingTest/><description>${description}</description></mutation>`;
+/** What PIT 1.31.1 wrote of a real project, cut down. */
+const PIT = (...list) => `<?xml version="1.0" encoding="UTF-8"?>\n<mutations partial="true">\n${list.join('\n')}\n</mutations>\n`;
+const PRICE = 'package shop;\n\n// class NotThis\npublic class Price { static final String S = "class Nor"; record Line(int n) {} }\nclass Beside {}\n';
+test('PIT: the classes of a file, in Java and in Kotlin, and never those of a comment or a text', () => {
+  assert.deepEqual(classesOf('src/main/java/shop/Price.java', PRICE), { pkg: 'shop', classes: ['shop.Price', 'shop.Price$*', 'shop.Line', 'shop.Line$*', 'shop.Beside', 'shop.Beside$*'] });
+  assert.deepEqual(classesOf('src/main/kotlin/fees.kt', 'package shop.fees\ndata class Fee(val n: Int)\nfun fee() = 1\n').classes, ['shop.fees.Fee', 'shop.fees.Fee$*', 'shop.fees.FeesKt', 'shop.fees.FeesKt$*']);
+  assert.ok(classesOf('a.kt', '@file:JvmName("Money")\npackage a\n').classes.includes('a.Money'));
+});
+
+test('PIT: its report comes back with the files of the project, also when Kotlin leaves out the folders of the package', () => {
+  const xml = PIT(pitOne('SURVIVED', 'Price.java', 'shop.Price', 5, 'ConditionalsBoundaryMutator', 'changed conditional boundary'), pitOne('KILLED', 'Price.java', 'shop.Price$Line', 6, 'returns.PrimitiveReturnsMutator', 'replaced return with 0 for shop/Price::&lt;init&gt;'), pitOne('NO_COVERAGE', 'fees.kt', 'shop.fees.FeesKt', 6, 'MathMutator', 'x'), pitOne('MEMORY_ERROR', 'fees.kt', 'shop.fees.FeesKt', 7, 'MathMutator', 'x'), pitOne('KILLED', 'Price.java', 'other.Price', 1, 'MathMutator', 'x'));
+  const { files } = fromPit(xml, [{ file: 'src/main/java/shop/Price.java', pkg: 'shop' }, { file: 'src/main/kotlin/fees.kt', pkg: 'shop.fees' }]);
+  assert.deepEqual(Object.keys(files), ['src/main/java/shop/Price.java', 'src/main/kotlin/fees.kt', 'other/Price.java']);
+  assert.deepEqual(files['src/main/java/shop/Price.java'].mutants.map((m) => [m.status, m.location.start.line, m.mutatorName, m.replacement]), [['Survived', 5, 'ConditionalsBoundaryMutator', 'changed conditional boundary'], ['Killed', 6, 'PrimitiveReturnsMutator', 'replaced return with 0 for shop/Price::<init>']]);
+  assert.deepEqual(files['src/main/kotlin/fees.kt'].mutants.map((m) => m.status), ['NoCoverage', 'Timeout']);
+  assert.throws(() => fromPit('<html/>', []), /not the XML/);
+});
+
+test('PIT: what the compiler of Kotlin adds is not judged, and what a person wrote is', () => {
+  const lines = ['package shop', 'data class Fee(val cents: Int) {', '  val double: Int get() = cents * 2', '  fun getLabel() = 1', '}'];
+  const one = (method, line) => pitOne('NO_COVERAGE', 'Fee.kt', 'shop.Fee', line, 'MathMutator', 'x').replace('>total<', `>${method}<`);
+  const { files } = fromPit(PIT(one('getCents', 2), one('component1', 2), one('getDouble', 3), one('getLabel', 4)), [{ file: 'Fee.kt', pkg: 'shop', lines }]);
+  assert.deepEqual(files['Fee.kt'].mutants.map((m) => m.status), ['Ignored', 'Ignored', 'NoCoverage', 'NoCoverage']);
+});
+
+test('PIT with Maven: a module runs from the top with what it needs, looks for every test, and an old report is never read', (t) => {
+  const { dir } = repo(t);
+  const src = 'shop/src/main/java/shop/Price.java';
+  put(dir, { 'pom.xml': '<project><modules><module>shop</module></modules><artifactId>pitest-maven</artifactId></project>', 'shop/pom.xml': '<project/>', [src]: PRICE, 'shop/src/test/java/shop/PriceTest.java': 'x', 'shop/target/pit-reports/mutations.xml': PIT(pitOne('KILLED', 'Price.java', 'shop.Price', 1, 'MathMutator', 'old')) });
+  const write = `fs.mkdirSync('shop/target/pit-reports', { recursive: true }); fs.writeFileSync('shop/target/pit-reports/mutations.xml', ${JSON.stringify(PIT(pitOne('SURVIVED', 'Price.java', 'shop.Price', 5, 'MathMutator', 'x')))});`;
+  const out = withProgram(dir, 'mvn', write, () => runMutation(dir, [src]));
+  assert.deepEqual(out.survivors.map((s) => [s.file, s.line]), [[src, 5]]);
+  const [{ cwd, args }] = calls(dir);
+  assert.doesNotMatch(cwd, /shop$/);
+  assert.deepEqual(args.slice(args.indexOf('-pl'), args.indexOf('-pl') + 3), ['-pl', 'shop', '-am']);
+  assert.ok(args.includes('-DtargetTests=*'), 'without it PIT looks only for tests named as the classes, and says that nothing is noticed');
+  const broken = withProgram(dir, 'mvn', "console.log('tests did not pass without mutation'); process.exit(1);", () => runMutation(dir, [src]));
+  assert.equal(broken.score, null);
+  assert.match(broken.unknown[0].why, /did not pass without mutation/);
+  const none = withProgram(dir, 'mvn', "console.log('[INFO] Skipping project because:\\n[INFO]    - Project has either no tests or no production code.');", () => runMutation(dir, [src]));
+  assert.match(none.unknown[0].why, /no tests in this module/);
+});
+
+test('PIT with Gradle: what to look at and where to write go as properties, and a build that does not read them is said', (t) => {
+  const { dir } = repo(t);
+  const src = 'app/src/main/java/shop/Price.java';
+  put(dir, { 'settings.gradle.kts': '', 'app/build.gradle.kts': 'plugins { id("info.solidsoft.pitest") }', [src]: PRICE, 'app/src/test/java/shop/PriceTest.java': 'x' });
+  const write = `const to = args.find((a) => a.startsWith('-PppMutationReport=')).split('=')[1]; fs.writeFileSync(to + '/mutations.xml', ${JSON.stringify(PIT(pitOne('KILLED', 'Price.java', 'shop.Price', 5, 'MathMutator', 'x')))});`;
+  const out = withProgram(dir, 'gradle', write, () => runMutation(dir, [src]));
+  assert.equal(out.score, 1);
+  const [{ cwd, args }] = calls(dir);
+  assert.match(cwd, /app$/);
+  assert.equal(args[0], 'pitest');
+  assert.ok(args.includes('-PppMutationClasses=shop.Price,shop.Price$*,shop.Line,shop.Line$*,shop.Beside,shop.Beside$*'));
+  assert.match(withProgram(dir, 'gradle', '', () => runMutation(dir, [src])).unknown[0].why, /has to read ppMutationClasses/);
+  const wrong = withProgram(dir, 'gradle', "console.log('Exception in thread \"main\" org.pitest.help.PitHelpError: 1 tests did not pass without mutation\\n* What went wrong:\\nIt failed.\\n* Try:\\n> a page of advice'); process.exit(1);", () => runMutation(dir, [src]));
+  assert.match(wrong.unknown[0].why, /1 tests did not pass without mutation[\s\S]*It failed\.$/, 'the reason of PIT, and not the advice of Gradle');
+});
+
+test('C and C++ go through the command of the project, and the setup gives a script for it', () => {
+  const mull = MUTATORS.find((m) => m.id === 'mull');
+  assert.match(mull.ready(), /ppc ask mutation --command/);
+  const { write, notes } = mull.setup();
+  assert.match(write[0].content, /PP_MUTATION_FILES[\s\S]*PP_MUTATION_REPORT/);
+  assert.match(notes.join('\n'), /bash scripts\/mutation\.sh/);
 });
 
 test('sliceProductionFiles: with a command of the project, code in any language counts', (t) => {

@@ -4,7 +4,9 @@
 //   ready   null, or what is missing: (dir) => string | null
 //   run     what the tool found, in the common format (mutation-testing-elements): (dir, files, out) => report. `out` is an empty folder for it;
 //           it throws when the tool did not finish, or when the tests already failed
-//   setup   how to install and set it up in a project: (dir, facts) => { install, write, ignore, notes }
+//   setup   how to install and set it up in a project: (dir, facts) => { install, add, write, ignore, notes }
+//   isTest  optional: whether a file is one of its tests, for what the names pp-suite knows do not cover: (root, file) => boolean
+//   ci      optional: the commands that put it in a clean machine, when it is not a dependency of the project: () => string[]
 // tools/ppc/test/mutators.test.mjs holds what every one of them owes.
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,14 +15,21 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { MUTATION_MINUTES, readJson } from './common.mjs';
 import { keeping, ownFolder } from './keep.mjs';
+import gremlins from './gremlins.mjs';
+import mull from './mull.mjs';
+import pit from './pit.mjs';
 import stryker from './stryker.mjs';
+import strykernet from './strykernet.mjs';
 
-export const MUTATORS = [stryker];
+export const MUTATORS = [stryker, strykernet, gremlins, pit, mull];
 
 const STATUSES = new Set(['Killed', 'Survived', 'NoCoverage', 'CompileError', 'RuntimeError', 'Timeout', 'Ignored', 'Pending']);
 
 /** The tool that measures a file, or undefined. */
 export const mutatorOf = (file, mutators = MUTATORS) => mutators.find((m) => m.extensions.includes(extname(file).toLowerCase()));
+
+/** Whether the tool of a file knows it as a test. */
+export const testForTool = (root, file) => Boolean(mutatorOf(file)?.isTest?.(root, file));
 
 /** The files by tool and by the folder where it runs: [{ tool, place, files }], and those no tool takes in `none`. */
 export function groupFiles(root, files, mutators = MUTATORS) {

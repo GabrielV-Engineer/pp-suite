@@ -19,6 +19,7 @@ import { askRules, infraFiles, withAskRules } from './destructive.mjs';
 import { PRE_PUSH } from './scan.mjs';
 import { TOOLS, testsInCi, testsWorkflow } from './citests.mjs';
 import { mutationFile, mutationInCi, mutationWorkflow } from './cimutation.mjs';
+import { toolsNeeded } from './mutationsetup.mjs';
 import { readPace } from './pace.mjs';
 import { installFromLocks } from './parallel.mjs';
 import { mainBranch } from './worktrees.mjs';
@@ -447,7 +448,7 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
       const install = chosen === false ? null : chosen ?? installFromLocks(root);
       const node = String(pins.node.tested).split('.')[0];
       const byRequest = adoptedChoice(root, 'git') === 'branch-per-slice-pr';
-      steps.push({ id: 'ci-mutation', title: `Write the CI workflow ${path}, which repeats mutation testing on a clean machine when a high-risk slice closes`, target: join(ci.top, path), content: mutationWorkflow({ setup: ppcSteps({ ...ciRef, folder: ci.folder, node }), install, tools: TOOLS.filter(([needs]) => needs.test(`${install ?? ''} ${test ?? ''}`)).map(([, c]) => c), folder: ci.folder, byRequest, main: mainBranch(root) ?? 'main' }), mode: 0o644, done: false });
+      steps.push({ id: 'ci-mutation', title: `Write the CI workflow ${path}, which repeats mutation testing on a clean machine when a high-risk slice closes`, target: join(ci.top, path), content: mutationWorkflow({ setup: ppcSteps({ ...ciRef, folder: ci.folder, node }), install, tools: [...TOOLS.filter(([needs]) => needs.test(`${install ?? ''} ${test ?? ''}`)).map(([, c]) => c), ...mutationTools(root)], folder: ci.folder, byRequest, main: mainBranch(root) ?? 'main' }), mode: 0o644, done: false });
     }
   }
   const push = prePush(root);
@@ -693,6 +694,8 @@ export function ciWarning(root) {
 
 /** The choice adopted for one standard in `.sddpp/standards.yaml`, or undefined (no file, not adopted, or not readable). */
 const adoptedChoice = (root, id) => adopted(root, id)?.choice;
+/** What puts the mutation tools in a clean machine, for those that do not come with the dependencies. A project with a command of its own says it itself. */
+const mutationTools = (root) => (adopted(root, 'mutation')?.mutation_command ? [] : [...new Set(toolsNeeded(root).flatMap(({ tool }) => tool.ci?.() ?? []))]);
 function adopted(root, id) {
   const file = join(root, '.sddpp/standards.yaml');
   if (!existsSync(file)) return undefined;

@@ -9,7 +9,7 @@ import { askFor } from '../src/decisions.mjs';
 import { LifecycleError, approve, decideStandard, finish, mutate, start } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
 import { mutationDue } from '../src/mutationchoice.mjs';
-import { checkSetup, renderSetup, toolsNeeded } from '../src/mutationsetup.mjs';
+import { checkSetup, renderCheck, renderSetup, toolsNeeded } from '../src/mutationsetup.mjs';
 import { nextSteps } from '../src/next.mjs';
 import { validateModel } from '../src/validate.mjs';
 import { lines, repo } from './helpers.mjs';
@@ -199,6 +199,15 @@ test('check: a run where no test notices anything proves nothing, and one that w
   const done = ppc(r.dir, 'mutation', '--check');
   assert.equal(done.status, 0, done.stdout + done.stderr);
   assert.match(done.stdout, /works.*Stryker.*src\/billing\.js, 1 fault noticed and 1 not/);
+});
+
+test('check: a package that cannot be measured is said, and the tool still works for the rest', (t) => {
+  const r = project(t);
+  r.commit('code', { 'one/stryker.config.json': '{}', 'one/billing.js': lines(30), 'two/stryker.config.json': '{}', 'two/shipping.js': lines(30) });
+  const runner = (root, [file]) => ({ killed: file.startsWith('one/') ? 2 : 0, timeout: 0, survivors: [], ...(file.startsWith('one/') ? {} : { unknown: [{ why: 'there are no tests in this module' }] }) });
+  const done = checkSetup(r.dir, { files: ['one/billing.js', 'two/shipping.js'], runner });
+  assert.equal(done.ok, true);
+  assert.match(renderCheck(done), /DOES NOT WORK Stryker in two\/: there are no tests[\s\S]*except where it says/);
 });
 
 // ── the CI ───────────────────────────────────────────────────────

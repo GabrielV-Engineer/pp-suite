@@ -191,6 +191,9 @@ test('mutation testing goes to the CI only when a person chose it there, with wh
   assert.match(s.content, /mutation --closed --list/);
   assert.match(s.title, /mutation testing/);
   assert.ok(parse(s.content).jobs['pp-mutation'].steps.length > 5);
+  assert.doesNotMatch(s.content, /go install/);
+  r.commit('go', { 'svc/go.mod': 'module x\n', 'svc/price.go': 'package x\n' });
+  assert.match(step(r.dir, 'ci-mutation').content, /go install github\.com\/go-gremlins\/gremlins\/cmd\/gremlins@v\d/, 'a tool that is no dependency of the project is installed too');
   workflow(r, 'pp.yml', 'name: pp\n');
   workflow(r, 'pp-security.yml', 'run: gitleaks\nrun2: osv-scanner\n');
   assert.match(ciWarning(r.dir), /repeat mutation testing.*pp-mutation\.yml/);

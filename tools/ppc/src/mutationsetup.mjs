@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { basename, dirname, extname, join } from 'node:path';
 import { git } from './gitmeasure.mjs';
 import { howLong, runMutation } from './mutation.mjs';
-import { groupFiles } from './mutators/index.mjs';
+import { groupFiles, testForTool } from './mutators/index.mjs';
 import { ownFolder } from './mutators/keep.mjs';
 import { isDocumentation, isGeneratedPath, isTestPath } from './testpaths.mjs';
 
@@ -19,7 +19,7 @@ export function measurable(root, { generated = [], tests = [] } = {}) {
   } catch {
     return [];
   }
-  return files.filter((f) => !isTestPath(f, tests) && !isGeneratedPath(f, generated) && !isDocumentation(f, []) && !CONFIGURES.test(f) && !/^(\.sddpp|\.architect|\.claude|\.specify)\//.test(f) && existsSync(join(root, f)));
+  return files.filter((f) => !isTestPath(f, tests) && !isGeneratedPath(f, generated) && !isDocumentation(f, []) && !CONFIGURES.test(f) && !/^(\.sddpp|\.architect|\.claude|\.specify)\//.test(f) && existsSync(join(root, f)) && !testForTool(root, f));
 }
 
 /** The tools this project calls for, where each one runs, and what is missing: [{ tool, place, files, lacks }]. */
@@ -33,8 +33,9 @@ export function renderSetup(root, needed, { command } = {}) {
   for (const { tool, place, files, lacks } of needed) {
     out.push(`${tool.name} ${tool.version} for ${tool.languages.join(' and ')}${place ? ` in ${place}/` : ''} (${tool.licence}; ${tool.home})${lacks ? '' : ' — it is there already'}`);
     if (tool.paid) out.push(`  LICENCE: ${tool.paid}`);
-    const { install = [], write = [], ignore = [], notes = [] } = tool.setup(join(root, place), { root, place, files, installed: !lacks });
+    const { install = [], add = [], write = [], ignore = [], notes = [] } = tool.setup(join(root, place), { root, place, files, installed: !lacks });
     install.forEach((c) => out.push(`  Run:    ${c}${place && !c.startsWith('cd ') ? `   (in ${place}/)` : ''}`));
+    for (const { path, where, content } of add) out.push(`  Add:    ${where} of ${place ? `${place}/` : ''}${path}`, ...content.split('\n').map((l) => `          ${l}`));
     for (const { path, content } of write) out.push(`  Write:  ${place ? `${place}/` : ''}${path}`, ...content.trimEnd().split('\n').map((l) => `          ${l}`));
     if (ignore.length) out.push(`  Ignore: add to ${place ? `${place}/` : ''}.gitignore: ${ignore.join('  ')}`);
     notes.forEach((n) => out.push(`  Note:   ${n}`));
@@ -87,7 +88,8 @@ export function checkSetup(root, { files, command, globs = {}, runner, now = Dat
     }
     if (last) results.push(last);
   }
-  const ok = results.length > 0 && results.every((r) => r.ok);
+  // a module with no tests of its own is said, and does not make the tool one that does not work
+  const ok = results.length > 0 && results.every((r) => r.ok || results.some((other) => other.ok && other.tool === r.tool));
   if (ok && !files) {
     mkdirSync(dirname(proofFile(root)), { recursive: true });
     writeFileSync(proofFile(root), `${JSON.stringify({ tools: [...new Set(results.map((r) => r.tool))] })}\n`, { mode: 0o600 });
@@ -103,5 +105,5 @@ export function renderCheck({ ok, results }) {
     if (r.why) return `  DOES NOT WORK ${where}: ${r.why}`;
     return `  NOT PROVED    ${where}: no test noticed any fault in ${r.file} (${r.missed} tried). Either no test runs that code, or the tool does not run the tests: look at its settings, or name a file the tests do run with --files`;
   });
-  return `${lines.join('\n')}\n${ok ? 'Mutation testing works here.' : 'Mutation testing is not ready: what it says could not be trusted.'}\n`;
+  return `${lines.join('\n')}\n${ok ? `Mutation testing works here${results.every((r) => r.ok) ? '' : ', except where it says that it does not'}.` : 'Mutation testing is not ready: what it says could not be trusted.'}\n`;
 }
