@@ -11,7 +11,7 @@ import { GUARD_SCRIPT, HOOK_NAME, ciWarning } from './install.mjs';
 import { sessionMapLine } from './mapflow.mjs';
 import { constitutionState } from './constitution.mjs';
 import { folderRecord, slicesElsewhere } from './worktrees.mjs';
-import { situation } from './autonomy.mjs';
+import { situation, situationOf } from './autonomy.mjs';
 import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
 import { currentBranch, dirtyPaths } from './gitcheck.mjs';
@@ -109,9 +109,11 @@ function joinFact(root, model) {
   return join ? { join: { slice: closed.id, ...join } } : {};
 }
 
-/** The list of slices that start without being asked (docs/autonomy-plan.md): only in the main folder, and nothing without one. */
+/** The list of slices that start without being asked (docs/autonomy-plan.md): where it stands, and in the folder of a slice, whether that one starts. Nothing without one. */
 function delegatedFact(root, model) {
-  const now = model?.autonomy && paceFolder(root) === root ? situation(model) : null;
+  if (!model?.autonomy) return {};
+  const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice ?? model.slices.find((s) => sliceBranch(s.data.id) === currentBranch(root))?.data.id;
+  const now = paceFolder(root) === root ? situation(model) : own ? situationOf(model, own) : null;
   return now ? { delegated: now } : {};
 }
 

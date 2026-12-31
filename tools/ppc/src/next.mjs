@@ -9,7 +9,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { modeOf, testPolicy, screenApproved, redrawFirst, touchesDebt, PAYERS } from './policy.mjs';
 import { askFor } from './decisions.mjs';
-import { situation, undecided } from './autonomy.mjs';
+import { toSettle } from './autonomy.mjs';
 import { ASKED, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
 import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs';
 import { pendingGlances } from './glance.mjs';
@@ -169,10 +169,12 @@ const CONSTITUTION = {
  * With a list the person handed over (docs/autonomy-plan.md), what comes next is its next slice, or the look it stopped for: in place of asking
  * for a slice or of nothing at all, and never of what has to be settled first.
  */
-function delegatedSteps(model, steps, now) {
+function delegatedSteps(model, steps, now, run) {
   const first = steps.actions[0];
   if (!now || (first && first.decision?.type !== 'slice' && !/^ppc start /.test(first.command))) return null;
+  if (now.main) return { headline: `This slice starts without asking you, once you look at what is built: ${now.why}.`, actions: [{ who: 'human', what: `Look at it and say whether to go on, in the chat of the main folder (${now.main}); then come back here`, command: '/pp' }] };
   if (now.state === 'stopped') return { headline: `It stopped, and nothing more is built until you look: ${now.why}.`, actions: [{ who: 'human', what: 'Look at what was built, and say whether to go on', command: 'ppc ask delegate', decision: { type: 'delegate' } }] };
+  if (now.state === 'building' && run) return { headline: 'The slices you handed over go on without asking you, each in a folder and a chat of its own.', actions: [{ who: 'agent', what: 'Launch the chats that can go, and join what is closed', command: run }] };
   if (!now.next) return null;
   const s = model.slices.find((e) => e.data.id === now.next).data;
   return { headline: `${s.id} "${s.title}" is next, and you let it start without being asked.`, actions: [{ who: 'agent', what: 'Start it', command: `ppc start ${s.id}` }] };
@@ -184,7 +186,7 @@ export function nextSteps(model, subjects, errors = [], facts = {}) {
   const found = { ...all, waiting: all.waiting.filter((a) => !put_off.some((x) => x.id === a.decision?.id)) };
   const steps = CONSTITUTION[facts.constitution] ? { ...found, actions: [{ who: 'agent', what: CONSTITUTION[facts.constitution], command: 'ppc constitution' }, ...found.actions] } : found;
   const open = model.slices.map((e) => e.data).find((s) => s.status === 'in_progress');
-  const own = delegatedSteps(model, steps, facts.delegated);
+  const own = delegatedSteps(model, steps, facts.delegated, facts.parallel?.run);
   if (own) Object.assign(steps, own);
   const elsewhere = model.slices.map((e) => e.data).filter((s) => s.status !== 'done' && facts.elsewhere?.has(s.id)).map((s) => ({ slice: s.id, status: facts.elsewhere.get(s.id).status, folder: facts.elsewhere.get(s.id).folder }));
   return { ...steps, ...(elsewhere.length ? { elsewhere } : {}), ...(facts.delegated ? { delegated: facts.delegated } : {}), ...(facts.parallel ? { parallel: facts.parallel } : {}), ...(facts.release ? { deploy: facts.release } : {}), ...(facts.incidents ? { incidents: facts.incidents } : {}), put_off, answered: answeredOf(model, steps, facts), suggest: suggestionsOf(model, subjects), steps: open ? stepsFor(model, open) : [] };
@@ -271,8 +273,8 @@ function stepsOf(model, subjects, errors, facts) {
   waiting.push(...pendingOutside(model).map((r) => ({ who: 'human', what: `${r.id} is reviewed: have someone other than you try it, or skip it (\`ppc show ${r.id}\` has the guide); it holds nothing up`, command: `ppc outside ${r.id}`, decision: { type: 'outside', id: r.id }, inbox: true, since: r.closed_on ? String(r.closed_on) : undefined })));
   waiting.push(...openReviews(model).map((r) => ({ who: 'agent', what: `Carry out review ${r.id} (${r.mode} mode): answer the rubric and propose each finding as debt`, command: `/pp-experience ${r.id}` })));
   // small debt that a list of slices wrote down without asking: one item for all of it, once the list is not building
-  const small = undecided(model);
-  if (small.length && situation(model)?.state !== 'building') waiting.push({ who: 'human', what: `${small.length} small debt${small.length === 1 ? ' was' : 's were'} written down without asking you (${small.map((e) => e.id).join(', ')}): leave ${small.length === 1 ? 'it' : 'them'} on the list or say which slice pays; it holds nothing up`, command: 'ppc ask small-debt', decision: { type: 'smalldebt', id: 'small-debt' }, inbox: true, since: small.map((e) => String(e.created)).sort()[0] });
+  const small = toSettle(model);
+  if (small.length) waiting.push({ who: 'human', what: `${small.length} small debt${small.length === 1 ? ' was' : 's were'} written down without asking you (${small.map((e) => e.id).join(', ')}): leave ${small.length === 1 ? 'it' : 'them'} on the list or say which slice pays; it holds nothing up`, command: 'ppc ask small-debt', decision: { type: 'smalldebt', id: 'small-debt' }, inbox: true, since: small.map((e) => String(e.created)).sort()[0] });
   waiting.push(...pendingGlances(model).map((s) => ({ who: 'human', what: `Look at what ${s.id} "${s.title}" built, as a user would meet it, and say so (\`ppc show ${s.id}\`); it holds nothing up`, command: `ppc glance ${s.id}`, decision: { type: 'glance', id: s.id }, inbox: true, since: String(s.closed_on) })));
 
   const blocked = live

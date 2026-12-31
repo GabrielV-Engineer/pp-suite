@@ -15,7 +15,8 @@ import { changedTestsFacts, gitSubjects } from './session.mjs';
 import { behindDesign, folderRecord, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
-import { covers, situation, small, writesDown } from './autonomy.mjs';
+import { AUTONOMY_FILE, covers, situation, small, writesDown } from './autonomy.mjs';
+import { lock } from './lock.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
 import { EXCEPTION, placeEnv, runSuite } from './suite.mjs';
@@ -133,8 +134,18 @@ function requireCommitted(root) {
 }
 
 // ── transitions ───────────────────────────────────────────────────────────────────
+/** One at a time in every folder: with a list handed over, two chats that ask for its last place at once cannot both have it. */
+export function inTurn(root, work) {
+  if (!headSha(root)) return transact(root, work);
+  const release = lock(root, 'delegate', (pid) => `another chat is starting a slice now (process ${pid}); run this again`, { wait: 20000 });
+  try {
+    return transact(root, work);
+  } finally {
+    release();
+  }
+}
 export function start(root, id) {
-  return transact(root, () => {
+  return (existsSync(join(paceFolder(root), AUTONOMY_FILE)) ? inTurn : transact)(root, () => {
     const model = loadValid(root);
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
     const s = entry.data;

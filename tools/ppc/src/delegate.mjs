@@ -4,8 +4,8 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
-import { AUTONOMY_FILE, cannotHere, choose, covers, DAYS, dayAfter, listInForce, MOST, seenOf, situation, textOf, todayOf, undecided } from './autonomy.mjs';
-import { approveDebt, editFrontmatter, ensureValid, LifecycleError, loadValid, transact } from './lifecycle.mjs';
+import { AUTONOMY_FILE, cannotHere, choose, covers, DAYS, dayAfter, MOST, seenOf, situation, textOf, todayOf, undecided } from './autonomy.mjs';
+import { approveDebt, editFrontmatter, ensureValid, inTurn, LifecycleError, loadValid, transact } from './lifecycle.mjs';
 import { paceFolder } from './pace.mjs';
 
 const fail = (message) => {
@@ -26,7 +26,8 @@ const here = (root) => {
 /** HUMAN ONLY: these slices may start without another approval, until the list ends. */
 export function handOver(root, ids, { by, stopAfter, noStop, days, seen } = {}) {
   const today = todayOf();
-  return transact(root, () => {
+  here(root);
+  return inTurn(root, () => {
     const name = byName(by);
     if (stopAfter !== undefined && noStop) fail('--stop-after or --no-stop: one or the other');
     if (stopAfter === undefined && !noStop) fail('say how often it stops for you to look: --stop-after <n>, or --no-stop');
@@ -59,41 +60,49 @@ export function handOver(root, ids, { by, stopAfter, noStop, days, seen } = {}) 
 }
 
 function change(root, edit) {
-  return transact(root, () => {
-    here(root);
+  return inTurn(root, () => {
     const model = loadValid(root);
-    const list = listInForce(model) ?? fail('nothing is being built without asking you; there is no list to change');
+    const now = situation(model);
+    const list = (now && now.state !== 'ended' && model.autonomy.data.lists.at(-1)) || fail('nothing is being built without asking you; there is no list to change');
     const data = dataOf(model);
-    const next = edit(list, model);
+    const { list: next, ...more } = edit(list, now, model);
     save(root, { ...data, lists: [...data.lists.slice(0, -1), next] });
     ensureValid(root);
-    return situation(loadValid(root)) ?? { state: 'off', line: 'From here on you are asked before each slice again.' };
+    return { ...(situation(loadValid(root)) ?? { state: 'off', line: 'From here on you are asked before each slice again.' }), ...more };
   });
 }
 
-/** Anyone: nothing more starts without being asked. The slice under way goes on. */
-export const turnOff = (root) => change(root, (list) => ({ ...list, stopped_on: todayOf() }));
+/** Anyone, from the folder of any slice: nothing more starts without being asked, in any of them. The slices under way go on. */
+export const turnOff = (root) => change(paceFolder(root), (list) => ({ list: { ...list, stopped_on: todayOf() } }));
 /** Anyone: the person said that something is wrong. */
-export const hold = (root) => change(root, (list) => ({ ...list, held_on: todayOf() }));
+export const hold = (root) => change(paceFolder(root), (list) => ({ list: { ...list, held_on: todayOf() } }));
 
 /** HUMAN ONLY: they looked at these, which have to be all that wait, and it goes on. */
 export function goOn(root, ids, { by } = {}) {
   const name = byName(by);
-  return change(root, (list, model) => {
-    const waiting = situation(model).waiting.map((s) => s.id);
+  here(root);
+  return change(root, (list, now, model) => {
+    const waiting = now.waiting.map((s) => s.id);
     const missing = waiting.filter((id) => !ids.includes(id));
     if (missing.length) fail(`${missing.join(', ')} also ${missing.length === 1 ? 'waits' : 'wait'} for you to look: ask again (ppc ask delegate)`);
     const extra = ids.find((id) => !waiting.includes(id));
     if (extra) fail(`${extra} does not wait for a look`);
-    for (const id of ids) {
-      editFrontmatter(root, model.slices.find((s) => s.data.id === id).file, (doc) => {
-        doc.set('glanced_by', name);
-        doc.set('glanced_on', todayOf());
-        doc.delete('glance_skipped');
+    const look = (folder, file) => editFrontmatter(folder, file, (doc) => {
+      doc.set('glanced_by', name);
+      doc.set('glanced_on', todayOf());
+      doc.delete('glance_skipped');
+    });
+    // one that is not joined yet is recorded in its own folder: written here, the join would conflict
+    const apart = now.waiting.filter((s) => s.folder);
+    for (const { id, folder } of apart) {
+      transact(folder, () => {
+        look(folder, loadValid(folder).slices.find((s) => s.data.id === id).file);
+        ensureValid(folder);
       });
     }
+    for (const { id } of now.waiting.filter((s) => !s.folder)) look(root, model.slices.find((s) => s.data.id === id).file);
     const { held_on: _, ...rest } = list;
-    return rest;
+    return { list: rest, ...(apart.length ? { commit: `the look at ${apart.map((s) => `${s.id} is recorded in ${s.folder}: commit it there, as chore(${s.id}): record the look`).join('; ')}. ppc parallel run commits it by itself` } : {}) };
   });
 }
 
