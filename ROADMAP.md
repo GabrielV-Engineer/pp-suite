@@ -150,9 +150,11 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | 10 | `ppc init` proposes `ask` rules in `.claude/settings.json` for commands that destroy (`terraform destroy`, `kubectl delete`, `docker volume rm`...), and `/pp-release` advises an account that can only read. The rules help and are not a barrier: they do not see inside a script | The project uses a cloud, Terraform, Docker or Kubernetes | **Built** (tests). The question was not seen in a session |
 | | **3. Alerts of the clouds** ([how to add a tool](docs/incidents.md#to-add-a-tool)) | | |
 | 11 | AWS (CloudWatch) | The project uses it | **Built**. Read with the real `aws` against `moto`, never against AWS |
-| 12 | Azure, from Microsoft's documented response. No emulator with alerts was found | The project uses it | Planned |
-| 13 | Oracle. The `floci-oci` emulator has the state of the alarms; not tried yet | The project uses it | Planned |
-| 14 | Google Cloud. The command that lists alerts is in alpha and can change, so it goes last | The project uses it | Planned |
+| 12 | Azure Monitor | The project uses it | **Built** (tests). Read with the real `az` against a local server that answers as Microsoft's schema says, because no emulator with alerts was found; never against Azure |
+| 13 | Oracle Cloud | The project uses it | **Built** (tests). Read with the real `oci` against the emulator `floci-oci`, never against Oracle |
+| 14 | Google Cloud. The command that lists alerts is no longer in alpha | The project uses it | **Built** (tests). Read with the real `gcloud` against the emulator `floci-gcp`, never against Google |
+| 19 | Cloudflare: the errors of its Workers. Added on 2026-12-31 | The project uses Workers, with Issues on | **Built** (tests). Read with `curl` against a local server that answers as its schema says, never against Cloudflare |
+| 20 | Vercel: its alerts. Added on 2026-12-31 | The project uses it, on a plan with alerts | **Built** (tests). Read with the real `vercel` against a local server, never against Vercel |
 | | **4. Risk and mutation** | | |
 | 15 | Mark a slice as high risk when it is planned, with the reason: money, permissions, personal data, deleting data or calculations that matter. The person approves it with the slice, with no extra question, and strict is recommended there | Planning | **Built** (tests): the field `risk` of a slice. Not seen in a session |
 | 16 | Propose mutation testing at the close, in one question with the reason and how long it takes. It never blocks, unless the project sets `min_mutation_score`. The gaps are told in plain words ("no test notices a double charge") | The slice is high risk, light or strict | **Built** (tests), for JavaScript and TypeScript with Stryker in the project: `ppc ask <slice> --mutation`. For the rest it says that it is not known. Not seen in a session |
@@ -160,7 +162,7 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | 18 | Mutation in 12 languages, below | Optional | JavaScript and TypeScript **built**; ten planned, need 17 |
 
 **Rules for all of them.** Only what is new in the slice counts; what was there before is recorded once. A scanner that is missing or fails gives "not known", never "all well".
-Broken tests and secrets stop the work; the rest is proposed. The clouds of rows 12 to 14 are built from documentation and emulators, and say "not tried with a real account" until somebody uses one.
+Broken tests and secrets stop the work; the rest is proposed. The tools of rows 12 to 14, 19 and 20 are built from documentation and emulators, and say "not tried with a real account" until somebody uses one.
 
 | Language | Tool | What is known of its report |
 |---|---|---|

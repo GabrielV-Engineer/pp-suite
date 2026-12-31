@@ -8,10 +8,12 @@ import { incidents, renderIncidents } from '../src/incidents.mjs';
 import { decideStandard, LifecycleError } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
 import { askFor } from '../src/decisions.mjs';
+import { productionProblem } from '../src/standards.mjs';
 import { repo } from './helpers.mjs';
 
 // The tools a team uses together (docs/incidents.md, "From a monitoring tool"). The shapes were read on 2026-12-31 in each tool's own source
-// or published schema: DataDog/pup, prometheus/prometheus, prometheus/alertmanager, PagerDuty/api-schema, boto/botocore, elastic/kibana.
+// or published schema: DataDog/pup, prometheus/prometheus, prometheus/alertmanager, PagerDuty/api-schema, boto/botocore, elastic/kibana,
+// monitoring.googleapis.com (discovery v3), oracle/oci-cli, Azure/azure-rest-api-specs, cloudflare/api-schemas, vercel/vercel.
 // Every value here is invented.
 
 const NOW = Date.parse('2026-12-31T12:00:00Z');
@@ -33,10 +35,27 @@ const alarm = (over = {}) => ({ AlarmName: 'checkout-slow', AlarmArn: 'arn:aws:c
 const cw = (...MetricAlarms) => ({ MetricAlarms, CompositeAlarms: [], LogAlarms: [] });
 const elRule = (over = {}) => ({ id: '3583a470-74f6-11ed-9801-35303b735aef', name: 'Checkout is slow', enabled: true, mute_all: false, muted_alert_ids: [], execution_status: { status: 'active', last_execution_date: SINCE }, last_run: { outcome: 'succeeded', alerts_count: { active: 2, new: 0, recovered: 0, ignored: 0 } }, ...over });
 const el = (...data) => ({ page: 1, per_page: 100, total: data.length, data });
+const gcAlert = (over = {}, policy = {}) => ({ name: 'projects/shop/alerts/9197795611871994069', state: 'OPEN', openTime: SINCE, policy: { name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', severity: 'CRITICAL', ...policy }, resource: { type: 'global', labels: { project_id: 'shop' } }, metric: { type: 'custom.googleapis.com/lat', labels: { route: '/pay' } }, ...over });
+const gcPolicy = (over = {}) => ({ name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', enabled: true, conditions: [], combiner: 'OR', ...over });
+const ocAlarm = (over = {}) => ({ 'alarm-summary': 'Alarm "x" is in a "FIRING" state', 'display-name': 'Checkout is slow', id: 'ocid1.alarm.oc1.iad.exampleuniqueid', 'rule-name': 'BASE', severity: 'CRITICAL', status: 'FIRING', suppression: null, 'timestamp-triggered': SINCE, ...over });
+const oc = (...data) => ({ data });
+const SUB = '/subscriptions/00000000-1111-4222-8333-444444444444';
+const azAlert = (over = {}) => ({ id: `${SUB}/providers/Microsoft.AlertsManagement/alerts/66114d64-d9d9-478b-95c9-b789d6502100`, name: 'Checkout is slow', type: 'Microsoft.AlertsManagement/alerts', properties: { essentials: { severity: 'Sev1', signalType: 'Metric', alertState: 'New', monitorCondition: 'Fired', monitorService: 'Platform', alertRule: `${SUB}/resourceGroups/shop-rg/providers/microsoft.insights/metricAlerts/checkout-slow`, startDateTime: SINCE, lastModifiedDateTime: SINCE, actionStatus: { isSuppressed: false }, ...over } } });
+const az = (...value) => ({ value });
+const cfIssue = (over = {}) => ({ id: 'iss_7f3a', service: 'shop-api', title: 'TypeError: total is undefined', type: 'exception', status: 'active', statusUpdated: Date.parse(SINCE), count: 7, firstObserved: Date.parse(SINCE), lastObserved: NOW, created: Date.parse(SINCE), updated: NOW, activity: [], ...over });
+const cf = (...result) => ({ success: true, errors: [], messages: [{ message: 'Successful request' }], result, result_info: { page: 1, per_page: 100, count: result.length, total_count: result.length, total_pages: 1 } });
+const vcGroup = (over = {}, data = {}) => ({ id: 'ag_abc123', projectId: 'prj_abc', title: 'Errors on /api/pay', type: 'error_anomaly', status: 'active', level: 'critical', recordedStartedAt: Date.parse(SINCE), alerts: [{ id: 'al_1', type: 'error_anomaly', status: 'active', startedAt: Date.parse(SINCE), data: { route: '/api/pay', statusGroup: '5xx', ...data } }], actions: [], ack: null, ...over });
+const vc = (...groups) => ({ groups });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
 const PD = "curl -gsf -K ops/pd.conf 'https://api.pagerduty.com/incidents?date_range=all&statuses[]=triggered&statuses[]=acknowledged&limit=100'";
+const GC = 'gcloud monitoring alerts list --format=json --project shop';
+const GCP = 'gcloud monitoring policies list --format=json --project shop';
+const OC = 'oci monitoring alarm-status list-alarms-status --compartment-id ocid1.tenancy.oc1..example --compartment-id-in-subtree true --all --output json';
+const AZ = "az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'";
+const CF = "curl -sf -K ops/cf.conf 'https://api.cloudflare.com/client/v4/accounts/example/workers/observability/issues?status=active&perPage=100'";
+const VC = 'vercel alerts --project shop --since 7d --limit 100 --json';
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -48,6 +67,11 @@ const CASES = [
   { name: 'PagerDuty', command: PD, failing: pd(pdIncident()), kind: 'alert', ref: /^pagerduty:PIJ90N7\/[0-9a-f]{8}$/ },
   { name: 'CloudWatch', command: CW, failing: cw(alarm()), kind: 'alert', ref: 'cloudwatch:us-east-1/checkout-slow' },
   { name: 'Elastic', command: "curl -sf -K ops/kibana.conf 'https://kibana.example.com/api/alerting/rules/_find?per_page=100'", failing: el(elRule()), kind: 'alert', ref: 'elastic:3583a470-74f6-11ed-9801-35303b735aef' },
+  { name: 'Google Cloud', command: GC, failing: [gcAlert()], kind: 'alert', ref: 'gcloud:shop/Checkout is slow' },
+  { name: 'Oracle Cloud', command: OC, failing: oc(ocAlarm()), kind: 'alert', ref: 'oracle:iad/Checkout is slow' },
+  { name: 'Azure', command: AZ, failing: az(azAlert()), kind: 'alert', ref: 'azure:shop-rg/checkout-slow' },
+  { name: 'Cloudflare', command: CF, failing: cf(cfIssue()), kind: 'error', ref: 'cloudflare:shop-api/iss_7f3a' },
+  { name: 'Vercel', command: VC, failing: vc(vcGroup()), kind: 'alert', ref: /^vercel:error_anomaly\/[0-9a-f]{8}$/ },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -68,12 +92,16 @@ for (const c of CASES) {
   });
 }
 
+test('every source: the commands the guide names can be registered', () => {
+  for (const c of [...CASES.map((x) => x.command), GCP]) assert.equal(productionProblem(c, 'alerts'), null, c);
+});
+
 test('every source is in the contract test above, so a new one cannot come without it', () => {
   assert.deepEqual([...new Set(CASES.map((c) => c.name))].sort(), SOURCES.map((s) => s.name).sort());
 });
 
 test('a tool that answers something else, or an error, is refused and never reads as nothing', () => {
-  for (const x of ['', 'Unauthorized', { status: 'error', errorType: 'x', error: 'y' }, { error: { message: 'No' } }, { errors: ['Forbidden'] }, { statusCode: 403 }]) assert.throws(() => read(x), LifecycleError, JSON.stringify(x));
+  for (const x of ['', 'Unauthorized', { status: 'error', errorType: 'x', error: 'y' }, { error: { message: 'No' } }, { errors: ['Forbidden'] }, { statusCode: 403 }, { success: false, errors: [{ message: 'Forbidden' }], messages: [], result: null }, { error: { code: 'AuthorizationFailed', message: 'x' } }]) assert.throws(() => read(x), LifecycleError, JSON.stringify(x));
 });
 
 // ── Datadog ──────────────────────────────────────────────────────
@@ -161,6 +189,118 @@ test('elastic: a disabled rule and one that failed are not right, a muted one is
   assert.deepEqual(list.map((e) => [e.ref, e.source_state, e.series]), [['elastic:c', 'silenced', 2]]);
   assert.match(blind.join('\n'), /"off" of Elastic is disabled[\s\S]*"bad" of Elastic could not be evaluated/);
   assert.match(read({ ...el(elRule()), total: 150 }).blind[0], /150/);
+});
+
+// ── Google Cloud ─────────────────────────────────────────────────
+
+test('google cloud: the alerts of one policy are one signal, and a closed one is over', () => {
+  const { list } = read([gcAlert(), gcAlert({ openTime: '2026-12-31T11:00:00Z' }), gcAlert({ state: 'CLOSED' }, { displayName: 'Old' })], GC);
+  assert.deepEqual(list.map((e) => [e.title, e.series, e.first_seen, e.severity]), [['Checkout is slow', 2, '2026-12-31T11:00:00.000Z', 'CRITICAL']]);
+  assert.equal(read([gcAlert({ name: 'projects/123456789012/alerts/1' })], GC).list[0].ref, 'gcloud:Checkout is slow', 'the number of a project is not written');
+});
+
+test('google cloud: gcloud cuts at a page and ends well without saying it', () => {
+  assert.match(read([gcAlert(), gcAlert()], `${GC} --page-size=2`).blind[0], /2 alerts/);
+  assert.match(read([gcAlert(), gcAlert()], `${GC} --limit 2`).blind[0], /2 alerts/);
+  assert.match(read(Array.from({ length: 1000 }, () => gcAlert()), GC).blind[0], /1000 alerts/);
+  assert.deepEqual(read([gcAlert()], `${GC} --page-size=2`).blind, []);
+});
+
+test('google cloud: no alert is nothing open; no policy, one that is off and an invalid one are not all well', () => {
+  assert.deepEqual(read([], GC), { list: [], blind: [] });
+  assert.match(read([], GCP).blind[0], /no alert policy/);
+  assert.deepEqual(read([gcPolicy()], GCP), { list: [], blind: [] });
+  const { list, blind } = read([gcPolicy({ displayName: 'Off', enabled: false }), gcPolicy({ displayName: 'Bad', validity: { code: 3, message: 'x' } })], GCP);
+  assert.deepEqual(list, []);
+  assert.match(blind.join('\n'), /"Off" of Google Cloud is disabled[\s\S]*"Bad" of Google Cloud is not valid/);
+});
+
+// ── Oracle Cloud ─────────────────────────────────────────────────
+
+test('oracle: the command prints nothing when there is no alarm, which means that nobody watches', () => {
+  assert.match(read('', OC).blind[0], /no alarm/);
+  assert.match(read(oc(), OC).blind[0], /no alarm/);
+  assert.throws(() => read('', `${OC} | cat`), LifecycleError);
+  assert.doesNotMatch(read('', `${OC} --status FIRING`).blind.join('\n'), /no alarm/);
+  assert.match(read('', `${OC} --status FIRING`).blind[0], /--status/);
+});
+
+test('oracle: a suppressed alarm is not evaluated, so it is not known; two of one name are one signal', () => {
+  const { list, blind } = read(oc(ocAlarm(), ocAlarm({ id: 'ocid1.alarm.oc1.iad.other' }), ocAlarm({ 'display-name': 'Quiet', status: 'OK' }), ocAlarm({ 'display-name': 'Muted', status: 'SUSPENDED' }), ocAlarm({ 'display-name': 'Odd', status: 'X' })), OC);
+  assert.deepEqual(list.map((e) => [e.title, e.series]), [['Checkout is slow', 2]]);
+  assert.equal(blind.length, 2);
+  assert.match(blind.join('\n'), /"Muted" of Oracle Cloud is suppressed[\s\S]*"Odd" of Oracle Cloud/);
+});
+
+test('oracle: a cut list says so', () => {
+  assert.match(read({ ...oc(ocAlarm()), 'opc-next-page': 'MQ' }, OC.replace(' --all', '')).blind[0], /--all/);
+});
+
+// ── Azure ────────────────────────────────────────────────────────
+
+test('azure: the alerts of one rule are one signal, taken only when every one of them is', () => {
+  const taken = azAlert({ alertState: 'Acknowledged', startDateTime: '2026-12-31T11:00:00Z' });
+  assert.deepEqual(read(az(azAlert(), taken), AZ).list.map((e) => [e.source_state, e.series, e.first_seen, e.severity]), [['firing', 2, '2026-12-31T11:00:00.000Z', 'Sev1']]);
+  assert.equal(read(az(taken), AZ).list[0].source_state, 'acknowledged');
+  assert.equal(read(az(azAlert({ alertState: 'Closed' })), AZ).list[0].source_state, 'resolved');
+  assert.equal(read(az(azAlert({ actionStatus: { isSuppressed: true } })), AZ).list[0].source_state, 'silenced');
+  assert.deepEqual(read(az(azAlert({ monitorCondition: 'Resolved' })), AZ), { list: [], blind: [] });
+});
+
+test('azure: the rule can come by its name, by an address or not at all, and no number of a subscription is written', () => {
+  const ref = (alertRule) => read(az(azAlert({ alertRule, targetResourceGroup: 'shop-rg' })), AZ).list[0].ref;
+  assert.equal(ref('disk'), 'azure:shop-rg/disk');
+  assert.equal(ref('https://portal.example.com/x?y='), 'azure:shop-rg/Checkout is slow');
+  assert.equal(ref(undefined), 'azure:shop-rg/Checkout is slow');
+});
+
+test('azure: what comes from the activity log is never closed by Azure, and the entry says so', () => {
+  assert.match(read(az(azAlert({ monitorService: 'ActivityLog Administrative', severity: 'Sev4' })), AZ).list[0].severity, /Sev4.*never closes/);
+});
+
+test('azure: a cut list, and a command that looks at one day or at one state, say so', () => {
+  assert.match(read({ ...az(azAlert()), nextLink: 'https://management.azure.com/x' }, AZ).blind[0], /more alerts/);
+  assert.match(read(az(), AZ.replace('&timeRange=30d', '')).blind[0], /last day/);
+  assert.match(read(az(), AZ.replace('30d', '7d')).blind[0], /timeRange=30d/);
+  assert.match(read(az(), `${AZ.slice(0, -1)}&alertState=New'`).blind[0], /alertState/);
+  assert.deepEqual(read(az(), AZ), { list: [], blind: [] });
+});
+
+// ── Cloudflare ───────────────────────────────────────────────────
+
+test('cloudflare: the state of an issue is kept, its dates may come in seconds, and a cut list says so', () => {
+  const s = Date.parse(SINCE) / 1000;
+  const { list } = read(cf(cfIssue({ firstObserved: s }), cfIssue({ id: 'b', status: 'ignored' }), cfIssue({ id: 'c', status: 'resolved' })), CF);
+  assert.deepEqual(list.map((e) => [e.source_state, e.times, e.first_seen]), [['ongoing', 7, SINCE], ['archived', 7, SINCE], ['resolved', 7, SINCE]]);
+  const cut = cf(cfIssue());
+  cut.result_info.total_count = 150;
+  assert.match(read(cut, CF).blind[0], /150/);
+  assert.deepEqual(read(cf(), CF), { list: [], blind: [] });
+  assert.match(read(cf(cfIssue({ id: '0123456789abcdef0123456789abcdef' })), CF).list[0].ref, /^cloudflare:shop-api\/[0-9a-f]{8}$/, 'the register refuses a long code');
+});
+
+// ── Vercel ───────────────────────────────────────────────────────
+
+test('vercel: the same route that fails again is another group there and the same one here; a resolved one is over', () => {
+  const { list } = read(vc(vcGroup(), vcGroup({ id: 'ag_2', title: 'Errors on /api/pay, 40%' }), vcGroup({ id: 'ag_3' }, { route: '/api/cart' }), vcGroup({ id: 'ag_4', status: 'resolved' }, { route: '/old' })), VC);
+  assert.deepEqual(list.map((e) => e.series), [2, 1]);
+  const custom = (id, title) => read(vc(vcGroup({ id, title, type: 'custom_alert' }, { route: undefined, statusGroup: undefined, ruleId: 'r1' })), VC).list[0].ref;
+  assert.equal(custom('a', 'x 1'), custom('b', 'y 2'));
+});
+
+test('vercel: one that somebody took is taken, and one muted whole is silenced', () => {
+  const state = (over) => read(vc(vcGroup(over)), VC).list[0].source_state;
+  assert.equal(state({ ack: { timestamp: 1 } }), 'acknowledged');
+  assert.equal(state({ actions: [{ type: 'acknowledge' }] }), 'acknowledged');
+  assert.equal(state({ actions: [{ type: 'muted', coverage: 'all' }] }), 'silenced');
+  assert.equal(state({ actions: [{ type: 'muted', coverage: 'partial' }] }), 'firing');
+});
+
+test('vercel: a command that looks at one day, and a list as long as its limit, say so', () => {
+  assert.match(read(vc(), 'vercel alerts --project shop --limit 100 --json').blind[0], /last day/);
+  assert.match(read(vc(), 'vercel alerts --project shop --since 7d --json').blind[0], /--limit/);
+  assert.match(read(vc(vcGroup()), VC.replace('100', '1')).blind[0], /may have more/);
+  assert.deepEqual(read(vc(), VC), { list: [], blind: [] });
 });
 
 // ── the ones that were there ─────────────────────────────────────

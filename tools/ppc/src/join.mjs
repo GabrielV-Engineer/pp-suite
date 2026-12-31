@@ -8,7 +8,7 @@ import { AUTONOMY_FILE } from './autonomy.mjs';
 import { loadProject } from './load.mjs';
 import { lock } from './lock.mjs';
 import { git } from './gitmeasure.mjs';
-import { changedSinceApproval, checkGit, currentBranch, headSha } from './gitcheck.mjs';
+import { changedSinceApproval, checkGit, currentBranch, headSha, testsToKeep } from './gitcheck.mjs';
 import { LifecycleError } from './lifecycle.mjs';
 import { MAP_DIR, MAP_MARKDOWN, mapModel, writeMap } from './map.mjs';
 import { PACE_FILE, paceFolder, readPace } from './pace.mjs';
@@ -24,8 +24,7 @@ const fail = (message) => {
 };
 /** Refuse because approved tests would not be the ones joined, with what to ask the person (`ppc ask <slice> --change-tests`). */
 function failTests(place, id, branch, files, why) {
-  const names = files.slice(0, 3).filter((f) => /^[\w./@+-]{1,120}$/.test(f)).join(', ') || 'its approved tests';
-  const words = `${names}: bring ${branch} in, keep what each slice tests, and have the result approved again`;
+  const words = testsToKeep(files, branch);
   const error = new LifecycleError(`${why}\n  ${some(files)}\nThe person approved other tests, so they decide. In this folder: ppc ask ${id} --change-tests "${words}"${folderArg(place.main, place.folder)}`);
   throw Object.assign(error, { words });
 }
