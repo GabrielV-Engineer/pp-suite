@@ -17,5 +17,6 @@ import oracle from './oracle.mjs';
 import pagerduty from './pagerduty.mjs';
 import prometheus from './prometheus.mjs';
 import sentry from './sentry.mjs';
+import vercel from './vercel.mjs';
 
-export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud, oracle, azure, cloudflare];
+export const SOURCES = [sentry, grafana, datadog, prometheus, pagerduty, cloudwatch, elastic, gcloud, oracle, azure, cloudflare, vercel];

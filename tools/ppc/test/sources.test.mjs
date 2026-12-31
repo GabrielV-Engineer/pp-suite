@@ -44,6 +44,8 @@ const azAlert = (over = {}) => ({ id: `${SUB}/providers/Microsoft.AlertsManageme
 const az = (...value) => ({ value });
 const cfIssue = (over = {}) => ({ id: 'iss_7f3a', service: 'shop-api', title: 'TypeError: total is undefined', type: 'exception', status: 'active', statusUpdated: Date.parse(SINCE), count: 7, firstObserved: Date.parse(SINCE), lastObserved: NOW, created: Date.parse(SINCE), updated: NOW, activity: [], ...over });
 const cf = (...result) => ({ success: true, errors: [], messages: [{ message: 'Successful request' }], result, result_info: { page: 1, per_page: 100, count: result.length, total_count: result.length, total_pages: 1 } });
+const vcGroup = (over = {}, data = {}) => ({ id: 'ag_abc123', projectId: 'prj_abc', title: 'Errors on /api/pay', type: 'error_anomaly', status: 'active', level: 'critical', recordedStartedAt: Date.parse(SINCE), alerts: [{ id: 'al_1', type: 'error_anomaly', status: 'active', startedAt: Date.parse(SINCE), data: { route: '/api/pay', statusGroup: '5xx', ...data } }], actions: [], ack: null, ...over });
+const vc = (...groups) => ({ groups });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
@@ -53,6 +55,7 @@ const GCP = 'gcloud monitoring policies list --format=json --project shop';
 const OC = 'oci monitoring alarm-status list-alarms-status --compartment-id ocid1.tenancy.oc1..example --compartment-id-in-subtree true --all --output json';
 const AZ = "az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'";
 const CF = "curl -sf -K ops/cf.conf 'https://api.cloudflare.com/client/v4/accounts/example/workers/observability/issues?status=active&perPage=100'";
+const VC = 'vercel alerts --project shop --since 7d --limit 100 --json';
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -68,6 +71,7 @@ const CASES = [
   { name: 'Oracle Cloud', command: OC, failing: oc(ocAlarm()), kind: 'alert', ref: 'oracle:iad/Checkout is slow' },
   { name: 'Azure', command: AZ, failing: az(azAlert()), kind: 'alert', ref: 'azure:shop-rg/checkout-slow' },
   { name: 'Cloudflare', command: CF, failing: cf(cfIssue()), kind: 'error', ref: 'cloudflare:shop-api/iss_7f3a' },
+  { name: 'Vercel', command: VC, failing: vc(vcGroup()), kind: 'alert', ref: /^vercel:error_anomaly\/[0-9a-f]{8}$/ },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -273,6 +277,30 @@ test('cloudflare: the state of an issue is kept, its dates may come in seconds, 
   assert.match(read(cut, CF).blind[0], /150/);
   assert.deepEqual(read(cf(), CF), { list: [], blind: [] });
   assert.match(read(cf(cfIssue({ id: '0123456789abcdef0123456789abcdef' })), CF).list[0].ref, /^cloudflare:shop-api\/[0-9a-f]{8}$/, 'the register refuses a long code');
+});
+
+// ── Vercel ───────────────────────────────────────────────────────
+
+test('vercel: the same route that fails again is another group there and the same one here; a resolved one is over', () => {
+  const { list } = read(vc(vcGroup(), vcGroup({ id: 'ag_2', title: 'Errors on /api/pay, 40%' }), vcGroup({ id: 'ag_3' }, { route: '/api/cart' }), vcGroup({ id: 'ag_4', status: 'resolved' }, { route: '/old' })), VC);
+  assert.deepEqual(list.map((e) => e.series), [2, 1]);
+  const custom = (id, title) => read(vc(vcGroup({ id, title, type: 'custom_alert' }, { route: undefined, statusGroup: undefined, ruleId: 'r1' })), VC).list[0].ref;
+  assert.equal(custom('a', 'x 1'), custom('b', 'y 2'));
+});
+
+test('vercel: one that somebody took is taken, and one muted whole is silenced', () => {
+  const state = (over) => read(vc(vcGroup(over)), VC).list[0].source_state;
+  assert.equal(state({ ack: { timestamp: 1 } }), 'acknowledged');
+  assert.equal(state({ actions: [{ type: 'acknowledge' }] }), 'acknowledged');
+  assert.equal(state({ actions: [{ type: 'muted', coverage: 'all' }] }), 'silenced');
+  assert.equal(state({ actions: [{ type: 'muted', coverage: 'partial' }] }), 'firing');
+});
+
+test('vercel: a command that looks at one day, and a list as long as its limit, say so', () => {
+  assert.match(read(vc(), 'vercel alerts --project shop --limit 100 --json').blind[0], /last day/);
+  assert.match(read(vc(), 'vercel alerts --project shop --since 7d --json').blind[0], /--limit/);
+  assert.match(read(vc(vcGroup()), VC.replace('100', '1')).blind[0], /may have more/);
+  assert.deepEqual(read(vc(), VC), { list: [], blind: [] });
 });
 
 // ── the ones that were there ─────────────────────────────────────
