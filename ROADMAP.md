@@ -120,10 +120,61 @@ owns the plan. Done: the design linter rules `D01` to `D03` (tests, each broken 
 | **Prove the benefit:** done once, 45 runs: the claim is **not supported** at slice size ([report](docs/experiment-report.md)). Next is a decision, not a task: simplify the method, or run a study built to see what this one could not (pressure, length, a real reviewer) | T matched a plain prompt on every measure and cost 2.5 times as much |
 | **Enforcement levels, what is left** ([enforcement](docs/enforcement.md)), marked pending on 2026-12-25: | Each rule and its level are in that page |
 | · A fence per component as a hook (`R13`): refuse a write to a file of a component the slice does not list | Today `C09` finds it after the commit, and only when components declare `paths` |
-| · A secrets scanner (`R19`) | The rule is only text |
+| · A secrets scanner (`R19`) | The rule is only text. Row 3 of the [planned checks](#planned-checks-security-clouds-and-mutation-2026-12-31) |
 | · A pressure test for "build nothing from the out of scope" (`R15`) | The rule is only text, and has no test |
 | · Decide whether any closing step becomes mandatory (`R17`) | By decision they are recorded, not required |
 | · A row for the paper on process adherence (arXiv 2612.12229) in [ideas](docs/ideas.md) | It is quoted only in the enforcement page |
+
+## Planned: checks, security, clouds and mutation (2026-12-31)
+
+Agreed with the owner on 2026-12-31. **Nothing here is built unless its row says so.** The rule behind the list: Claude Code searches and reasons;
+pp-suite checks and leaves a record. So a check that can stop a close is a command, which gives the same answer in CI, and not an MCP server or a plugin.
+
+**When each check runs.** Tests and secrets are checked in both cycles, light and strict: the cycle says how the tests are written, not how much a fault costs.
+What is slow runs in CI, or is proposed only for a slice marked as high risk. There is no third cycle and no question on every slice.
+
+| # | Item | Applies when | State |
+|---|---|---|---|
+| | **1. Base** | | |
+| 1 | `ppc finish` runs the project's tests and goes by how the command ends, instead of recording the count the agent writes. It replaces the agent's run, so the suite does not run twice. If the suite is slow, the close runs the slice's tests and the whole suite must pass in CI before the merge | Always, light and strict | Planned, **first** |
+| 2 | The CI file `ppc init` writes also runs the project's tests. Today it runs only `ppc validate` and `ppc check-git`, so green says nothing about the tests | Always, when the CI standard is adopted | Planned |
+| 3 | Gitleaks before a push and in CI. A secret found stops the push (rule `R19` of [enforcement](docs/enforcement.md)) | Always, light and strict | Planned |
+| 4 | OSV-Scanner in CI and before a deploy: a known vulnerability can appear with no change to the code | Always; never while building | Planned |
+| | **2. Security** | | |
+| 5 | A SARIF reader: each new finding becomes proposed debt, and a person decides it | A scanner is turned on | Planned |
+| 6 | Trivy, in CI | The project has containers or infrastructure in files | Planned; needs 5 |
+| 7 | Semgrep, in CI | A person turns it on | Planned; needs 5 |
+| 8 | `/pp-plan` proposes a permission test ("Ana cannot see the order of Luis") | The slice touches the data of users | Planned |
+| 9 | Offer Claude Code's `security-guidance` plugin for the `security-review` role. pp-suite does not install it. It warns and does not block, and it uses extra tokens | The security standard is adopted | Planned |
+| 10 | `ppc init` proposes `ask` rules in `.claude/settings.json` for commands that destroy (`terraform destroy`, `kubectl delete`, `docker volume rm`...), and `/pp-release` advises an account that can only read. The rules help and are not a barrier: they do not see inside a script | The project uses a cloud, Terraform, Docker or Kubernetes | Planned |
+| | **3. Alerts of the clouds** ([how to add a tool](docs/incidents.md#to-add-a-tool)) | | |
+| 11 | AWS (CloudWatch) | The project uses it | **Built**. Read with the real `aws` against `moto`, never against AWS |
+| 12 | Azure, from Microsoft's documented response. No emulator with alerts was found | The project uses it | Planned |
+| 13 | Oracle. The `floci-oci` emulator has the state of the alarms; not tried yet | The project uses it | Planned |
+| 14 | Google Cloud. The command that lists alerts is in alpha and can change, so it goes last | The project uses it | Planned |
+| | **4. Risk and mutation** | | |
+| 15 | Mark a slice as high risk when it is planned, with the reason: money, permissions, personal data, deleting data or calculations that matter. The person approves it with the slice, with no extra question, and strict is recommended there | Planning | Planned; pp-suite does not keep this today |
+| 16 | Propose mutation testing at the close, in one question with the reason and how long it takes. It never blocks, unless the project sets `min_mutation_score`. The gaps are told in plain words ("no test notices a double charge") | The slice is high risk, light or strict | Planned; needs 15 |
+| 17 | A mutation command the project registers, and a reader of the common format (mutation-testing-elements) | Optional | Planned |
+| 18 | Mutation in 12 languages, below | Optional | JavaScript and TypeScript **built**; ten planned, need 17 |
+
+**Rules for all of them.** Only what is new in the slice counts; what was there before is recorded once. A scanner that is missing or fails gives "not known", never "all well".
+Broken tests and secrets stop the work; the rest is proposed. The clouds of rows 12 to 14 are built from documentation and emulators, and say "not tried with a real account" until somebody uses one.
+
+| Language | Tool | What is known of its report |
+|---|---|---|
+| JavaScript, TypeScript | Stryker | Built |
+| C# | Stryker.NET | JSON report |
+| C/C++ (counted as one) | Mull | It has a reporter for the common format |
+| Python | Cosmic Ray | A converter by the community; not tried |
+| PHP | Infection | Integrates with Stryker's dashboard; the file it writes is to be checked |
+| Rust | cargo-mutants | Its own JSON, to convert |
+| Go | Gremlins | Its own JSON, to convert |
+| Swift | Muter | Its own JSON, to convert |
+| Java, Kotlin | PIT | Format and support for Kotlin to be checked |
+| Ruby | mutant | Format and licence to be checked |
+
+**Not measured:** how long rows 1, 3 and 4 take. Measure them on a real project before turning them on for everyone.
 
 ## Later
 
