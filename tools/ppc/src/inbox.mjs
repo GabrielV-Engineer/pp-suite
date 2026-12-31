@@ -12,12 +12,13 @@ export const INBOX_PANEL = 4;
 const ACTION = {
   glance: (a) => `look at what it built, as a user would meet it (ppc show ${a.decision.id})`,
   review: (a) => `review it as a whole; choose how (ppc show ${a.decision.id})`,
+  smalldebt: () => 'leave it on the list, or say which slice pays it (ppc ask small-debt)',
   outside: (a) => `have someone other than you try it, or skip it (ppc show ${a.decision.id})`,
   tools: (a) => `decide a tool for ${a.roles.join(', ')}, or that none is needed: /pp-tools proposes from what you have, then ppc ask tools`,
   tool: (a) => `decide the ${a.decision.id} tool again (ppc tools)`,
 };
 // the kinds a panel can ask as they are; a tool role needs a proposal first (/pp-tools)
-const ASKABLE = new Set(['glance', 'review', 'outside']);
+const ASKABLE = new Set(['glance', 'review', 'outside', 'smalldebt']);
 
 /** The person's local day, as YYYY-MM-DD. */
 export function localDay(date = new Date()) {

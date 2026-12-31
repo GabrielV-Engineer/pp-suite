@@ -9,6 +9,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { modeOf, testPolicy, screenApproved, redrawFirst, touchesDebt, PAYERS } from './policy.mjs';
 import { askFor } from './decisions.mjs';
+import { situation, undecided } from './autonomy.mjs';
 import { ASKED, TRIGGERS, byPullRequest, sliceBranch, triggerFired } from './standards.mjs';
 import { TRIGGERS as TOOL_TRIGGERS, undecidedRoles, dueRoles } from './tools.mjs';
 import { pendingGlances } from './glance.mjs';
@@ -34,7 +35,7 @@ const capabilityClosedOn = (model, cap) => model.slices.map((s) => s.data).filte
 
 // The inbox (found in the first real project): what waits for a person's look and holds nothing up. `ppc next` says it in one line
 // and `ppc inbox` lists it, so it does not bury the decisions that do hold the work up.
-const INBOX_WORDS = { glance: ['glance', 'glances'], review: ['review', 'reviews'], outside: ['outside test', 'outside tests'], tools: ['tool decision', 'tool decisions'], tool: ['tool decision', 'tool decisions'] };
+const INBOX_WORDS = { glance: ['glance', 'glances'], review: ['review', 'reviews'], outside: ['outside test', 'outside tests'], tools: ['tool decision', 'tool decisions'], tool: ['tool decision', 'tool decisions'], smalldebt: ['question about small debt', 'questions about small debt'] };
 
 /** The inbox items of a next step, oldest first (an item with no date last, in the order it came). */
 export const inboxOf = (next) => next.waiting.filter((a) => a.inbox).map((a, i) => [a, i])
@@ -269,6 +270,9 @@ function stepsOf(model, subjects, errors, facts) {
   waiting.push(...pendingReviews(model).map((c) => ({ who: 'human', what: `${c.id} "${c.name}" is complete: review it as a whole, against the rubric, and choose how it is done (\`ppc show ${c.id}\`); it holds nothing up`, command: `ppc review ${c.id} --mode guide|explain|delegate`, decision: { type: 'review', id: c.id }, inbox: true, since: capabilityClosedOn(model, c.id) })));
   waiting.push(...pendingOutside(model).map((r) => ({ who: 'human', what: `${r.id} is reviewed: have someone other than you try it, or skip it (\`ppc show ${r.id}\` has the guide); it holds nothing up`, command: `ppc outside ${r.id}`, decision: { type: 'outside', id: r.id }, inbox: true, since: r.closed_on ? String(r.closed_on) : undefined })));
   waiting.push(...openReviews(model).map((r) => ({ who: 'agent', what: `Carry out review ${r.id} (${r.mode} mode): answer the rubric and propose each finding as debt`, command: `/pp-experience ${r.id}` })));
+  // small debt that a list of slices wrote down without asking: one item for all of it, once the list is not building
+  const small = undecided(model);
+  if (small.length && situation(model)?.state !== 'building') waiting.push({ who: 'human', what: `${small.length} small debt${small.length === 1 ? ' was' : 's were'} written down without asking you (${small.map((e) => e.id).join(', ')}): leave ${small.length === 1 ? 'it' : 'them'} on the list or say which slice pays; it holds nothing up`, command: 'ppc ask small-debt', decision: { type: 'smalldebt', id: 'small-debt' }, inbox: true, since: small.map((e) => String(e.created)).sort()[0] });
   waiting.push(...pendingGlances(model).map((s) => ({ who: 'human', what: `Look at what ${s.id} "${s.title}" built, as a user would meet it, and say so (\`ppc show ${s.id}\`); it holds nothing up`, command: `ppc glance ${s.id}`, decision: { type: 'glance', id: s.id }, inbox: true, since: String(s.closed_on) })));
 
   const blocked = live

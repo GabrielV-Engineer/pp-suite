@@ -30,6 +30,18 @@ export const seenOf = (entries) => createHash('sha256').update(entries.map(textO
 const entryOf = (model, id) => model.slices.find((s) => s.data.id === id);
 const debts = (model) => model.debt.flatMap((d) => d.data.entries);
 
+/** The small debt that a list wrote down and nobody has decided on yet. */
+export const undecided = (model) => debts(model).filter((e) => e.status === 'open' && e.settled_by_rule);
+
+/** Whether the list writes this debt down without asking. What is about security, not small, or of another origin is always asked. */
+export function writesDown(model, slice, entry, today) {
+  const list = listInForce(model, today);
+  return Boolean(list) && list.id === slice.approved_under && !list.held_on && model.autonomy.data.small_debt !== false
+    && entry.status === 'proposed' && small(entry) && entry.origin?.type === 'slice' && entry.origin.ref === slice.id
+    && !model.slices.some((s) => (s.data.pays ?? []).includes(entry.id));
+}
+export const small = (entry) => entry.cost_of_delay?.level === 'low' && entry.kind !== 'security';
+
 /** The list that is in force, or null: the last one, not stopped, not past its date, with something left to build. */
 export function listInForce(model, today = todayOf()) {
   const list = model.autonomy?.data?.lists?.at?.(-1);
@@ -90,14 +102,16 @@ export function situation(model, today = todayOf()) {
   const all = last.slices.map((x) => entryOf(model, x.id)).filter(Boolean);
   const done = all.filter((e) => e.data.status === 'done');
   const waiting = unseen(model, last).map((s) => ({ id: s.id, title: s.title }));
-  const base = { id: last.id, done: done.length, total: last.slices.length, waiting };
+  const noted = undecided(model).filter((e) => e.settled_by_rule === last.id).map((e) => ({ id: e.id, title: e.title }));
+  const base = { id: last.id, done: done.length, total: last.slices.length, waiting, ...(noted.length ? { noted } : {}) };
+  const written = count(noted.length, 'small debt');
   if (!listInForce(model, today)) {
     // said for a day, at the end: after that it is history
     const over = all.every((e) => ['done', 'dropped'].includes(e.data.status));
     const day = over ? done.map((e) => String(e.data.closed_on)).sort().at(-1) : String(last.until);
     if (!day || day < dayAfter(today, over ? -1 : -2)) return null;
     const built = over ? `The ${count(done.length, 'slice is', 'slices are')} built.` : `The date came with ${done.length} of ${last.slices.length} built.`;
-    return { ...base, state: 'ended', line: `${built}${waiting.length ? ` ${wait(waiting.length)} for you to look.` : ''} Nothing was deployed. From here on you are asked before each slice again.` };
+    return { ...base, state: 'ended', line: `${built}${waiting.length ? ` ${wait(waiting.length)} for you to look.` : ''}${noted.length ? ` ${written} ${noted.length === 1 ? 'was' : 'were'} written down without asking you.` : ''} Nothing was deployed. From here on you are asked before each slice again.` };
   }
   const why = stopped(model, last);
   const under = all.some((e) => e.data.status === 'in_progress');
@@ -116,7 +130,7 @@ export function situation(model, today = todayOf()) {
     state: why && !under ? 'stopped' : 'building',
     ...(why && !under ? { why } : next ? { next } : {}),
     ...(left_out.length ? { left_out } : {}),
-    line: `Building without asking you: ${done.length} of ${last.slices.length} done${waiting.length ? ` · ${wait(waiting.length)} for you to look` : ''} · ${why && !under ? 'stopped' : rule}`,
+    line: `Building without asking you: ${done.length} of ${last.slices.length} done${waiting.length ? ` · ${wait(waiting.length)} for you to look` : ''}${noted.length ? ` · ${written} written down` : ''} · ${why && !under ? 'stopped' : rule}`,
   };
 }
 
@@ -152,14 +166,15 @@ export function cannotHere(root, model) {
 const titled = (items) => items.map((e, i) => `${i + 1}. ${e.data.title} (${e.data.id})`);
 
 function explain(model, go, out, { until }) {
+  const noting = model.autonomy?.data?.small_debt !== false;
   const strict = go.filter((e) => WORK.includes(e.data.type) && modeOf(model.blueprint?.data, e.data) === 'strict');
   return [
     `Build ${count(go.length, 'slice')} in a row, almost without supervision`,
     ...titled(go),
     ...(out.length ? ['', 'Not these:', ...out.map((o) => `- ${o.title} (${o.id}): ${o.why}`)] : []),
     '',
-    'Without asking you: start each one, write its tests and code, review it and close it.',
-    `Still asking you: design changes, new screens, size exceptions and all debt.${strict.length ? ` And you still approve the tests of ${strict.length === go.length ? 'each one' : strict.map((e) => e.data.id).join(', ')} before its code is written.` : ''}`,
+    `Without asking you: start each one, write its tests and code, review it and close it.${noting ? ' Small debt is written down, and you see it at the end.' : ''}`,
+    `Still asking you: design changes, new screens, size exceptions and ${noting ? 'debt that matters or is about security' : 'all debt'}.${strict.length ? ` And you still approve the tests of ${strict.length === go.length ? 'each one' : strict.map((e) => e.data.id).join(', ')} before its code is written.` : ''}`,
     'It also stops for you to look when one is closed with new dependencies, failing tests, console errors or debt that matters.',
     `Never: deploy, or merge a pull request.${['request', 'squash'].includes(howJoined(model.standards?.data?.standards)) ? ' This project joins each slice with one, so it also waits for you to merge each.' : ''}`,
     'The risk: if the first one is wrong, the next ones can be built on top before you see it. That is why you choose how often it stops.',
@@ -225,6 +240,31 @@ export function askStop(model) {
       ],
     }],
   };
+}
+
+/** One question for all the small debt that was written down without asking; null when there is none. */
+export function askSmallDebt(model) {
+  const all = undecided(model);
+  if (!all.length) return null;
+  const ids = (entries) => entries.map((e) => e.id).join(' ');
+  const inList = new Set(listInForce(model)?.slices.map((s) => s.id));
+  // the planned slice that can pay the most of it; adding it changes the text of a slice, which takes it out of the list
+  const [payer] = model.slices.map((s) => s.data).filter((s) => s.status === 'planned')
+    .map((s) => ({ s, pays: all.filter((e) => !payProblem(s, e)) })).filter((x) => x.pays.length)
+    .sort((a, b) => b.pays.length - a.pays.length || inList.has(a.s.id) - inList.has(b.s.id) || a.s.id.localeCompare(b.s.id));
+  const one = all.length === 1;
+  const which = payer && (payer.pays.length === all.length ? (one ? 'it' : 'them') : `${payer.pays.length} of them`);
+  return { questions: [{
+    question: `${one ? 'This small debt was' : `These ${all.length} small debts were`} written down without asking you: ${all.map((e) => `${e.title} (${e.id})`).join('; ')}. What do we do with ${one ? 'it' : 'them'}?`,
+    header: 'Small debt',
+    multiSelect: false,
+    options: [
+      option(`Leave ${one ? 'it' : 'them'} on the list`, `ppc delegate --keep-debt ${ids(all)}`, 'Open debt, offered again when a slice that touches it waits for your approval'),
+      ...(payer ? [option(`Pay ${which} in ${payer.s.id}`, `ppc delegate --pay-debt ${payer.s.id} ${ids(payer.pays)}`, `${payer.s.id} is "${payer.s.title}"; it fixes ${ids(payer.pays).replaceAll(' ', ', ')}.${inList.has(payer.s.id) ? ' You are then asked before it starts, because it changed.' : ''}`)] : []),
+      { label: one ? 'Something else' : 'I decide them one by one', description: `I ask you about ${one ? 'it' : 'each one'}: live with it, drop it or keep it` },
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you and holds nothing up' },
+    ],
+  }] };
 }
 
 export const askOffer = () => ({ questions: [{

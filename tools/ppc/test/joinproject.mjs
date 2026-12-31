@@ -67,13 +67,13 @@ export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, file
   return { dir, base, folder };
 }
 /** Build and close a slice in its folder, as /pp-build and /pp-audit do. */
-export function close(dir, id, files, { approved = false, started = false } = {}) {
+export function close(dir, id, files, { approved = false, started = false, debts = [] } = {}) {
   if (!approved && !started) approveSlice(dir, id, 'owner');
   if (!started) start(dir, id);
   put(dir, files);
   git(dir, 'add', '--', ...Object.keys(files));
   git(dir, 'commit', '-qm', `build(${id}): code`);
-  const done = finish(dir, id, { commits: [{ sha: git(dir, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: [], deviations: [] });
+  const done = finish(dir, id, { commits: [{ sha: git(dir, 'rev-parse', 'HEAD'), kind: 'build' }], tests_added: 1, decisions: [], debt_created: debts, deviations: [] });
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', `chore(${id}): close slice`);
   return done;

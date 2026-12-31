@@ -38,7 +38,7 @@ import { renderInbox, askInbox } from './inbox.mjs';
 import { askAll, askedFrom, dropLeft, leave, renderAll, shortHead } from './inboxall.mjs';
 import { render as renderRun, run as runChats, status as runStatus, stop as stopChats } from './coordinator.mjs';
 import { askList, askOffer, askStop, renderDelegate, situation } from './autonomy.mjs';
-import { goOn, handOver, hold, setOffer, turnOff, whole } from './delegate.mjs';
+import { goOn, handOver, hold, setOffer, setSmallDebt, settleSmallDebt, turnOff, whole } from './delegate.mjs';
 import { askCost, askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage } from './pace.mjs';
 import { finishFolder } from './join.mjs';
 import { installFromLocks, proposeFor, renderProposal, startFolders } from './parallel.mjs';
@@ -212,6 +212,9 @@ const USAGE = `ppc — pp-suite contract tool
     ppc delegate --go-on [<slice>...]    HUMAN ONLY: you looked at these, and it goes on
     ppc delegate --hold | --off          stop because something is wrong, or go back to being asked about every slice
     ppc delegate --offer on|off          HUMAN ONLY to turn on: offer it as one more option when a slice waits for your approval
+    ppc delegate --small-debt on|off     HUMAN ONLY to turn on (it is on at first): write the small debt of those slices down, and ask about all of it at the end
+    ppc delegate --keep-debt <debt>... | --pay-debt <slice> <debt>...
+                                         HUMAN ONLY: that small debt stays on the list, or that slice pays it (ppc ask small-debt puts it in the panel)
     ppc parallel start <slice>...        in the assisted and automatic paces: a folder beside the project for each, on its branch, with its ignored files
                                          (.worktreeinclude) and its dependencies. Repeat it for a slice whose folder was not finished
     ppc parallel run [--retry <slice>]   in the automatic pace: launch a chat for each approved slice, join what is closed, and end when the person is
@@ -253,12 +256,12 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--stop-after', '--days', '--seen', '--offer', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--small-debt', '--stop-after', '--days', '--seen', '--offer', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red'],
-  delegate: ['--json', '--by', '--stop-after', '--no-stop', '--days', '--seen', '--off', '--hold', '--go-on', '--offer'],
+  delegate: ['--json', '--by', '--stop-after', '--no-stop', '--days', '--seen', '--off', '--hold', '--go-on', '--offer', '--small-debt', '--keep-debt', '--pay-debt'],
   pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--stop-after', '--days', '--offer', '--all', '--leave', '--cost', '--command', '--no-measure', '--budget-reason', '--mutation-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
@@ -382,14 +385,17 @@ switch (command) {
   case 'delegate': {
     const root = resolve('.');
     const by = options.get('by') ?? gitUserName(root);
-    const doing = ['--off', '--hold', '--go-on'].filter((f) => flags.has(f));
-    if (doing.length + (options.has('offer') ? 1 : 0) > 1) {
-      console.error('one thing at a time: --off, --hold, --go-on or --offer. Nothing was done.');
+    const doing = ['--off', '--hold', '--go-on', '--keep-debt', '--pay-debt'].filter((f) => flags.has(f));
+    if (doing.length + ['offer', 'small-debt'].filter((o) => options.has(o)).length > 1) {
+      console.error('one thing at a time: --off, --hold, --go-on, --offer, --small-debt, --keep-debt or --pay-debt. Nothing was done.');
       process.exit(2);
     }
     if (doing[0] === '--off') transition(() => turnOff(root));
     else if (doing[0] === '--hold') transition(() => hold(root));
     else if (doing[0] === '--go-on') transition(() => goOn(root, positionals, { by }));
+    else if (doing[0] === '--keep-debt') transition(() => settleSmallDebt(root, positionals, { by }));
+    else if (doing[0] === '--pay-debt') transition(() => settleSmallDebt(root, positionals.slice(1), { by, payIn: positionals[0] }));
+    else if (options.has('small-debt')) transition(() => setSmallDebt(root, options.get('small-debt'), { by }));
     else if (options.has('offer')) transition(() => setOffer(root, options.get('offer'), { by }));
     else if (positionals.length) transition(() => handOver(root, positionals, { by, stopAfter: options.get('stop-after'), noStop: flags.has('--no-stop'), days: options.get('days'), seen: options.get('seen') }));
     else {
@@ -593,7 +599,7 @@ switch (command) {
     }
     const FOLDER = ['install', 'prepare', 'test'];
     const roleIds = new Set(ROLES.map((r) => r.id));
-    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|pace$|install$|prepare$|test$|cost$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
+    const id = positionals.find((p) => (/^([A-Z]+-|reread$|standards$|review$|tools$|inbox$|small-debt$|pace$|install$|prepare$|test$|cost$|deploy$|rollback$)/.test(p) || STANDARD_IDS.has(p) || roleIds.has(p)) && !p.includes('/'));
     const root = resolve(positionals.find((p) => p !== id) ?? '.');
     // a tool the agent names is looked for in the person's home, so the question can say whether pp-suite found it (it never claims it did without looking)
     const named = options.get('tool');

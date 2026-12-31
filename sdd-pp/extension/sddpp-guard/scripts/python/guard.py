@@ -45,7 +45,7 @@ APPROVAL = re.compile(
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     # `ppc delegate` hands slices over to start without being asked. Reading it, and what only takes permission away, are free
-    r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|offer\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
+    r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|(offer|small-debt)\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation)-reason",
     re.IGNORECASE,
 )
@@ -84,7 +84,7 @@ READS_A_PAGE = re.compile(
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|approved_under|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|approved_under|settled_by_rule|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
