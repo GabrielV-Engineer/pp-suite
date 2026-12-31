@@ -12,11 +12,12 @@ import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { changedTestsFacts, gitSubjects } from './session.mjs';
-import { behindDesign, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
+import { behindDesign, folderRecord, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
 import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
 import { readUses, toolsAccount } from './uses.mjs';
 import { stepsAccount } from './steps.mjs';
+import { EXCEPTION, placeEnv, runSuite } from './suite.mjs';
 import { appendDebt, debtIdsTaken, nextDebtId } from './debtfile.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, STANDARDS, BY_ID, CUSTOM, TRIGGERS, recommend, projectFacts, validChoice, mayBeNotNeeded, describeAnswer, branchAtStart, keepRef, mergeAtFinish, sliceBranch, squashes } from './standards.mjs';
 
@@ -790,21 +791,52 @@ function toolsOf(root, model, slice, input) {
   return account.map((a) => (reasons.has(a.role) ? { ...a, reason: reasons.get(a.role) } : a));
 }
 
+const testDebtIn = (model, input) => {
+  const entries = model.debt.flatMap((d) => d.data.entries ?? []);
+  return entries.find((e) => e.kind === 'test' && (input.debt_created ?? []).includes(e.id));
+};
+
+/** How the suite ran, by the agent's word: only while nobody has recorded the command that runs it. */
 function suiteOf(model, input) {
   const suite = input.suite;
   if (suite === undefined) return undefined;
   if (typeof suite?.command !== 'string' || suite.command.trim().length < 3) fail('"suite" needs "command": what ran the whole suite');
   if (!Number.isInteger(suite.failed) || suite.failed < 0) fail('"suite" needs "failed": how many tests failed (0 when none)');
-  if (suite.failed > 0) {
-    const entries = new Map(model.debt.flatMap((d) => d.data.entries ?? []).map((e) => [e.id, e]));
-    if (!(input.debt_created ?? []).some((d) => entries.get(d)?.kind === 'test')) {
-      fail(`${suite.failed} test${suite.failed === 1 ? '' : 's'} of the suite failed. Propose a debt entry of kind test for them (which tests, why) and list it in "debt_created"; the person decides it, and can tie it to the slice that fixes it`);
-    }
+  if (suite.failed > 0 && !testDebtIn(model, input)) {
+    fail(`${suite.failed} test${suite.failed === 1 ? '' : 's'} of the suite failed. Propose a debt entry of kind test for them (which tests, why) and list it in "debt_created"; the person decides it, and can tie it to the slice that fixes it`);
   }
   return suite;
 }
 
-export function finish(root, id, input, { mutationRunner, now = new Date() } = {}) {
+/**
+ * Run the tests with the command a person recorded, and go by how it ends: { suite, reason, debt }. With failing tests only a person closes
+ * the slice, and says why; that same answer approves the debt entry that names them, so it is not asked twice.
+ */
+function suiteAtClose(root, model, id, input, by, run) {
+  const { test: command, problem } = readPace(root);
+  if (problem) fail(`the command that runs the tests cannot be read: ${problem}`);
+  const reason = input[EXCEPTION];
+  if (!command) {
+    if (reason !== undefined) fail('--tests-reason closes a slice whose tests ppc ran and saw fail, and nobody has said which command runs them: ppc ask test');
+    return { suite: suiteOf(model, input) };
+  }
+  if (input.suite !== undefined) fail(`remove "suite" from the audit input: ppc runs the tests itself (${command}) and records how they ended`);
+  if (reason !== undefined) {
+    if (!by?.trim()) fail('closing with failing tests is a person\'s decision: say who, or set git config user.name');
+    if (typeof reason !== 'string' || reason.trim().length < 10) fail('--tests-reason needs at least 10 characters');
+  }
+  const { suite, failure } = run(root, command, placeEnv({ number: folderRecord(root)?.number, slice: id, main: paceFolder(root) }));
+  // everything was committed when they started, so what is changed now is theirs
+  const changed = dirtyPaths(root);
+  if (!failure) return { suite, changed };
+  const said = `the tests did not pass: \`${command}\` ended with ${failure.how}. What it printed is in ${failure.log}`;
+  if (reason === undefined) fail(`${said}. Fix them. If a failure cannot be fixed in ${id}, propose a debt entry of kind test that names the tests, list it in "debt_created", and put it to the person: ppc ask ${id} --tests-reason "<why>"`);
+  const debt = testDebtIn(model, input);
+  if (!debt) fail(`${said}. To close with them failing, propose a debt entry of kind test that names the tests, and list it in "debt_created": the person's answer approves it`);
+  return { suite, changed, reason: reason.trim(), debt };
+}
+
+export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite, by, now = new Date() } = {}) {
   return transact(root, () => {
     const model = loadValid(root);
     const entry = model.slices.find((s) => s.data.id === id) ?? fail(`unknown slice ${id}`);
@@ -826,6 +858,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     let test_lines = 0;
     let toolsRecorded;
     let stepsRecorded = [];
+    let tests;
     if (s.type === 'spike') {
       if (typeof input?.outcome !== 'string') fail('a spike needs "outcome": what it learned');
       editFrontmatter(root, entry.file, (doc) => {
@@ -848,6 +881,16 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
       if (withoutTests && policy === 'required') {
         fail(`the test policy for ${id} is required, but its commits changed no test files. Add tests, or a person changes the policy (test_policy) for this slice.`);
       }
+      const account = debtAccount(s, input);
+      const ui_check = uiCheckOf(root, s, input);
+      const measurements = measurementsOf(model, input);
+      const tools = toolsOf(root, model, s, input);
+      toolsRecorded = tools;
+      // The tests take the longest and write nothing here, so they go after what is cheap to refuse and before the first change to a record.
+      const { suite, changed: byTests = [], reason: suiteReason, debt: suiteDebt } = suiteAtClose(root, model, id, input, by, suiteRunner);
+      tests = suite?.passed === undefined
+        ? 'ppc did not run them: nobody has said which command does. The person decides once: ppc ask test'
+        : `${suite.passed ? 'passed' : 'FAILING, closed by a person\'s exception'} (${suite.command}, ${suite.seconds} s)${byTests.length ? `; they changed files, which do not go in the commit of the close: ${byTests.slice(0, 8).join(', ')}` : ''}`;
       let mutation_score = null;
       const gate = model.blueprint.data.budgets.min_mutation_score;
       if (gate !== undefined && WORK_TYPES.includes(s.type)) {
@@ -859,12 +902,6 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
           fail(`mutation score ${mutation_score} is below the gate ${gate}. Mutants the tests did not detect:\n${[...shown, ...more].join('\n')}\nThe tests must detect them (a human decides whether to reopen the tests) or a human records mutation_override_reason.`);
         }
       }
-      const account = debtAccount(s, input);
-      const ui_check = uiCheckOf(root, s, input);
-      const measurements = measurementsOf(model, input);
-      const suite = suiteOf(model, input);
-      const tools = toolsOf(root, model, s, input);
-      toolsRecorded = tools;
       const steps = stepsAccount(model, s, readUses(root));
       stepsRecorded = steps;
       const debt_created = [...(input.debt_created ?? [])];
@@ -887,6 +924,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
         ...(tools ? { tools } : {}),
         ...(steps.length ? { steps } : {}),
         ...(suite ? { suite } : {}),
+        ...(suiteReason ? { [EXCEPTION]: suiteReason } : {}),
       };
       editFrontmatter(root, entry.file, (doc) => {
         doc.set('status', 'done');
@@ -894,6 +932,9 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
         doc.set('audit', audit);
         doc.set('closed_on', now.toISOString().slice(0, 10));
       });
+      if (suiteDebt?.status === 'proposed') {
+        setDebtFields(root, model.debt.find((d) => d.data.entries.includes(suiteDebt)), suiteDebt.id, { status: 'open', approved_by: by.trim() });
+      }
       // `pays` keeps what the slice was to pay; what it did not pay is open again, tied to no slice (W09 says so)
       for (const { id: debtId } of account.unpaid) {
         const register = model.debt.find((d) => d.data.entries.some((e) => e.id === debtId));
@@ -919,7 +960,7 @@ export function finish(root, id, input, { mutationRunner, now = new Date() } = {
     if (s.type !== 'spike' && squashes(model.standards?.data?.standards)) git(root, ['update-ref', keepRef(id), headSha(root)]);
     const join = joinFrom(root, model.standards?.data?.standards, id);
     const merge = join && currentBranch(root) === sliceBranch(id) ? `After that commit, ppc joins it to the main branch, only if all the tests pass with the main branch in it: ${join.command}` : mergeAtFinish(model.standards?.data?.standards, s);
-    return { slice: id, production_lines, test_lines, ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
+    return { slice: id, production_lines, test_lines, ...(tests ? { tests } : {}), ...(documentation_lines ? { documentation_lines } : {}), ...(toolsRecorded ? { tools: toolsRecorded } : {}), ...(stepsRecorded.length ? { steps: stepsRecorded } : {}), commit: `Once the proposed debt is decided, commit every record left in .sddpp/ together: chore(${id}): close slice`, ...(merge ? { merge } : {}) };
   });
 }
 

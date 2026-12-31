@@ -102,11 +102,13 @@ function tests(root, closed) {
   const last = closed.filter((c) => c.slice.audit.suite).at(-1);
   if (!last) return { topic: 'Tests', state: 'unknown', text: 'no close recorded a run of the whole suite: run it yourself', command: null };
   const { suite } = last.slice.audit;
+  if (suite.passed === false) return { topic: 'Tests', state: 'blocks', text: `the tests failed when ${last.slice.id} closed, and a person let it close: "${last.slice.audit.suite_override_reason}"`, command: '/pp' };
   if (suite.failed) return { topic: 'Tests', state: 'blocks', text: `${plural(suite.failed, 'test')} failed at the last close that ran the whole suite (${last.slice.id})`, command: '/pp' };
   const changed = changedSince(root, last.sha);
+  const passed = `the suite passed when ${last.slice.id} closed${suite.passed ? '' : ' (by the agent\'s word: ppc runs it once you name the command, ppc ask test)'}`;
   return changed.length
-    ? { topic: 'Tests', state: 'unknown', text: `the suite passed when ${last.slice.id} closed, but ${plural(changed.length, 'file')} it may depend on changed since: run it again`, command: null }
-    : { topic: 'Tests', state: 'ok', text: `the suite passed when ${last.slice.id} closed, and nothing it depends on changed since`, command: null };
+    ? { topic: 'Tests', state: 'unknown', text: `${passed}, but ${plural(changed.length, 'file')} it may depend on changed since: run it again`, command: null }
+    : { topic: 'Tests', state: 'ok', text: `${passed}, and nothing it depends on changed since`, command: null };
 }
 
 function quality(model, closed, warnings) {

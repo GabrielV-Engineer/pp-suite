@@ -515,7 +515,8 @@ class GuardTest(unittest.TestCase):
     def test_the_agent_cannot_record_an_exception_through_ppc_finish_either(self):
         root = self.project({"slice": "SL-002", "phase": "green"})
         for cmd in ('ppc finish SL-002 --audit a.json --budget-reason "too big but fine"',
-                    "node tools/ppc/bin/ppc.mjs finish SL-002 --audit a.json --mutation-reason 'survivors are equivalent'"):
+                    "node tools/ppc/bin/ppc.mjs finish SL-002 --audit a.json --mutation-reason 'survivors are equivalent'",
+                    'ppc finish SL-002 --audit a.json --tests-reason "the fold is redesigned next"'):
             with self.subTest(cmd=cmd):
                 code, message = guard.decide(payload("Bash", command=cmd), root)
                 self.assertEqual(code, 2)
