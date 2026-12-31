@@ -39,6 +39,9 @@ const gcAlert = (over = {}, policy = {}) => ({ name: 'projects/shop/alerts/91977
 const gcPolicy = (over = {}) => ({ name: 'projects/shop/alertPolicies/352803701119459797', displayName: 'Checkout is slow', enabled: true, conditions: [], combiner: 'OR', ...over });
 const ocAlarm = (over = {}) => ({ 'alarm-summary': 'Alarm "x" is in a "FIRING" state', 'display-name': 'Checkout is slow', id: 'ocid1.alarm.oc1.iad.exampleuniqueid', 'rule-name': 'BASE', severity: 'CRITICAL', status: 'FIRING', suppression: null, 'timestamp-triggered': SINCE, ...over });
 const oc = (...data) => ({ data });
+const SUB = '/subscriptions/00000000-1111-4222-8333-444444444444';
+const azAlert = (over = {}) => ({ id: `${SUB}/providers/Microsoft.AlertsManagement/alerts/66114d64-d9d9-478b-95c9-b789d6502100`, name: 'Checkout is slow', type: 'Microsoft.AlertsManagement/alerts', properties: { essentials: { severity: 'Sev1', signalType: 'Metric', alertState: 'New', monitorCondition: 'Fired', monitorService: 'Platform', alertRule: `${SUB}/resourceGroups/shop-rg/providers/microsoft.insights/metricAlerts/checkout-slow`, startDateTime: SINCE, lastModifiedDateTime: SINCE, actionStatus: { isSuppressed: false }, ...over } } });
+const az = (...value) => ({ value });
 
 const CW = 'aws cloudwatch describe-alarms --alarm-types MetricAlarm CompositeAlarm LogAlarm --output json';
 const AM = 'amtool alert query --active --silenced -o json';
@@ -46,6 +49,7 @@ const PD = "curl -gsf -K ops/pd.conf 'https://api.pagerduty.com/incidents?date_r
 const GC = 'gcloud monitoring alerts list --format=json --project shop';
 const GCP = 'gcloud monitoring policies list --format=json --project shop';
 const OC = 'oci monitoring alarm-status list-alarms-status --compartment-id ocid1.tenancy.oc1..example --compartment-id-in-subtree true --all --output json';
+const AZ = "az rest --url '/subscriptions/{subscriptionId}/providers/Microsoft.AlertsManagement/alerts?api-version=2019-03-01&monitorCondition=Fired&timeRange=30d&pageCount=250'";
 const DD = 'pup --read-only error-tracking issues search --persona BACKEND --state OPEN --from 7d --limit 100';
 const CASES = [
   { name: 'Sentry', command: 'sentry issue list a/b --fresh --json', failing: { data: [{ shortId: 'SHOP-1', count: '7', title: 'x', status: 'unresolved', firstSeen: SINCE, lastSeen: SINCE }], hasMore: false }, kind: 'error', ref: 'sentry:SHOP-1' },
@@ -59,6 +63,7 @@ const CASES = [
   { name: 'Elastic', command: "curl -sf -K ops/kibana.conf 'https://kibana.example.com/api/alerting/rules/_find?per_page=100'", failing: el(elRule()), kind: 'alert', ref: 'elastic:3583a470-74f6-11ed-9801-35303b735aef' },
   { name: 'Google Cloud', command: GC, failing: [gcAlert()], kind: 'alert', ref: 'gcloud:shop/Checkout is slow' },
   { name: 'Oracle Cloud', command: OC, failing: oc(ocAlarm()), kind: 'alert', ref: 'oracle:iad/Checkout is slow' },
+  { name: 'Azure', command: AZ, failing: az(azAlert()), kind: 'alert', ref: 'azure:shop-rg/checkout-slow' },
 ];
 
 // ── what every tool owes, the ones to come too ───────────────────
@@ -221,6 +226,36 @@ test('oracle: a suppressed alarm is not evaluated, so it is not known; two of on
 
 test('oracle: a cut list says so', () => {
   assert.match(read({ ...oc(ocAlarm()), 'opc-next-page': 'MQ' }, OC.replace(' --all', '')).blind[0], /--all/);
+});
+
+// ── Azure ────────────────────────────────────────────────────────
+
+test('azure: the alerts of one rule are one signal, taken only when every one of them is', () => {
+  const taken = azAlert({ alertState: 'Acknowledged', startDateTime: '2026-12-31T11:00:00Z' });
+  assert.deepEqual(read(az(azAlert(), taken), AZ).list.map((e) => [e.source_state, e.series, e.first_seen, e.severity]), [['firing', 2, '2026-12-31T11:00:00.000Z', 'Sev1']]);
+  assert.equal(read(az(taken), AZ).list[0].source_state, 'acknowledged');
+  assert.equal(read(az(azAlert({ alertState: 'Closed' })), AZ).list[0].source_state, 'resolved');
+  assert.equal(read(az(azAlert({ actionStatus: { isSuppressed: true } })), AZ).list[0].source_state, 'silenced');
+  assert.deepEqual(read(az(azAlert({ monitorCondition: 'Resolved' })), AZ), { list: [], blind: [] });
+});
+
+test('azure: the rule can come by its name, by an address or not at all, and no number of a subscription is written', () => {
+  const ref = (alertRule) => read(az(azAlert({ alertRule, targetResourceGroup: 'shop-rg' })), AZ).list[0].ref;
+  assert.equal(ref('disk'), 'azure:shop-rg/disk');
+  assert.equal(ref('https://portal.example.com/x?y='), 'azure:shop-rg/Checkout is slow');
+  assert.equal(ref(undefined), 'azure:shop-rg/Checkout is slow');
+});
+
+test('azure: what comes from the activity log is never closed by Azure, and the entry says so', () => {
+  assert.match(read(az(azAlert({ monitorService: 'ActivityLog Administrative', severity: 'Sev4' })), AZ).list[0].severity, /Sev4.*never closes/);
+});
+
+test('azure: a cut list, and a command that looks at one day or at one state, say so', () => {
+  assert.match(read({ ...az(azAlert()), nextLink: 'https://management.azure.com/x' }, AZ).blind[0], /more alerts/);
+  assert.match(read(az(), AZ.replace('&timeRange=30d', '')).blind[0], /last day/);
+  assert.match(read(az(), AZ.replace('30d', '7d')).blind[0], /timeRange=30d/);
+  assert.match(read(az(), `${AZ.slice(0, -1)}&alertState=New'`).blind[0], /alertState/);
+  assert.deepEqual(read(az(), AZ), { list: [], blind: [] });
 });
 
 // ── the ones that were there ─────────────────────────────────────

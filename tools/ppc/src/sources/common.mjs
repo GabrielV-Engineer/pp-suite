@@ -4,7 +4,7 @@ import { LifecycleError } from '../lifecycle.mjs';
 
 export const LINE = /^[^\p{Cc}\u2028\u2029]{1,300}$/u;
 export const STATES = ['new', 'ongoing', 'escalating', 'regressed', 'archived', 'resolved', 'firing', 'acknowledged', 'silenced'];
-const EXPECTED = 'Expected what one of the commands of docs/incidents.md prints (Sentry, Grafana, Datadog, Prometheus, PagerDuty, CloudWatch, Elastic, Google Cloud, Oracle Cloud), or a list of { "ref": "<what failed and where, on one line>", "times": 3, "kind": "error" or "alert", "state", "title", "users", "first_seen", "last_seen", "versions": ["<commit>"], "url" }; only ref and, for an error, times are required';
+const EXPECTED = 'Expected what one of the commands of docs/incidents.md prints (Sentry, Grafana, Datadog, Prometheus, PagerDuty, CloudWatch, Elastic, Google Cloud, Oracle Cloud, Azure), or a list of { "ref": "<what failed and where, on one line>", "times": 3, "kind": "error" or "alert", "state", "title", "users", "first_seen", "last_seen", "versions": ["<commit>"], "url" }; only ref and, for an error, times are required';
 /** Why it cannot be read. What it holds is never repeated: it can carry somebody's data. */
 export const bad = (why) => {
   throw Object.assign(new LifecycleError(`The errors could not be read: ${why}. ${EXPECTED}`), { why });
