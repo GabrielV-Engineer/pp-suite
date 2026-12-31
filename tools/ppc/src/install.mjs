@@ -85,14 +85,15 @@ export function withCompactHook(text) {
   return `${JSON.stringify({ ...data, hooks }, null, 2)}\n`;
 }
 
+const NO_ATTRIBUTION = { commit: '', pr: '', sessionUrl: false };
 /**
- * The settings with no line about Claude in the project's commits: Claude Code signs each one as co-author, and links its session, unless
- * `attribution` says otherwise. A text the project chose stays, and so does what it says for pull requests.
+ * The settings with no line about Claude in the project's commits and pull requests: Claude Code signs each one, and links its session,
+ * unless `attribution` says otherwise. What the project chose stays.
  */
 export function withoutAttribution(text) {
   const data = readSettings(text);
-  if (data.attribution?.commit !== undefined) return text;
-  return `${JSON.stringify({ ...data, attribution: { commit: '', sessionUrl: false, ...data.attribution } }, null, 2)}\n`;
+  if (Object.keys(NO_ATTRIBUTION).every((key) => data.attribution?.[key] !== undefined)) return text;
+  return `${JSON.stringify({ ...data, attribution: { ...NO_ATTRIBUTION, ...data.attribution } }, null, 2)}\n`;
 }
 
 const VENV_PYTHON = /^\.venv\/(bin\/python|Scripts\/python\.exe)(?= .* speckit\.sddpp-)/;
@@ -270,7 +271,7 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   } catch {
     // not JSON: the step that writes it says so
   }
-  add({ id: 'no-attribution', label: 'commits do not name Claude as co-author (attribution in .claude/settings.json)', status: signed ? 'missing' : 'ok', fix: 'ppc init --apply' });
+  add({ id: 'no-attribution', label: 'commits and pull requests are not signed by Claude (attribution in .claude/settings.json)', status: signed ? 'missing' : 'ok', fix: 'ppc init --apply' });
 
   let venvHooks = false;
   try {
@@ -321,7 +322,7 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     ...shorts.map((sk, i) => ({ id: `short-${sk.name}`, title: `Install /${sk.name}`, target: shortTarget(sk.name), content: sk.content, mode: 0o644, done: shortStatus[i] === 'ok' || (shortStatus[i] === 'differs' && !update) })),
     // merged when it runs, not when planned: the extension steps above write Spec Kit's hooks into the same file
     { id: 'compact-hook', title: 'Register the compaction hook in .claude/settings.json (Spec Kit cannot: it has no compaction event)', target: settingsPath, merge: withCompactHook, mode: 0o644, done: compactHook },
-    { id: 'no-attribution', title: 'Leave Claude out of the commits, in .claude/settings.json (Claude Code signs them as co-author otherwise)', target: settingsPath, merge: withoutAttribution, mode: 0o644, done: !signed },
+    { id: 'no-attribution', title: 'Leave Claude out of the commits and pull requests, in .claude/settings.json (Claude Code signs them otherwise)', target: settingsPath, merge: withoutAttribution, mode: 0o644, done: !signed },
     // Spec Kit writes the .venv path in the extension steps, when the project has one
     { id: 'hook-python', title: "Run pp-suite's hooks with the machine's Python, not the project's .venv", target: settingsPath, merge: withPortableHooks, mode: 0o644, done: !venvHooks && !(extensionsPending && existsSync(join(root, '.venv'))) },
   ];

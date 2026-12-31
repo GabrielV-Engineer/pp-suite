@@ -726,11 +726,11 @@ test('apply: the compaction hook is merged when it runs, so the hooks Spec Kit w
   assert.equal(compactEntries(text).length, 1);
 });
 
-// ── no commit says it was written with Claude: Claude Code adds that line unless the project's settings leave it empty ─────
-test('withoutAttribution leaves the commit line empty and keeps everything else, once', () => {
-  const once = withoutAttribution(JSON.stringify({ ...SPECKIT_SETTINGS, attribution: { pr: 'ours' } }));
+// ── no commit or pull request says it was written with Claude: Claude Code adds that unless the project's settings leave it empty ─────
+test('withoutAttribution leaves the line of commits and pull requests empty and keeps everything else, once', () => {
+  const once = withoutAttribution(JSON.stringify({ ...SPECKIT_SETTINGS, attribution: { other: 'ours' } }));
   const data = JSON.parse(once);
-  assert.deepEqual(data.attribution, { commit: '', sessionUrl: false, pr: 'ours' });
+  assert.deepEqual(data.attribution, { commit: '', pr: '', sessionUrl: false, other: 'ours' });
   assert.deepEqual(data.hooks, SPECKIT_SETTINGS.hooks);
   assert.deepEqual(data.permissions, SPECKIT_SETTINGS.permissions);
   assert.equal(withoutAttribution(once), once, 'a second run changes nothing');
@@ -738,8 +738,9 @@ test('withoutAttribution leaves the commit line empty and keeps everything else,
 });
 
 test('withoutAttribution leaves a text the project chose, and refuses settings that are not JSON', () => {
-  const chosen = JSON.stringify({ attribution: { commit: 'Made by us' } });
+  const chosen = JSON.stringify({ attribution: { commit: 'Made by us', pr: 'And this', sessionUrl: true } });
   assert.equal(withoutAttribution(chosen), chosen);
+  assert.deepEqual(JSON.parse(withoutAttribution('{"attribution":{"commit":"Made by us"}}')).attribution, { commit: 'Made by us', pr: '', sessionUrl: false }, 'only what is missing is added');
   fails(() => withoutAttribution('{ "attribution": '), /settings\.json.*not valid JSON/);
 });
 
