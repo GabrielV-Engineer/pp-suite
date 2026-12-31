@@ -5,40 +5,78 @@ deletes a block) and runs the tests. A mutant the tests do not notice is behavio
 the central claim SDD.PP makes about tests, and code coverage cannot check it: in the demo the tests start
 the real server as a child process, so coverage does not see what they execute.
 
-## What exists
+## Who decides, and when it is asked
 
-- `ppc mutation (--files a,b | --slice SL-NNN) [dir]` runs [Stryker](https://stryker-mutator.io) and prints
-  the score and the surviving mutants. It changes nothing in the project.
-- An optional gate: `budgets.min_mutation_score` in the blueprint. When it is set, `ppc finish` measures the
-  score of the slice's production files, records it in the audit, and refuses a lower one unless a human
-  records `mutation_override_reason`. `M01` re-checks the recorded value. See the
-  [contract](contract-v0.1.md#mutation-gate-optional).
-- The score is `(killed + timeout) / (killed + timeout + survived + no coverage)`. Mutants that do not
-  compile or were ignored are not judged. No judged mutant means no score (`null`), never 100%.
+It is optional, and **only for high-risk slices**: a project with none never hears of it. The first time one is planned, `ppc next` asks once:
 
-## Setup in a project
+| Answer | What happens |
+|---|---|
+| Yes, at each close | `/pp-audit` measures each high-risk slice before it closes, without asking again |
+| Yes, at each close and in the CI | The same, and [the CI repeats it](#in-the-ci) on a clean machine. Offered when the project has a CI on GitHub or GitLab |
+| Later | It is asked again when another high-risk slice is planned |
+| No | It is not brought up again |
 
-Stryker 9.6.1 with the built-in `command` runner (it works with `node --test`, TypeScript run directly by Node):
+`ppc ask mutation` changes the answer at any time. Turning it off keeps the tool, the command and the scores already recorded. The answer is the
+optional [standard](standards.md) `mutation`, a person's: the guard lets it through only from the panel.
 
-```json
-{
-  "testRunner": "command",
-  "commandRunner": { "command": "node --test \"tests/*.test.ts\"" },
-  "mutate": ["src/**/*.ts"],
-  "coverageAnalysis": "off",
-  "reporters": ["json", "clear-text"],
-  "concurrency": 4,
-  "timeoutMS": 20000,
-  "tempDirName": ".stryker-tmp",
-  "ignorePatterns": ["node_modules", ".git", "data"]
-}
-```
+It never holds a close up, unless the design sets `budgets.min_mutation_score`: then `ppc finish` measures every work slice, records the score,
+and refuses a lower one unless a human records `mutation_override_reason` ([contract](contract-v0.1.md#mutation-gate-optional)). `M01` checks the
+recorded value again.
 
-`coverageAnalysis` is off because the tests run the server in a child process, so every mutant runs the
-whole suite. That is why it takes minutes and is a gate at the end of a slice, not a step of every commit.
-Add `reports/` and `.stryker-tmp/` to `.gitignore`.
+## Setting it up
+
+`ppc` installs nothing. After the yes, Claude Code does what `ppc mutation --setup` says for the languages of the project: the command that
+installs the tool, at the version that was tried, the configuration to write, and what git should ignore. Then:
+
+- **`ppc mutation --check`** makes a small real run. It works only if some test noticed some fault: a tool that is set up wrong often reports that
+  nothing is ever noticed. Until it works, `ppc next` says so while a high-risk slice is ahead.
+- `ppc mutation (--files a,b | --slice SL-NNN)` measures, and prints the score and what no test noticed.
+
+| Language | Tool | Tried with |
+|---|---|---|
+| JavaScript, TypeScript | [Stryker](https://stryker-mutator.io) 10.3 (Apache-2.0) | The real tool, 2026-12-31: `node --test`, Vitest, and a repository of two packages |
+
+In a repository of packages, each file is measured in the nearest folder with a configuration of Stryker.
+
+### A command of your own
+
+For what `ppc` cannot work out: your own build, another language. A person records it with `ppc ask mutation --command "<command>"`, and it takes
+the place of the tools above for the whole project. It gets:
+
+- `PP_MUTATION_FILES`: the files to measure, one per line, named from the project.
+- `PP_MUTATION_REPORT`: where to write the report, in the common format,
+  [mutation-testing-elements](https://github.com/stryker-mutator/mutation-testing-elements). The smallest one is
+  `{ "files": { "src/a.lua": { "mutants": [{ "status": "Survived", "mutatorName": "...", "replacement": "...", "location": { "start": { "line": 7 } } }] } } }`.
+
+It may end with any exit code, since many of these tools end badly when a fault was not noticed: the report is what counts. What it prints goes to a
+log in git's own folder, because it may hold a secret.
+
+## What the result means
+
+- The score is `(killed + timeout) / (killed + timeout + survived + no coverage)`. Faults that do not compile, or were ignored, are not judged. No
+  judged fault means no score (`null`), never 100%.
+- **"Not known" is never a score.** A tool that is missing, fails, is stopped after 60 minutes, finds the tests already failing, or leaves a report
+  that cannot be read, is named with its reason. With several languages, the score is of what was measured, and the rest is named.
+- `untouched` lists the files in which the tool tried no change, such as one with only types.
+- `ppc finish` records the score of the last run of the slice if nothing but the project's records changed since.
+
+### Your files
+
+Some tools write each fault into the file itself. So `ppc` keeps a copy of the files in git's own folder while a tool works, and puts back any it
+leaves changed, also after Ctrl+C. What such a file held is kept beside, in case somebody edited it meanwhile. If `ppc` itself is killed, the next run
+refuses to start and says so, and **`ppc mutation --restore`** puts the files back.
+
+## In the CI
+
+With `close-ci`, `ppc init` writes `.github/workflows/pp-mutation.yml` once; for GitLab it says the lines to add. It first looks for the high-risk
+slices that the new commits closed, and without one it ends there. With one, it installs the dependencies, measures the files of that slice only, and
+writes in the summary of the run the score, the one recorded at the close, and the faults no test noticed. It warns, and fails only below
+`min_mutation_score`. With a pull request per slice it runs there; otherwise when the main branch gets the slice. It needs what the tests need:
+if they use a database, add it to the workflow. **Its steps were run by hand in a clean clone; it was not seen on GitHub.**
 
 ## First measurement, on the demo (n=1, not a result about the method)
+
+Made with Stryker 9.6.1 and its `command` runner. The tests start the server in a child process, so every fault ran the whole suite.
 
 `ppc mutation --slice SL-002` on `todo-app-m1`, whose tests were written by agents under the red/green
 cycle and approved by a person. Duration about 2 minutes.

@@ -97,10 +97,14 @@ a command to type in a terminal. Instead:
    console error is a fault to fix before closing. With no capture tool, open the app, say what you saw, and give the reason
    in `no_screenshots_reason`. The first real project's interface failed at start-up for 23 slices because every test used
    a double that was always ready.
-   **Would the tests notice?** If the slice's card says "High risk", run `ppc ask <id> --mutation` once its code and tests are committed
-   and before step 4, and ask that question. If it says there is nothing it can run on, say in a deviation that how much the tests notice
-   is not known, and go on: never install Stryker yourself. It never holds the close up, so where nobody is there to answer (a chat that
-   works alone), do not leave the question: go on, and `ppc finish` says it was not run. When it ran, do not show the list of mutants:
+   **Would the tests notice?** If the slice's card says "High risk", do this once its code and tests are committed and before step 4. If the person already
+   said yes for the project (`ppc standards`: `mutation` is adopted), run `ppc mutation --slice <id>` without asking again; it takes minutes, so say
+   so first. If nobody decided, run `ppc ask <id> --mutation` and ask that question; when it says that the tool is missing, put `ppc ask mutation`
+   to them instead, and after a yes set it up as `ppc mutation --setup` says, in a `chore:` commit of its own, until `ppc mutation --check` works.
+   If they turned it off, do not bring it up. When it cannot run, or a language of the slice was not measured, say in a deviation that how much the
+   tests notice is not known there, and go on. It never holds the close up, so where nobody is there to answer (a chat that works alone), do not
+   leave the question: go on, and `ppc finish` says it was not run. If it says that a run was cut, `ppc mutation --restore` puts the files back
+   before anything else is committed. When it ran, do not show the list of mutants:
    say each gap as what could go wrong unseen ("no test notices if the discount is taken twice"), leaving out the changes that alter
    nothing a person could see. For each gap, add the test, or propose debt of kind `test` (step 4). In the light cycle, add it in a
    `build(<id>)` commit; in the strict cycle the tests are locked, so it is debt, or `ppc ask <id> --change-tests "<what they miss>"`.

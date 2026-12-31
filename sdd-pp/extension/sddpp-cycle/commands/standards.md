@@ -44,7 +44,14 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
   "<command>" --errors "<command>" --alerts "<command>"`, leaving out what the project does not have and `--deploy` when a platform deploys by itself. Say what each command does
   before the panel. A command never carries a secret or a `$variable`: what needs one goes in a
   script of the project that reads the environment. Deciding this deploys nothing.
-- Only these seven standards. Anything else the person wants recorded about how they work (a commit message style, a review
+- **Mutation is optional, and only for high-risk slices.** `ppc next` brings it up when the first one is planned; `ppc ask mutation` turns it on or off
+  at any time. Say what it is in a line: small faults are put in the code to see which ones no test notices. Give the licence the question
+  names, as it is: some tools cost money for commercial work. After a yes, carry out `ppc mutation --setup` in a `chore:` commit of its own, and
+  run `ppc mutation --check` until it works: "NOT PROVED" means that the tool may not be running the tests, so look at its settings, and never
+  weaken a test for it. If `ppc` cannot work out how to run it (its own build, several languages in one command), write a script that reads
+  `PP_MUTATION_FILES` and leaves the report where `PP_MUTATION_REPORT` says, and put it to them with `ppc ask mutation --command "<command>"`.
+  With `close-ci`, `ppc init --apply --update` writes the workflow `pp-mutation.yml`: add to it what the machine of the CI does not bring.
+- Only these eight standards. Anything else the person wants recorded about how they work (a commit message style, a review
   rule) goes in their own part of `CLAUDE.md`, outside the pp-suite block.
 
 ## Steps

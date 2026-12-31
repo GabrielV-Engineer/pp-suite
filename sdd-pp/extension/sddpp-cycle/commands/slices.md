@@ -66,7 +66,8 @@ first; do not run those, and do not write `spec.md`, `plan.md` or `tasks.md`.
   not for the subject of the product: a page that lists the invoices of a payments product moves no money. If nearly every slice ends
   up marked, the mark says nothing: keep the ones whose fault you could not undo. Show the mark and its reason in the list; the person
   approves it with the slice, and there is no separate question. `ppc ask` then recommends the strict cycle for it, and `/pp-audit`
-  offers mutation testing before it closes.
+  offers mutation testing before it closes. With the first one of a project, `ppc next` asks once whether the project measures its tests
+  (`ppc ask mutation`): put it to the person after the plan is approved, not before.
 - **A slice that shows or changes what belongs to a user gets a permission criterion**: someone who is signed in and is not its
   owner asks for it and does not get it. Write it with two named people and one thing, so its test can be written from it: "Given an
   order of Luis, when Ana asks for it by its address, then she is told it does not exist and nothing of it is shown". Cover each way in
