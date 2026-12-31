@@ -1,6 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
+import { checkoutOf } from './checkout.mjs';
 import { longSkillNames, shadowedSkills, shortSkills, isOwnSkill, PP_SKILL_SOURCE } from './skills.mjs';
 import { readInventory, bareName } from './inventory.mjs';
 import { KEEP_REFS } from './standards.mjs';
@@ -390,20 +391,20 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     done: collapsed,
   });
   // ── the CI workflow, when the CI standard is github or gitlab (docs/standards.md): written once, never overwritten ──
-  const ci = CI_FILES[adoptedChoice(root, 'ci')];
+  const ci = ciOf(root);
   if (ci) {
-    const target = join(root, ci.path);
+    const { target } = ci;
     const ref = probe('git', ['rev-parse', 'HEAD'], { cwd: suite });
     const origin = probe('git', ['remote', 'get-url', 'origin'], { cwd: suite });
     const repository = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/.exec(origin?.stdout ?? '')?.[1];
     if (existsSync(target)) {
       steps.push({ id: 'ci-workflow', title: `The CI workflow ${ci.path} exists; it is never overwritten`, note: ci.gate, target, content: '', mode: 0o644, done: true });
-      if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate . and ppc check-git . on every push, with the whole git history` });
+      if (!ci.runsPpc(readFileSync(target, 'utf8'))) add({ id: 'ci-workflow', label: `the CI workflow runs ppc (the CI standard is ${ci.host})`, status: 'missing', found: `${ci.path} is the project's own and does not run ppc check-git`, fix: `add a job to ${ci.path} by hand: it runs ppc validate ${ci.project} and ppc check-git ${ci.project} on every push, with the whole git history` });
     } else if (ref?.status === 0 && repository) {
       const sha = ref.stdout.trim();
-      steps.push({ id: 'ci-workflow', title: `Write the CI workflow ${ci.path} (the CI standard is ${ci.host}), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, note: ci.gate, target, content: ci.write({ repository, ref: sha, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
+      steps.push({ id: 'ci-workflow', title: `Write the CI workflow ${ci.path} (the CI standard is ${ci.host}), with pp-suite at ${sha.slice(0, 7)} of ${repository}: that commit must be on GitHub for the workflow to fetch it`, note: ci.gate, target, content: ci.write({ repository, ref: sha, folder: ci.folder, node: String(pins.node.tested).split('.')[0] }), mode: 0o644, done: false });
     } else {
-      add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate . and ppc check-git . on every push` });
+      add({ id: 'ci-workflow', label: `the CI workflow (the CI standard is ${ci.host})`, status: 'missing', found: 'this pp-suite is not a clone of a GitHub repository, so there is no commit a workflow could fetch', fix: `write ${ci.path} by hand: it runs ppc validate ${ci.project} and ppc check-git ${ci.project} on every push` });
     }
   }
   const pinned = pinPlan(root, { suite, probe, home, update });
@@ -486,10 +487,11 @@ export function makeCopy(root, { suite, home, probe }, { run }) {
 /**
  * The GitHub Actions workflow `ppc init` writes when the CI standard is `github` (layer 7): it checks out the project with its whole
  * history, since check-git reads every commit, and pp-suite at the commit `ppc init` ran from, then runs the two checks a slice
- * must pass. Written once; it is the project's file after that.
+ * must pass. Written once; it is the project's file after that. `folder` is the project's in its repository, '' at the top.
  */
-export function ciWorkflow({ repository, ref, node }) {
-  return `name: pp
+export function ciWorkflow({ repository, ref, node, folder = '' }) {
+  const [job, project, pin] = inCi(folder);
+  return `name: ${job}
 
 # Written by ppc init (pp-suite) because the CI standard is github. It is the project's file now: edit it freely,
 # ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
@@ -501,7 +503,7 @@ permissions:
   contents: read
 
 jobs:
-  pp:
+  ${job}:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -509,7 +511,7 @@ jobs:
           fetch-depth: 0
       - name: Read which commit of pp-suite this project uses
         id: pin
-        run: echo "ref=$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})" >> "$GITHUB_OUTPUT"
+        run: ${yamlLine(`echo "ref=$(grep -m1 -xE '[0-9a-f]{40}' ${pin} || echo ${ref})" >> "$GITHUB_OUTPUT"`, folder)}
       - uses: actions/checkout@v7
         with:
           repository: ${repository}
@@ -522,44 +524,67 @@ jobs:
         working-directory: .pp-suite/tools/ppc
         run: npm ci
       - name: The design and the plan follow the contract
-        run: node .pp-suite/tools/ppc/bin/ppc.mjs validate .
+        run: ${yamlLine(`node .pp-suite/tools/ppc/bin/ppc.mjs validate ${project}`, folder)}
       - name: Fetch the commits kept for slices that were squashed (none, unless the project squashes)
         run: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'
       - name: The audits match git history
-        run: node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
+        run: ${yamlLine(`node .pp-suite/tools/ppc/bin/ppc.mjs check-git ${project}`, folder)}
 `;
 }
 
 /** The same two checks as a GitLab CI pipeline, when the CI standard is `gitlab`. Tested as text; not run on GitLab yet. */
-export function gitlabPipeline({ repository, ref, node }) {
+export function gitlabPipeline({ repository, ref, node, folder = '' }) {
+  const [job, project, pin] = inCi(folder);
   return `# Written by ppc init (pp-suite) because the CI standard is gitlab. It is the project's file now: edit it freely,
 # ppc init never overwrites it. It runs the pp-suite commit named in .sddpp/ppc-version, which ppc init --update moves forward.
-pp:
+${job}:
   image: node:${node}
   variables:
     GIT_DEPTH: "0" # check-git reads every commit
   script:
     - rm -rf .pp-suite
     - git clone --quiet https://github.com/${repository}.git .pp-suite
-    - git -C .pp-suite checkout --quiet "$(grep -m1 -xE '[0-9a-f]{40}' .sddpp/ppc-version || echo ${ref})"
+    - ${yamlLine(`git -C .pp-suite checkout --quiet "$(grep -m1 -xE '[0-9a-f]{40}' ${pin} || echo ${ref})"`, folder)}
     - npm ci --prefix .pp-suite/tools/ppc
-    - node .pp-suite/tools/ppc/bin/ppc.mjs validate .
+    - ${yamlLine(`node .pp-suite/tools/ppc/bin/ppc.mjs validate ${project}`, folder)}
     - git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*' # the commits of slices that were squashed
-    - node .pp-suite/tools/ppc/bin/ppc.mjs check-git .
+    - ${yamlLine(`node .pp-suite/tools/ppc/bin/ppc.mjs check-git ${project}`, folder)}
 `;
 }
+
+/** A word for the shell: as it is when nothing in it is special. */
+const word = (text) => (/^[\w./-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+/** A command in the YAML of a CI file. A folder may hold what YAML reads as its own (`: `, ` #`), so then the line is quoted. */
+const yamlLine = (command, folder) => (word(folder) === folder || !folder ? command : JSON.stringify(command));
+/** The name of the job, the project and its pin, as the commands of a CI file name them: those run at the top of the repository. */
+const jobName = (folder) => (folder ? `pp-${folder.replace(/[^\w-]+/g, '-')}` : 'pp');
+const inCi = (folder) => [jobName(folder), folder ? word(folder) : '.', word(folder ? `${folder}/.sddpp/ppc-version` : '.sddpp/ppc-version')];
 
 /** Per CI host: the file `ppc init` writes, whether a file there runs ppc, and how a merge is made to wait for it (a person's setting). */
 const CI_FILES = {
   github: {
-    host: 'github', path: '.github/workflows/pp.yml', write: ciWorkflow, runsPpc: () => true, // the name is ours
-    gate: 'the workflow reports, it does not block a merge: in the GitHub settings of the repository, add a branch ruleset for the default branch that requires the status check pp',
+    host: 'github', path: (job) => `.github/workflows/${job}.yml`, write: ciWorkflow, runsPpc: (text, folder) => !folder || text.includes(folder), // the name is ours
+    gate: (job) => `the workflow reports, it does not block a merge: in the GitHub settings of the repository, add a branch ruleset for the default branch that requires the status check ${job}`,
   },
   gitlab: {
-    host: 'gitlab', path: '.gitlab-ci.yml', write: gitlabPipeline, runsPpc: (text) => /check-git/.test(text),
-    gate: 'the pipeline reports, it does not block a merge: in the GitLab settings of the project, under Merge requests, turn on "Pipelines must succeed"',
+    host: 'gitlab', path: () => '.gitlab-ci.yml', write: gitlabPipeline, runsPpc: (text, folder) => /check-git/.test(text) && text.includes(folder),
+    gate: () => 'the pipeline reports, it does not block a merge: in the GitLab settings of the project, under Merge requests, turn on "Pipelines must succeed"',
   },
 };
+
+/**
+ * The CI file of a project whose standard names one of those hosts, or null. The hosts read it only at the top of the repository, so a
+ * project that is a folder of it has its file there, with the folder in its name: two projects can each have theirs.
+ */
+function ciOf(root) {
+  const ci = CI_FILES[adoptedChoice(root, 'ci')];
+  if (!ci) return null;
+  const { top, inside: folder } = checkoutOf(root) ?? { top: root, inside: '' };
+  const [job, project] = inCi(folder);
+  const file = ci.path(job);
+  return { ...ci, folder, project, gate: ci.gate(job), target: join(top, file), path: folder ? `${file} at the top of the repository` : file, runsPpc: (text) => ci.runsPpc(text, folder),
+    unread: folder && existsSync(join(root, ci.path('pp'))) ? ` ${ci.path('pp')} in the project's own folder is not read by ${ci.host}: take it out.` : '' };
+}
 
 /**
  * The CI standard names a host `ppc init` writes a workflow for, and the project has none that runs ppc, so `ppc validate` and
@@ -567,12 +592,12 @@ const CI_FILES = {
  * leaves it unwritten. Empty otherwise.
  */
 export function ciWarning(root) {
-  const ci = CI_FILES[adoptedChoice(root, 'ci')];
+  const ci = ciOf(root);
   if (!ci) return '';
-  const file = join(root, ci.path);
-  if (!existsSync(file)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} is missing, so ppc validate and ppc check-git do not run on push. Run \`ppc init --apply --update\`, which writes it once, and commit it as its own chore commit.`;
+  const file = ci.target;
+  if (!existsSync(file)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} is missing, so ppc validate and ppc check-git do not run on push. Run \`ppc init --apply --update\`, which writes it once, and commit it as its own chore commit.${ci.unread}`;
   const text = readFileSync(file, 'utf8');
-  if (!ci.runsPpc(text)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate .\` and \`ppc check-git .\` with the whole git history.`;
+  if (!ci.runsPpc(text)) return `pp-suite WARNING: the CI standard is ${ci.host}, but ${ci.path} does not run ppc check-git, and ppc init never overwrites it. Add a job that runs \`ppc validate ${ci.project}\` and \`ppc check-git ${ci.project}\` with the whole git history.`;
   if (adoptedChoice(root, 'git') === 'branch-per-slice-squash' && !text.includes(`${KEEP_REFS}/`)) return `pp-suite WARNING: slices are squashed, and ${ci.path} does not fetch the commits their audits name, so ppc check-git fails there (C01), and ppc init never overwrites it. Add this line before check-git: git fetch --quiet origin '+${KEEP_REFS}/*:${KEEP_REFS}/*'`;
   return '';
 }

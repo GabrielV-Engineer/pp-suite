@@ -5,8 +5,9 @@
 // hand is seen however it was written. No seal (a project from before it, or a person removed it): the state is trusted.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { checkoutOf } from './checkout.mjs';
 
 export const SEAL = '.git/sddpp/state.seal';
 const LIFECYCLE = /^(status|phase|mode|started_at|red_approved_at):/;
@@ -52,16 +53,12 @@ const NOTHING_IN_PROGRESS = ['\u0000', `${JSON.stringify({ slice: null, phase: n
  * `_seal_path` must find the same one.
  */
 export function sealPath(root) {
+  const here = checkoutOf(root);
+  if (!here) return null;
+  const dot = join(here.top, '.git');
   try {
-    const project = realpathSync(root);
-    for (let top = project; ; top = dirname(top)) {
-      const dot = join(top, '.git');
-      if (existsSync(dot)) {
-        const named = statSync(dot).isDirectory() ? dot : /^gitdir: (.+)$/m.exec(readFileSync(dot, 'utf8'))?.[1].trim();
-        return named ? join(resolve(top, named), 'sddpp', relative(top, project), 'state.seal') : null;
-      }
-      if (top === dirname(top)) return null;
-    }
+    const named = statSync(dot).isDirectory() ? dot : /^gitdir: (.+)$/m.exec(readFileSync(dot, 'utf8'))?.[1].trim();
+    return named ? join(resolve(here.top, named), 'sddpp', here.inside, 'state.seal') : null;
   } catch {
     return null;
   }

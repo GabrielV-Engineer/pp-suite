@@ -450,7 +450,8 @@ Before each task the agent offers to prepare its prompts (`/pp-build prompts`): 
   has not been tried on one.
 - **A project that is one folder of its repository** (`shop/web` next to `shop/api`): open the chats in that folder and use it as any other.
   A file outside it that a commit of a slice changes counts in that slice, and is named `../api/...`; what others change outside does not
-  touch the slice's locks. Uncommitted changes anywhere in the repository stop a slice from starting or closing. Status: tested, not seen in
+  touch the slice's locks. `ppc init` writes the CI file at the top of the repository, where GitHub and GitLab read it, with a job of its own
+  for that folder (its commands are tested; not run on GitHub yet). If `.gitlab-ci.yml` exists, you add the job. Uncommitted changes anywhere in the repository stop a slice from starting or closing. Status: tested, not seen in
   a session. Two projects in one repository with slices open at once are not supported in the same working folder: use one folder (git
   worktree) for each.
 - **An idea to explore:** a `spike`: time-boxed, no TDD, thrown away; only its `outcome` is kept.

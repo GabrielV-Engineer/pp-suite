@@ -5,11 +5,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse as parseYaml } from 'yaml';
 import { changedFiles } from '../src/changed.mjs';
 import { redCommitFiles } from '../src/decisions.mjs';
 import { lastClosedSlice } from '../src/floorplan.mjs';
 import { checkGit, dirtyDesign, dirtyPaths } from '../src/gitcheck.mjs';
 import { allPaths, measure } from '../src/gitmeasure.mjs';
+import { ciWarning, plan as installPlan } from '../src/install.mjs';
 import { approveRed, approveSlice, finish, reread, start } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
 import { maturityReport, maturityWorksheet } from '../src/maturity.mjs';
@@ -18,8 +20,9 @@ import { closedInOrder, releaseFacts } from '../src/release.mjs';
 import { sealPath } from '../src/seal.mjs';
 import { buildFacts } from '../src/session.mjs';
 import { shortcutsOf } from '../src/shortcuts.mjs';
+import { projectFacts } from '../src/standards.mjs';
 import { validateModel } from '../src/validate.mjs';
-import { lines, repo } from './helpers.mjs';
+import { CLI, lines, repo } from './helpers.mjs';
 import { close, code, errors, git, head, ppc, project } from './joinproject.mjs';
 
 // The project may be a folder of its repository. git names files from the top (`web/src/x.ts`) and the project from its own folder
@@ -229,4 +232,39 @@ test('the seal of a folder is not written or removed by hand, and in a worktree 
   assert.ok(existsSync(sealPath(dir)));
   writeFileSync(join(dir, '.sddpp/active.json'), `${JSON.stringify({ slice: 'SL-001', phase: 'green' })}\n`);
   assert.match(writes(dir, 'tests/one.test.ts').stderr, /changed outside ppc/);
+});
+
+// ── the CI ────────────────────────────────────────────────────────
+
+test('the CI file goes at the top of the repository, where the host reads it, with the project\'s folder in its commands', (t) => {
+  for (const [choice, folder, path, job] of [['github', 'web', '.github/workflows/pp-web.yml', 'pp-web'], ['github', INSIDE, '.github/workflows/pp-apps-mi-a-adido.yml', 'pp-apps-mi-a-adido'], ['gitlab', INSIDE, '.gitlab-ci.yml', 'pp-apps-mi-a-adido']]) {
+    const r = repo(t, { inside: folder });
+    // what ppc init wrote before: a file that the host does not read, and with it there ppc said nothing
+    r.commit('chore: CI', { '.sddpp/standards.yaml': read(r.dir, '.sddpp/standards.yaml').replace('choice: local', `choice: ${choice}`), [choice === 'github' ? '.github/workflows/pp.yml' : '.gitlab-ci.yml']: 'pp: check-git\n' });
+    assert.ok(ciWarning(r.dir).includes(`${path} at the top of the repository is missing`), ciWarning(r.dir));
+    assert.match(ciWarning(r.dir), /own folder is not read by/);
+    const env = { probe: (cmd, args, options) => (args.includes('get-url') ? { status: 0, stdout: 'https://github.com/someone/pp-suite.git\n' } : spawnSync(cmd, args, { encoding: 'utf8', ...options })), home: r.top, pathDirs: [], suite: fileURLToPath(new URL('../../../', import.meta.url)) };
+    const step = installPlan(r.dir, env).steps.find((s) => s.id === 'ci-workflow');
+    assert.equal(step.target, join(realpathSync(r.top), path));
+    const doc = parseYaml(step.content);
+    const commands = choice === 'github' ? doc.jobs[job].steps.map((s) => s.run).filter(Boolean) : doc[job].script;
+    // the commands themselves, run at the top as the host does, with this ppc in the place of the copy they would fetch
+    const bin = (c) => c.replace('.pp-suite/tools/ppc/bin/ppc.mjs', CLI);
+    for (const c of ['validate', 'check-git']) {
+      const run = spawnSync('sh', ['-c', bin(commands.find((x) => x.includes(`ppc.mjs ${c}`)))], { cwd: r.top, encoding: 'utf8' });
+      assert.equal(run.status, 0, run.stdout + run.stderr);
+      assert.match(run.stdout, /0 error\(s\)/);
+    }
+    const pin = /\$\((grep .*)\)/.exec(commands.find((x) => x.includes('grep')))[1];
+    r.write({ '.sddpp/ppc-version': `${'b'.repeat(40)}\n` });
+    assert.equal(spawnSync('sh', ['-c', pin], { cwd: r.top, encoding: 'utf8' }).stdout.trim(), 'b'.repeat(40));
+    mkdirSync(dirname(step.target), { recursive: true });
+    writeFileSync(step.target, step.content);
+    assert.equal(ciWarning(r.dir), '');
+    assert.ok(projectFacts(r.dir).ciConfig.length);
+    if (choice === 'gitlab') {
+      writeFileSync(step.target, 'pp: { script: [ppc check-git other] }\n');
+      assert.match(ciWarning(r.dir), /does not run ppc check-git/, 'it is the pipeline of another project');
+    }
+  }
 });
