@@ -137,7 +137,7 @@ export function askAll(root) {
     askable += asked.questions.length;
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;
     const at = folderArg(root, folder);
-    questions.push(...asked.questions.map((q) => ({ ...forFolder(q, root, folder), header: name(decision).slice(0, 12) })));
+    questions.push(...asked.questions.map((q) => ({ ...forFolder(q, root, folder), header: decision.type === 'delegate' ? q.header : name(decision).slice(0, 12) })));
     if (decision.type !== 'smalldebt') read.push(`ppc ${decision.type === 'delegate' ? 'ask' : 'show'} ${name(decision)}${at}`);
   }
   return questions.length ? { questions, remaining: askable - questions.length, read } : null;

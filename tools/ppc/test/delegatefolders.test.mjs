@@ -148,6 +148,7 @@ test('the one inbox asks for the look once, and not for each slice that waits fo
   const { questions, read } = JSON.parse(p.ok('ask', 'inbox', '--all'));
   const mine = questions.filter((q) => q.options.some((o) => / ppc delegate /.test(o.label)));
   assert.equal(mine.length, 1);
+  assert.equal(mine[0].header, 'Look', 'the name of the command says nothing to the person');
   assert.ok(read.includes('ppc ask delegate'));
   // one whose text changed is asked in its folder, as always
   const file = join(p.folder('SL-004'), '.sddpp/slices', p.path('SL-004').split('/').at(-1));
@@ -155,6 +156,37 @@ test('the one inbox asks for the look once, and not for each slice that waits fo
   assert.match(all(), /Read SL-004/);
   p.ok(...command(mine[0].options[0].label));
   p.starts('SL-006');
+});
+
+test('debt decided in the main folder counts in the folders made before', (t) => {
+  const p = folders(t);
+  const debt = join(p.dir, '.sddpp/debt.yaml');
+  const before = readFileSync(debt, 'utf8').trimEnd();
+  const heavy = (status) => writeFileSync(debt, `${before}
+  - id: DEBT-BE-009
+    component: backend
+    title: A bad request stops the server
+    description: No error handling.
+    kind: design
+    origin: { type: slice, ref: SL-002 }
+    created: 2026-12-01
+    proposed_by: ai
+    cost_of_delay: { level: medium, rationale: It stops the app. }
+    trigger: When SL-004 touches it.
+    ${status}
+`);
+  // it came to the main folder after the folder of SL-004 was made: it counts there too
+  heavy('status: proposed');
+  p.commit('chore: a debt');
+  p.refuses('SL-004', /DEBT-BE-009/);
+  const asked = JSON.parse(p.ok('ask', 'inbox', '--all')).questions.find((q) => q.options.some((o) => o.label.includes('ppc approve SL-004')));
+  assert.match(asked.question, /was in your list, but there is debt that matters where it works \(DEBT-BE-009/);
+  // the folder has the copy that waits, and the main folder the decision
+  git(p.folder('SL-004'), 'merge', '-q', 'main');
+  p.ok('approve', 'DEBT-BE-009', '--accept', 'accepted in the panel', '--by', 'Owner');
+  p.commit('chore: record decisions');
+  assert.equal(p.nextIn('SL-004').command, 'ppc start SL-004');
+  p.starts('SL-004');
 });
 
 test('no more folders are offered than the stop leaves room for', (t) => {

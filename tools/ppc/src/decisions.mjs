@@ -18,7 +18,7 @@ import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRol
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
-import { askSmallDebt, askStop, offerFor } from './autonomy.mjs';
+import { askSmallDebt, askStop, leftOutWords, offerFor } from './autonomy.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 import { secretProblem } from './scan.mjs';
@@ -752,7 +752,7 @@ function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, bu
       return { questions: [{ question: `Approve ${id} "${slice.title}" to start, and pay ${them} with it?${also}${riskWords(slice)}`, header: 'Slice', multiSelect: false, options: [
         ...startsOf(model, slice, 'Yes, approve both', ` --pays ${entries.map((e) => e.id).join(',')}`, 'It becomes ready, and the build can start; when it closes, its audit says whether the debt was paid'), ...SAY_NO] }] };
     }
-    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}${riskWords(slice)}`, header: 'Slice', multiSelect: false, options: [...startsOf(model, slice, 'Yes, approve it', '', 'It becomes ready, and the build can start'), ...offerFor(model, id), ...SAY_NO] }] };
+    return { questions: [{ question: `Approve ${id} "${slice.title}" to start?${also}${leftOutWords(model, id)}${riskWords(slice)}`, header: 'Slice', multiSelect: false, options: [...startsOf(model, slice, 'Yes, approve it', '', 'It becomes ready, and the build can start'), ...offerFor(model, id), ...SAY_NO] }] };
   }
   if (slice?.status === 'done' && !slice.glanced_by) {
     return { questions: [{ question: `Did you look at what ${id} "${slice.title}" built, as a user would meet it?`, header: 'Glance', multiSelect: false, options: [
