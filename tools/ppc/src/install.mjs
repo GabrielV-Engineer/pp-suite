@@ -17,7 +17,11 @@ import { codeChanged, copyDir, copyReady, PIN_FILE, readPin } from './pin.mjs';
 import { SCANNERS_CI, SECURITY_FILE, missingScans, scannerInCi, scannerWorkflow, securityWorkflow } from './cisecurity.mjs';
 import { askRules, infraFiles, withAskRules } from './destructive.mjs';
 import { PRE_PUSH } from './scan.mjs';
-import { testsInCi, testsWorkflow } from './citests.mjs';
+import { TOOLS, testsInCi, testsWorkflow } from './citests.mjs';
+import { mutationFile, mutationInCi, mutationWorkflow } from './cimutation.mjs';
+import { readPace } from './pace.mjs';
+import { installFromLocks } from './parallel.mjs';
+import { mainBranch } from './worktrees.mjs';
 const fail = (message) => {
   throw new InstallError(message);
 };
@@ -434,6 +438,18 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     else if (ci.host === 'gitlab') add({ id: `ci-${id}`, label: `the CI looks for ${what}, with ${id}`, status: 'missing', found: '.gitlab-ci.yml does not', fix: `add to .gitlab-ci.yml, in a job that may fail, has ppc and keeps ${id}.sarif as an artifact: ${run}, and ppc findings --from ${id}.sarif --since "$CI_COMMIT_BEFORE_SHA" --main "origin/$CI_DEFAULT_BRANCH"` });
     else if (ciRef) steps.push({ id: `ci-${id}`, title: `Write the CI workflow ${path}, which looks for ${what} on every push with ${id}. It only warns (${why})`, target: join(ci.top, path), content: scannerWorkflow(id, { scanners: pins.scanners, setup: ppcSteps({ ...ciRef, folder: ci.folder, node: String(pins.node.tested).split('.')[0] }) }), mode: 0o644, done: false });
   }
+  if (ci && adoptedChoice(root, 'mutation') === 'close-ci') {
+    const path = mutationFile(ci.folder);
+    if (mutationInCi(ci.top, ci.host)) steps.push({ id: 'ci-mutation', title: 'The CI repeats mutation testing when a high-risk slice closes', target: ci.top, content: '', mode: 0o644, done: true });
+    else if (ci.host === 'gitlab') add({ id: 'ci-mutation', label: 'the CI repeats mutation testing when a high-risk slice closes', status: 'missing', found: '.gitlab-ci.yml does not', fix: 'add to .gitlab-ci.yml, in a job that may fail, has ppc, the whole history and what the tests need: ppc mutation --closed --since "$CI_COMMIT_BEFORE_SHA" --main "origin/$CI_DEFAULT_BRANCH"' });
+    else if (ciRef) {
+      const { install: chosen, test } = readPace(root);
+      const install = chosen === false ? null : chosen ?? installFromLocks(root);
+      const node = String(pins.node.tested).split('.')[0];
+      const byRequest = adoptedChoice(root, 'git') === 'branch-per-slice-pr';
+      steps.push({ id: 'ci-mutation', title: `Write the CI workflow ${path}, which repeats mutation testing on a clean machine when a high-risk slice closes`, target: join(ci.top, path), content: mutationWorkflow({ setup: ppcSteps({ ...ciRef, folder: ci.folder, node }), install, tools: TOOLS.filter(([needs]) => needs.test(`${install ?? ''} ${test ?? ''}`)).map(([, c]) => c), folder: ci.folder, byRequest, main: mainBranch(root) ?? 'main' }), mode: 0o644, done: false });
+    }
+  }
   const push = prePush(root);
   if (push?.state === 'by-hand') add({ id: 'secrets-hook', label: 'a push looks for secrets first', status: 'missing', found: `${push.path} is the project's own`, fix: `add this line to ${push.path}: ppc secrets --pre-push "$1"` });
   else if (push) steps.push({ id: 'secrets-hook', title: 'Look for secrets before each push from this machine, with Gitleaks (a git hook, which git does not share: each clone runs ppc init)', target: push.path, content: PRE_PUSH, mode: 0o755, done: push.state === 'there' });
@@ -669,6 +685,7 @@ export function ciWarning(root) {
   if (tests?.state === 'by-hand') return `pp-suite WARNING: the project's tests do not run in its CI, so green there says nothing about them: ${tests.fix}.`;
   const scans = missingScans(ci.top, ci.host);
   if (scans.length) return `pp-suite WARNING: nothing in the CI looks for ${scans.map((s) => (s === 'secrets' ? s : 'vulnerable dependencies')).join(' or ')}${ci.host === 'github' ? `. Run \`ppc init --apply --update\`, which writes ${SECURITY_FILE} once, and commit it as its own chore commit.` : ': ppc init says the lines to add.'}`;
+  if (adoptedChoice(root, 'mutation') === 'close-ci' && !mutationInCi(ci.top, ci.host)) return `pp-suite WARNING: a person chose to repeat mutation testing in the CI, and nothing there runs it. ${ci.host === 'github' ? `Run \`ppc init --apply --update\`, which writes ${mutationFile(ci.folder)} once, and commit it as its own chore commit.` : 'ppc init says the lines to add.'}`;
   const scanner = adopted(root, 'security')?.code_scanner;
   if (scanner && !scannerInCi(ci.top, ci.host, scanner)) return `pp-suite WARNING: a person turned ${scanner} on, and nothing in the CI runs it. ${ci.host === 'github' ? `Run \`ppc init --apply --update\`, which writes ${SCANNERS_CI[scanner].path} once, and commit it as its own chore commit.` : 'ppc init says the lines to add.'}`;
   return '';

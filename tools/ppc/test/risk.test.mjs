@@ -71,7 +71,7 @@ test('approve --mode: only a slice to start, and only light or strict', (t) => {
 function building(t, { risk = RISK, stryker = true, file = 'src/charge.js' } = {}) {
   const r = planned(t, { risk });
   approve(r.dir, 'SL-001', { by: 'Ana', mode: 'light' });
-  if (stryker) r.write({ 'package.json': JSON.stringify({ devDependencies: { '@stryker-mutator/core': '9.0.0' } }) });
+  if (stryker) r.write({ 'node_modules/@stryker-mutator/core/package.json': '{}', 'package.json': JSON.stringify({ devDependencies: { '@stryker-mutator/core': '9.0.0' } }) });
   r.git('add', '-A');
   r.git('commit', '-q', '-m', 'approve');
   start(r.dir, 'SL-001');

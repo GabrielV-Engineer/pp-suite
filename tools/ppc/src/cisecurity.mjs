@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const WORKFLOWS = '.github/workflows';
 const LOOKS = { secrets: /gitleaks|trufflehog|ppc(\.mjs"?)? secrets/i, dependencies: /osv-scanner|trivy(-action|\s+(fs|filesystem|repo|repository|image|rootfs)\b)|(npm|pnpm|yarn|pip-|cargo )audit|audit-ci|dependency-review|ppc(\.mjs"?)? dependencies/i };
-const PPC = 'node "$RUNNER_TEMP/pp-suite/tools/ppc/bin/ppc.mjs"';
+export const PPC = 'node "$RUNNER_TEMP/pp-suite/tools/ppc/bin/ppc.mjs"';
 
 /** The scanners whose report `ppc findings` reads (docs/standards.md, "What a scanner finds"), each in a workflow of its own. */
 export const SCANNERS_CI = {
@@ -39,7 +39,7 @@ const install = ({ version, linux_x64: { url, sha256 } }, name) => `      - name
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 `;
 // pp-suite is moved out of the project, so its own lock file is not taken for one of the project's
-const ASIDE = '      - name: Keep pp-suite out of what is looked at\n        run: mv .pp-suite "$RUNNER_TEMP/pp-suite"\n';
+export const ASIDE = '      - name: Keep pp-suite out of what is looked at\n        run: mv .pp-suite "$RUNNER_TEMP/pp-suite"\n';
 
 export const SECURITY_FILE = `${WORKFLOWS}/pp-security.yml`;
 

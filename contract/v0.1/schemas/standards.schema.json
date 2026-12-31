@@ -11,8 +11,8 @@
   },
   "$defs": {
     "trigger": {
-      "enum": ["git_remote", "ci_config", "backend_component", "database_component", "infra_component"],
-      "description": "What asks again: the repository gets a remote, a CI configuration appears, or the design gets a component of that kind."
+      "enum": ["git_remote", "ci_config", "backend_component", "database_component", "infra_component", "high_risk_slice"],
+      "description": "What asks again: the repository gets a remote, a CI configuration appears, or the design gets a component of that kind. `high_risk_slice` is for mutation testing: another high-risk slice is planned."
     },
     "answer": {
       "type": "object",
@@ -33,6 +33,8 @@
         "ready_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that says whether the commit may be deployed, such as its CI being green." },
         "errors_command": { "type": "string", "minLength": 2, "maxLength": 1900, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the errors in service as JSON. It only reads. `ppc incidents` runs it. Several, one for each tool, go in the same line separated by ` ;; `." },
         "alerts_command": { "type": "string", "minLength": 2, "maxLength": 1900, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the alerts of what is in service as JSON. It only reads. `ppc incidents` runs it. Several, one for each tool, go in the same line separated by ` ;; `." },
+        "mutation_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Mutation only: the project's own command that measures the files in PP_MUTATION_FILES and writes the report, in the common format, where PP_MUTATION_REPORT says. It takes the place of the tools ppc knows." },
+        "after": { "type": "string", "pattern": "^SL-\\d{3,}$", "description": "Mutation left for later: the last high-risk slice there was. A newer one asks again." },
         "decided_by": { "type": "string", "minLength": 1 },
         "decided_on": { "type": "string", "format": "date" }
       },
@@ -49,7 +51,7 @@
       "additionalProperties": false,
       "required": ["id", "decision"],
       "properties": {
-        "id": { "enum": ["security", "observability", "git", "ci", "experience", "code-review", "production"] },
+        "id": { "enum": ["security", "observability", "git", "ci", "experience", "code-review", "production", "mutation"] },
         "decision": true,
         "choice": true,
         "details": true,
@@ -66,6 +68,8 @@
         "ready_command": true,
         "errors_command": true,
         "alerts_command": true,
+        "mutation_command": true,
+        "after": true,
         "decided_by": true,
         "decided_on": true,
         "history": {
@@ -88,6 +92,7 @@
         { "if": { "properties": { "id": { "const": "ci" } } }, "then": { "properties": { "choice": { "enum": ["local", "github", "gitlab", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
         { "if": { "properties": { "id": { "const": "code-review" } } }, "then": { "properties": { "choice": { "enum": ["none", "light", "full", "custom"] }, "decision": { "not": { "const": "not_needed" } } } } },
         { "if": { "properties": { "id": { "const": "production" } } }, "then": { "properties": { "choice": { "enum": ["platform", "on-approval", "custom"] } } }, "else": { "not": { "anyOf": [{ "required": ["deploy_command"] }, { "required": ["verify_command"] }, { "required": ["rollback_command"] }, { "required": ["ready_command"] }, { "required": ["errors_command"] }, { "required": ["alerts_command"] }] } } },
+        { "if": { "properties": { "id": { "const": "mutation" } } }, "then": { "properties": { "choice": { "enum": ["close", "close-ci"] }, "trigger": { "const": "high_risk_slice" } } }, "else": { "properties": { "trigger": { "not": { "const": "high_risk_slice" } } }, "not": { "anyOf": [{ "required": ["mutation_command"] }, { "required": ["after"] }] } } },
         { "if": { "properties": { "choice": { "const": "on-approval" } }, "required": ["choice"] }, "then": { "required": ["deploy_command"] } },
         { "if": { "properties": { "choice": { "const": "platform" } }, "required": ["choice"] }, "then": { "not": { "required": ["deploy_command"] } } }
       ]

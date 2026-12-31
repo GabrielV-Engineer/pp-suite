@@ -1,34 +1,34 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
 import { git, isBookkeeping, isOutside, measure } from './gitmeasure.mjs';
+import { MUTATORS, measureFiles } from './mutators/index.mjs';
+import stryker from './mutators/stryker.mjs';
 import { isTestPath } from './testpaths.mjs';
 
-const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
-/** Stryker's default location for the JSON report. */
-const REPORT = 'reports/mutation/mutation.json';
-/** What the tests detected, and what nobody ran. The remaining statuses could not be judged. */
-const DETECTED = new Set(['Killed', 'Timeout']);
+/** Code in languages no tool here takes: only the command a project registers can measure it. */
+const OTHER_CODE = ['.scala', '.dart', '.ex', '.exs', '.erl', '.clj', '.hs', '.ml', '.fs', '.vb', '.lua', '.zig', '.nim', '.m', '.mm', '.groovy', '.sol', '.jl', '.r', '.pl', '.cr', '.vue', '.svelte'];
+/** What the tests missed: what they ran and did not notice, and what they never ran. */
 const MISSED = new Set(['Survived', 'NoCoverage']);
 
 /**
  * The hand-written source files the given commits changed and that still exist: what mutation testing
- * should look at. Tests, bookkeeping and generated files are left out by `measure`, and Stryker runs
- * in the project, so files outside it are left out here.
+ * should look at. Tests, bookkeeping and generated files are left out by `measure`, and the tools run
+ * in the project, so files outside it are left out here. With `any` (a command the project registered), code in any language counts.
  */
-export function sliceProductionFiles(root, commits, generated = [], tests = []) {
+export function sliceProductionFiles(root, commits, generated = [], tests = [], { any = false } = {}) {
+  const code = new Set([...MUTATORS.flatMap((m) => m.extensions), ...(any ? OTHER_CODE : [])]);
   const files = new Set();
   for (const { sha } of commits) {
     const m = measure(root, String(sha), generated, tests);
     if (!m) continue;
     for (const f of m.files) {
-      if (!isOutside(f.path) && !isTestPath(f.path, tests) && SOURCE_EXTENSIONS.has(extname(f.path)) && existsSync(join(root, f.path))) files.add(f.path);
+      if (!isOutside(f.path) && !isTestPath(f.path, tests) && code.has(extname(f.path).toLowerCase()) && existsSync(join(root, f.path))) files.add(f.path);
     }
   }
   return [...files].sort();
 }
 
-/** Reduce a Stryker JSON report to a score and the list of mutants the tests missed. */
+/** Reduce a report in the common format (mutation-testing-elements) to a score and the list of mutants the tests missed. */
 export function summarize(report) {
   const counts = { killed: 0, timeout: 0, survived: 0, no_coverage: 0 };
   const survivors = [];
@@ -46,31 +46,18 @@ export function summarize(report) {
   return { score: judged === 0 ? null : Math.round((detected / judged) * 10000) / 10000, ...counts, survivors };
 }
 
-/** Runs Stryker in the project, limited to `files`, and returns its JSON report. */
-export function strykerRunner(root, files) {
-  const report = join(root, REPORT);
-  rmSync(report, { force: true }); // never trust a report left by an earlier run
-  const run = spawnSync('npx', ['--no-install', 'stryker', 'run', '--mutate', files.join(','), '--reporters', 'json'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-  if (run.error) throw new Error(`could not start Stryker: ${run.error.message}`);
-  if (!existsSync(report)) throw new Error(`Stryker produced no report (exit ${run.status}); is @stryker-mutator/core installed and configured in the project?\n${(run.stderr || run.stdout || '').slice(-1500)}`);
-  return JSON.parse(readFileSync(report, 'utf8'));
-}
+/** Runs Stryker in the project, limited to `files`, and returns its JSON report. It throws when there is none. */
+export const strykerRunner = (root, files) => stryker.run(root, files);
 
-/** Mutation-test `files`. With nothing to mutate there is no score, and the runner is not called. */
-export function runMutation(root, files, runner = strykerRunner) {
+/**
+ * Mutation-test `files`, each with the tool of its language or all with the registered `command`. With nothing to mutate there is no score,
+ * and nothing runs. What could not be measured is in `unknown` (src/mutators/index.mjs), never in the score.
+ */
+export function runMutation(root, files, runner, options = {}) {
   if (files.length === 0) return { score: null, killed: 0, timeout: 0, survived: 0, no_coverage: 0, survivors: [], files };
-  return { ...summarize(runner(root, files)), files };
-}
-
-/** Whether the project has Stryker: installed in its folder, or named in its package.json. */
-export function hasStryker(root) {
-  if (existsSync(join(root, 'node_modules/@stryker-mutator/core'))) return true;
-  try {
-    const { dependencies, devDependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    return '@stryker-mutator/core' in { ...dependencies, ...devDependencies };
-  } catch {
-    return false;
-  }
+  if (runner) return { ...summarize(runner(root, files)), files };
+  const { report, unknown, untouched, restored } = measureFiles(root, files, options);
+  return { ...summarize(report), files, ...(unknown.length ? { unknown } : {}), ...(untouched.length ? { untouched } : {}), ...(restored ? { restored } : {}) };
 }
 
 // The last run stays in git's own folder: it is what the close records, and what says how long the next one may take. It is no record of the

@@ -17,7 +17,7 @@ asked, the answer is recorded, and the rest of the flow reads it.
 
 ## What it is
 
-Six standards every project is asked about, and an optional one, `production`. A fixed list:
+Six standards every project is asked about, and two optional ones, `production` and `mutation`. A fixed list:
 
 | Standard | Kind | Choices |
 |---|---|---|
@@ -28,14 +28,15 @@ Six standards every project is asked about, and an optional one, `production`. A
 | `experience` | product | `glance`, `review`, `external`, `custom` (see [Experience](#experience-the-fifth-standard)) |
 | `code-review` | way of working | `none`, `light`, `full`, `custom` (see [Code review](#code-review-the-sixth-standard)) |
 | `production` | optional | `platform`, `on-approval`, `custom` (see [Production](#production-the-optional-standard)) |
+| `mutation` | optional | `close`, `close-ci` (see [mutation testing](mutation-testing.md)) |
 
 `ppc standards` prints what each choice means. Each standard gets one of three answers, all valid:
 
 - **adopt**, with a choice. `custom` takes free text (`--details`), for a team that has its own rule or tool.
 - **later**, with a trigger that asks again: `git_remote` (the repository gets a remote), `ci_config` (a `.github/workflows`
   or `.gitlab-ci.yml` appears), or `backend_component`, `database_component` or `infra_component` (the design gets a
-  component of that kind).
-- **not needed**, with a reason. Only for the product standards and `production`: every project uses git and runs its checks somewhere.
+  component of that kind). `mutation` has its own, `high_risk_slice` (another high-risk slice is planned).
+- **not needed**, with a reason. Only for the product standards and the optional ones: every project uses git and runs its checks somewhere.
 
 Undecided is a warning, never an error. "Later" is always one click away, so deciding never holds the work up.
 

@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { CYCLE_TYPES, modeOf, payProblem, paysWith, riskOf, screenApproved, redrawFirst } from './policy.mjs';
-import { hasStryker, howLong, lastRun, sliceProductionFiles } from './mutation.mjs';
+import { howLong, lastRun, sliceProductionFiles } from './mutation.mjs';
+import { askMutationCommand, askMutationStandard, globsOf, mutationCommand, mutationStandard } from './mutationchoice.mjs';
+import { MUTATORS, groupFiles } from './mutators/index.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { allPaths, sliceCommits } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
@@ -438,11 +440,19 @@ function askProduction(model, commands) {
 }
 
 /** The panel question for every undecided standard at once, or for one; the recommendation always first. */
-function askStandards(model, id, details, extras = {}, commands = {}) {
+function askStandards(model, id, details, extras = {}, commands = {}, command) {
   if (id === 'experience' && Object.values(extras).some((x) => x !== undefined)) return askExperienceExtras(model, extras);
   if (extras.noMeasure) return null;
   if (!model.blueprint) return null;
   if (id === 'production' && details === undefined) return askProduction(model, commands);
+  if (id === 'mutation') {
+    if (details !== undefined) throw new DecisionError('mutation takes no rule of your own: ppc ask mutation, or ppc ask mutation --command "<command>"');
+    if (command === undefined) return askMutationStandard(model, choose);
+    const problem = productionProblem(command);
+    if (problem) throw new DecisionError(`--command: ${problem}`);
+    if (mutationStandard(model)?.decision !== 'adopt') throw new DecisionError('nobody said yes to mutation testing yet: ppc ask mutation');
+    return askMutationCommand(command.trim(), choose);
+  }
   const recommended = recommendedOf(model);
   if (id === 'standards') {
     const left = undecidedStandards(model);
@@ -658,9 +668,14 @@ function askMutation(model, slice) {
   if (!slice.risk) throw new DecisionError(`${slice.id} is not planned as high risk, so it is not offered; to run it anyway: ppc mutation --slice ${slice.id}`);
   const bp = model.blueprint?.data;
   if (bp?.budgets?.min_mutation_score !== undefined) throw new DecisionError('this project has a mutation gate (budgets.min_mutation_score): ppc finish runs it by itself');
-  const files = sliceProductionFiles(model.root, sliceCommits(model.root, slice).map((sha) => ({ sha })), generatedGlobs(bp), testGlobs(bp));
-  if (!files.length) throw new DecisionError(`${slice.id} has no committed JavaScript or TypeScript file, the only code ppc can mutate today. Say so in the audit: how much its tests notice is not known`);
-  if (!hasStryker(model.root)) throw new DecisionError('Stryker (@stryker-mutator/core) is not in this project, and ppc does not install it. Say so in the audit: how much its tests notice is not known');
+  const own = mutationStandard(model);
+  if (own?.decision === 'not_needed') throw new DecisionError(`the person turned mutation testing off for this project (${own.decided_by}, ${own.decided_on}): do not offer it. To turn it on: ppc ask mutation`);
+  if (own?.decision === 'adopt') throw new DecisionError(`the person already said yes for every high-risk slice (${own.decided_by}, ${own.decided_on}): run it, without asking: ppc mutation --slice ${slice.id}`);
+  const { generated, tests } = globsOf(model);
+  const files = sliceProductionFiles(model.root, sliceCommits(model.root, slice).map((sha) => ({ sha })), generated, tests, { any: Boolean(mutationCommand(model)) });
+  if (!files.length) throw new DecisionError(`${slice.id} has no committed file in a language ppc can measure (${MUTATORS.flatMap((m) => m.languages).join(', ')}). Say so in the audit: how much its tests notice is not known`);
+  const lacks = groupFiles(model.root, files).groups.map((g) => g.tool.ready(join(model.root, g.place)));
+  if (lacks.every(Boolean)) throw new DecisionError(`${[...new Set(lacks)].join('; ')}. Ask the person whether this project measures its tests (ppc ask mutation); if they leave it, say so in the audit: how much its tests notice is not known`);
   const last = lastRun(model.root);
   const time = last ? `The last time it took ${howLong(last.seconds)} for ${last.files} file${last.files === 1 ? '' : 's'}.` : 'It has not run here yet, so how long it takes is not known: it runs the tests many times, and may take many minutes.';
   return { questions: [{ question: `${slice.id} "${slice.title}" is high risk (${riskOf(slice)}). Before it closes, check that its tests would notice a fault? Mutation testing puts small faults in its ${files.length} file${files.length === 1 ? '' : 's'}, one at a time, and says which ones no test notices. ${time}`, header: 'Mutation', multiSelect: false, options: [
@@ -680,7 +695,7 @@ function askCodeScanner(model, name) {
     { label: 'No', description: 'Nothing changes; secrets, dependencies and the review of each slice go on as they are' }] }] };
 }
 
-function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
+function questionFor(model, id, { command, codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'delegate') return askStop(model);
   if (id === 'small-debt') return askSmallDebt(model);
@@ -690,7 +705,7 @@ function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, bu
     if (id !== 'security') throw new DecisionError('--code-scanner goes with security: ppc ask security --code-scanner semgrep');
     return askCodeScanner(model, codeScanner);
   }
-  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts });
+  if (id === 'standards' || BY_ID.has(id)) return askStandards(model, id, details, { measure, tools, addTool, noMeasure: noMeasure || undefined }, { deploy, verify, rollback, ready, errors, alerts }, command);
   if (id === 'review' || /^CAP-\d{3}$/.test(id)) return askReview(model, id);
   if (/^RV-\d{3,}$/.test(id)) {
     if (!pendingOutside(model).some((r) => r.id === id)) return null;

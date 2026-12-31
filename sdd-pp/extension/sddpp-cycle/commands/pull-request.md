@@ -64,6 +64,8 @@ to use it: `/steward` does not start in a project that has that hook.
    with the AskUserQuestion tool whether to merge it: "Yes, merge it" or "Not yet". Only on yes, and only if the newest commit is still the
    one whose checks you saw: `gh pr merge <number> --merge --match-head-commit <sha>` (a merge commit: a squash loses the commits the audit
    names). On anything else, leave the pull request open and stop.
+   If the check `pp-mutation` warns, read the summary of its run: for each fault that no test noticed and the audit does not already account for,
+   say what could go wrong unseen and propose debt of kind `test`. It is a warning, so it does not hold the merge.
 9. **Once it is merged**, now or by someone before you came back, switch to the main branch and pull it. **Not when `git worktree list`
    shows the main branch in another folder**: git allows a branch in one folder only and refuses the switch. Then change nothing here
    or there, and stop: tell the person to run `git pull` in that folder, and that this one can be removed after they look at the

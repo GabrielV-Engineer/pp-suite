@@ -15,6 +15,9 @@ commands. `/pp-settings` would show them together and let the person change one.
 | Pace: manual, assisted or automatic | `.sddpp/parallel.yaml` | `ppc ask pace`, then `ppc pace <pace>` |
 | Cycle (light or strict) and size limit | `.architect/blueprint.yaml` | A change request. They are part of the design, so never directly |
 | Security, observability, git, CI, experience, code review | `.sddpp/standards.yaml` | `ppc ask <standard>`, then `ppc decide-standard` |
+| **Tests**: the command that runs them all | `.sddpp/parallel.yaml` | `ppc ask test` |
+| **Tests**: mutation testing (no, at the close, at the close and in the CI) | `.sddpp/standards.yaml` | `ppc ask mutation` |
+| **Tests**: the minimum mutation score, and whether tests are required | `.architect/blueprint.yaml` | A change request. They are part of the design, so they are only shown |
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
 | Practices | `.sddpp/practices/`, or the person's own folder | `/pp-practices` |
 | Map | `.sddpp/map/settings.json` | `ppc map --on` or `--off` |
@@ -69,6 +72,7 @@ the person looks at the settings often; a project's settings change a few times 
 | SET-05 | The fixed panel | SET-01, SET-04 | pending, only if B is chosen |
 | SET-06 | The tutorial, how it works and the commands | The interface that is built | pending |
 | SET-07 | The switch of [building several slices without asking](autonomy-plan.md), as in [the note below](#the-switch-for-building-without-asking) or better | SET-02, AUT-01 | pending |
+| SET-08 | A section **Tests** with the three rows above, together and by that name, not under "advanced": what is hidden there is not found | SET-01 | pending |
 
 ### The switch for building without asking
 

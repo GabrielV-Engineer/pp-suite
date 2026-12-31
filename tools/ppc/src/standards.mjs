@@ -85,6 +85,18 @@ export const STANDARDS = [
       'on-approval': 'A person picks the deploy in the question panel, and only then the project\'s own command runs; going back works the same way',
     },
   },
+  {
+    // optional: asked once, when a high-risk slice is planned (docs/mutation-testing.md)
+    id: 'mutation',
+    title: 'Mutation testing',
+    product: false,
+    optional: true,
+    custom: false,
+    choices: {
+      close: 'Before a high-risk slice closes, small faults are put in its code, one at a time, to see which ones no test notices',
+      'close-ci': 'The same, and the CI repeats it on a clean machine when that slice closes',
+    },
+  },
 ];
 export const BY_ID = new Map(STANDARDS.map((s) => [s.id, s]));
 /** The ones every project is asked about; an optional one is decided only when somebody brings it up. */
@@ -134,10 +146,11 @@ export const TRIGGERS = {
   backend_component: 'the design gets a backend component',
   database_component: 'the design gets a database component',
   infra_component: 'the design gets an infra component',
+  high_risk_slice: 'another high-risk slice is planned',
 };
 
 /** Whether `choice` is valid for the standard: one of its own, or custom. */
-export const validChoice = (id, choice) => choice === CUSTOM || Object.hasOwn(BY_ID.get(id)?.choices ?? {}, choice);
+export const validChoice = (id, choice) => (choice === CUSTOM && BY_ID.get(id)?.custom !== false) || Object.hasOwn(BY_ID.get(id)?.choices ?? {}, choice);
 /** Product standards and optional ones may be not needed; every project uses git and runs its checks somewhere. */
 export const mayBeNotNeeded = (id) => BY_ID.get(id)?.product === true || BY_ID.get(id)?.optional === true;
 
@@ -205,7 +218,10 @@ export function recommend(bp, facts = {}) {
   const production = hosting.length
     ? { decision: 'adopt', choice: 'platform', why: `The repository has ${hosting.join(' and ')}: that platform usually deploys when the main branch changes` }
     : { decision: 'adopt', choice: 'on-approval', why: 'Nothing in the repository says that a platform deploys it: if it goes to production, the click is yours' };
-  return { security, observability, git, ci, experience, 'code-review': codeReview, production };
+  const mutation = platform
+    ? { decision: 'adopt', choice: 'close-ci', why: 'Only high-risk slices are measured, so the CI repeats it a few times in the life of the project' }
+    : { decision: 'adopt', choice: 'close', why: 'Only high-risk slices are measured, where a fault nobody notices costs the most' };
+  return { security, observability, git, ci, experience, 'code-review': codeReview, production, mutation };
 }
 
 /** The git standard's choice when it asks for a branch per slice; null for trunk, a custom rule or no decision. */
@@ -262,7 +278,7 @@ export function renderStandards(list = [], recommended = {}, { bp, facts, only }
   for (const s of STANDARDS.filter((x) => !only || x.id === only)) {
     const own = byId.get(s.id);
     const decided = own && own.decision !== 'pending';
-    out.push(`  ${s.id}  ${s.title}${s.optional ? ' (optional: only for a project that is deployed)' : ''}`);
+    out.push(`  ${s.id}  ${s.title}${s.optional ? ` (optional: ${s.id === 'production' ? 'only for a project that is deployed' : 'only for high-risk slices'})` : ''}`);
     if (decided) {
       out.push(row('Decided', `${describeAnswer(own)} (${own.decided_by}, ${own.decided_on})`));
       if (own.decision === 'adopt' && own.choice !== CUSTOM) out.push(row('Means', s.choices[own.choice]));
@@ -276,11 +292,12 @@ export function renderStandards(list = [], recommended = {}, { bp, facts, only }
           out.push(row(label, own[field] ?? `nothing. To give a command:  ppc ask production --${flag} "<command>"`));
         }
       }
+      if (s.id === 'mutation' && own.mutation_command) out.push(row('Runs', own.mutation_command));
       if (own.decision === 'later' && bp && triggerFired(own.trigger, bp, facts)) out.push(row('Ask again', `${TRIGGERS[own.trigger]} has happened`));
     }
     const r = recommended[s.id];
     if (r && !decided) out.push(row('Recommended', `${describeAnswer(r)} — ${r.why}`));
-    out.push(row('Choices', [...Object.keys(s.choices), CUSTOM].join(', ') + `; or later${mayBeNotNeeded(s.id) ? ', or not needed' : ''}`));
+    out.push(row('Choices', [...Object.keys(s.choices), ...(s.custom === false ? [] : [CUSTOM])].join(', ') + `; or later${mayBeNotNeeded(s.id) ? ', or not needed' : ''}`));
     out.push(`    To decide it in the panel:  ppc ask ${s.id}`, '');
   }
   if (!only && undecided.length) out.push('To take every recommendation for what is undecided:  ppc ask standards');

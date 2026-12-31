@@ -7,6 +7,8 @@ import { sealBroken, sealBrokenMessage, writeSeal } from './seal.mjs';
 import { blueprintChanges, checkGit, currentBranch, dirtyDesign, dirtyPaths, headSha, isInstalledPath, latestOf, measure } from './gitcheck.mjs';
 import { git, isBookkeeping, resolve, sliceCommits } from './gitmeasure.mjs';
 import { keepRun, runMutation, runThatStands, sliceProductionFiles } from './mutation.mjs';
+import { heldBy } from './mutators/keep.mjs';
+import { globsOf, lastRisky, mutationCommand, mutationWanted } from './mutationchoice.mjs';
 import { modeOf, riskOf, testPolicy, PAYERS, payProblem, paysWith, testsOpen } from './policy.mjs';
 import { claimedGlobs, generatedGlobs, testGlobs } from './testpaths.mjs';
 import { overlapGroup, triage } from './additions.mjs';
@@ -984,8 +986,18 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
       let mutation_score = null;
       const gate = model.blueprint.data.budgets.min_mutation_score;
       if (gate !== undefined && WORK_TYPES.includes(s.type)) {
-        const result = runMutation(root, sliceProductionFiles(root, input.commits, generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data)), mutationRunner);
+        const command = mutationCommand(model);
+        const held = heldBy(root);
+        if (held) fail(held);
+        const result = runMutation(root, sliceProductionFiles(root, input.commits, generatedGlobs(model.blueprint.data), testGlobs(model.blueprint.data), { any: Boolean(command) }), mutationRunner, { command });
+        // a tool that is there and does not finish holds the gate, as Stryker always did; a language whose tool is not there is said, and does not
+        const broken = (result.unknown ?? []).filter((u) => !u.missing || u.tool === 'stryker');
+        if (broken.length && !input.mutation_override_reason) fail(`the design asks for a mutation score of ${gate}, and it could not be measured in ${broken.flatMap((u) => u.files).slice(0, 8).join(', ')}:\n${broken.map((u) => u.why).join('\n')}`);
         mutation_score = result.score;
+        if (result.unknown) {
+          mutation = notKnown(result.unknown);
+          input = { ...input, deviations: [...(input.deviations ?? []), mutation.slice(0, 400)] };
+        }
         if (mutation_score !== null && mutation_score < gate && !input.mutation_override_reason) {
           const shown = result.survivors.slice(0, 10).map((m) => `  ${m.file}:${m.line} ${m.mutator} -> ${String(m.replacement).slice(0, 50)}`);
           const more = result.survivors.length > shown.length ? [`  ... and ${result.survivors.length - shown.length} more`] : [];
@@ -995,7 +1007,8 @@ export function finish(root, id, input, { mutationRunner, suiteRunner = runSuite
         // no gate: a run made before the close is recorded if it was of what closes, and a high-risk slice says when there was none
         const run = runThatStands(root, id);
         mutation_score = run?.score ?? null;
-        if (run) mutation = run.score === null ? 'nothing to judge in its files' : `score ${run.score}; ${run.missed} fault${run.missed === 1 ? '' : 's'} no test noticed`;
+        if (run) mutation = `${run.score === null ? 'nothing to judge in its files' : `score ${run.score}; ${run.missed} fault${run.missed === 1 ? '' : 's'} no test noticed`}${run.unknown ? `. ${run.unknown}` : ''}`;
+        else if (s.risk && mutationWanted(model)) mutation = `NOT RUN on what closes, and the person asked for it in high-risk slices (${riskOf(s)}): ppc mutation --slice ${id}, before the close`;
         else if (s.risk) mutation = `not run on what closes, and this slice is high risk (${riskOf(s)}). It does not stop the close: ppc ask ${id} --mutation, before it, offers it`;
       }
       const steps = stepsAccount(model, s, readUses(root));
@@ -1077,26 +1090,35 @@ export function keepCommits(root, id) {
   return { slice: id, ref: keepRef(id), commit: tip, push: `git push origin ${keepRef(id)}` };
 }
 
+/** What could not be measured, in a sentence: never left out of a result. */
+const notKnown = (unknown) => `How much the tests notice is not known in ${unknown.flatMap((u) => u.files).slice(0, 5).join(', ')}: ${[...new Set(unknown.map((u) => u.why))].join('; ')}`;
+
 /**
  * Mutation-test on demand, without changing the project: either the given files, or the production files of a slice, from its audit's
  * commits once it is closed and from those that carry its id until then. How it went is kept in git's folder for the close.
  */
 export function mutate(root, { files, slice } = {}, mutationRunner) {
+  const model = loadProject(root);
+  const command = mutationCommand(model);
   if (files && slice) fail('give --files or --slice, not both');
   if (!files && !slice) fail('say what to mutate: --files <a,b> or --slice <id>');
   let targets = files;
   if (slice) {
-    const model = loadProject(root);
     const entry = model.slices.find((s) => s.data.id === slice) ?? fail(`unknown slice ${slice}`);
     const commits = sliceCommits(root, entry.data).map((sha) => ({ sha }));
     if (!commits.length) fail(`${slice} has no commits yet, so its files are not known; pass --files`);
-    targets = sliceProductionFiles(root, commits, generatedGlobs(model.blueprint?.data), testGlobs(model.blueprint?.data));
+    const { generated, tests } = globsOf(model);
+    targets = sliceProductionFiles(root, commits, generated, tests, { any: Boolean(command) });
   }
+  const held = heldBy(root);
+  if (held) fail(held);
   const head = dirtyPaths(root).some((p) => !isBookkeeping(p)) ? null : headSha(root);
   const from = Date.now();
-  const result = runMutation(root, targets, mutationRunner);
+  const result = runMutation(root, targets, mutationRunner, { command });
+  // nothing at all was measured: that is a failure to look, and not a result
+  if (result.unknown?.flatMap((u) => u.files).length === targets.length) fail(`${notKnown(result.unknown)}${result.unknown.some((u) => u.missing) ? '\nTo set it up: ppc mutation --setup' : ''}`);
   const seconds = Math.round((Date.now() - from) / 1000);
-  if (slice && targets.length) keepRun(root, { slice, head, seconds, files: targets.length, score: result.score, missed: result.survivors.length });
+  if (slice && targets.length) keepRun(root, { slice, head, seconds, files: targets.length, score: result.score, missed: result.survivors.length, ...(result.unknown ? { unknown: notKnown(result.unknown) } : {}) });
   return { ...result, seconds };
 }
 
@@ -1135,7 +1157,7 @@ export function glance(root, id, { by, skip = false, today = new Date().toISOStr
 
 // ── standards: security, observability, git, CI ──────────────────────────────────
 
-const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'code_scanner', ...PRODUCTION_COMMANDS.map((c) => c.field), 'decided_by', 'decided_on'];
+const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'code_scanner', ...PRODUCTION_COMMANDS.map((c) => c.field), 'mutation_command', 'after', 'decided_by', 'decided_on'];
 const answerOf = (item) => Object.fromEntries(ANSWER_FIELDS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
 
 /** The answer one call asks for, checked against what the contract allows; a refusal says why. */
@@ -1144,12 +1166,13 @@ function standardAnswer(id, { adopt, details, later, trigger, notNeeded, reason 
   const asked = [adopt !== undefined, Boolean(later), Boolean(notNeeded)].filter(Boolean).length;
   if (asked !== 1) fail(`say one answer for ${id}: --adopt <choice>, --later --trigger <what>, or --not-needed --reason <why>`);
   if (adopt !== undefined) {
-    if (!validChoice(id, adopt)) fail(`${adopt} is not a choice for ${id}; the choices are ${[...Object.keys(spec.choices), CUSTOM].join(', ')}`);
+    if (!validChoice(id, adopt)) fail(`${adopt} is not a choice for ${id}; the choices are ${[...Object.keys(spec.choices), ...(spec.custom === false ? [] : [CUSTOM])].join(', ')}`);
     if (adopt === CUSTOM && !(details?.trim().length >= 5)) fail(`a custom ${id} needs --details "<the rule or tool, in your words>" of at least 5 characters`);
     return { decision: 'adopt', choice: adopt, ...(details?.trim() ? { details: details.trim() } : {}) };
   }
   if (later) {
     if (!Object.hasOwn(TRIGGERS, trigger ?? '')) fail(`--later needs --trigger, one of ${Object.keys(TRIGGERS).join(', ')}: what asks again`);
+    if ((trigger === 'high_risk_slice') !== (id === 'mutation')) fail(`${id} cannot wait until ${TRIGGERS[trigger]}`);
     return { decision: 'later', trigger, ...(reason?.trim() ? { reason: reason.trim() } : {}) };
   }
   if (!mayBeNotNeeded(id)) fail(`${id} cannot be not needed: every project uses git and runs its checks somewhere; choose ${Object.keys(spec.choices).join(', ')}, or later`);
@@ -1215,10 +1238,12 @@ function productionCommands(before, asked, choice) {
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, codeScanner, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, codeScanner, command, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
   if (codeScanner !== undefined && id !== 'security') fail(`only the security standard has a scanner of the code; ${id ?? 'every standard'} has none`);
   if (codeScanner !== undefined && !['semgrep', 'none'].includes(codeScanner)) fail('--code-scanner is semgrep, or none to turn it off');
+  if (command !== undefined && id !== 'mutation') fail(`--command goes with mutation; ${id ?? 'every standard'} has none`);
+  if (command !== undefined && command !== 'none' && productionProblem(command)) fail(`--command: ${productionProblem(command)}`);
   const commands = { deploy, verify, rollback, ready, errors, alerts };
   const asksCommands = Object.values(commands).some((x) => x !== undefined);
   const extras = { measure, tools, addTool, measureNone, reason: answer.reason };
@@ -1263,6 +1288,10 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         if (before?.decision !== 'adopt') fail('security is not adopted: adopt a choice first (ppc ask security), then its scanner');
         answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner) };
         keepDay.add(id);
+      } else if (command !== undefined && !asksAnswer) {
+        if (before?.decision !== 'adopt') fail('nobody said yes to mutation testing: ppc ask mutation first, then its command');
+        answers[id] = { decision: 'adopt', choice: before.choice, ...(command === 'none' ? {} : { mutation_command: command.trim() }) };
+        keepDay.add(id);
       } else if (asksCommands && !asksAnswer) {
         if (before?.decision !== 'adopt') fail(`${id} is not adopted: adopt a choice first (ppc ask ${id}), then its commands`);
         answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...productionCommands(before, commands, before.choice) };
@@ -1270,6 +1299,12 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         // a full answer: a command that is not given again is not carried over
         const one = standardAnswer(id, answer);
         answers[id] = { ...one, ...productionCommands(undefined, commands, one.choice) };
+      } else if (id === 'mutation') {
+        const one = standardAnswer(id, answer);
+        // turned off and on again, the command of the project is still the one a person read
+        const kept = command === 'none' ? undefined : command?.trim() ?? before?.mutation_command ?? before?.history?.findLast((h) => h.decision === 'adopt')?.mutation_command;
+        const after = lastRisky(model);
+        answers[id] = { ...one, ...(one.decision === 'adopt' && kept ? { mutation_command: kept } : {}), ...(one.decision === 'later' && after ? { after } : {}) };
       } else {
         const one = standardAnswer(id, answer);
         answers[id] = one.decision === 'adopt' && id === 'security' ? { ...one, ...scannerOf(before?.decision === 'adopt' ? before : undefined, codeScanner) } : one.decision === 'adopt' && id === 'experience' ? { ...one, ...experienceExtras(before?.decision === 'adopt' ? before : undefined, extras, today) } : one;
@@ -1288,7 +1323,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
     const problems = validateModel(loadProject(root)).filter((f) => f.file === file && f.severity === 'error');
     if (problems.length) fail(`the decision would leave ${file} invalid:\n${describe(problems)}`);
     const words = Object.entries(answers).map(([one]) => `${one}: ${describeAnswer(list.find((s) => s.id === one))}`);
-    return { decided: Object.fromEntries(Object.entries(answers).map(([one]) => [one, describeAnswer(list.find((s) => s.id === one))])), text: `${words.join('\n')}\nRecorded in ${file}. Next: run \`ppc constitution\` so CLAUDE.md lists the adopted standards.` };
+    return { decided: Object.fromEntries(Object.entries(answers).map(([one]) => [one, describeAnswer(list.find((s) => s.id === one))])), text: `${words.join('\n')}\nRecorded in ${file}. Next: run \`ppc constitution\` so CLAUDE.md lists the adopted standards.${answers.mutation?.decision === 'adopt' ? ' Then install and set up the tool, in a commit of its own: `ppc mutation --setup` says how, and `ppc mutation --check` that it works.' : ''}` };
   });
 }
 
