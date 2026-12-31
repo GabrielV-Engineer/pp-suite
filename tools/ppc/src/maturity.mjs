@@ -195,7 +195,7 @@ function historyOf(root, model) {
     for (const c of s.audit.commits) {
       let files = [];
       try {
-        files = execFileSync('git', ['show', '--name-only', '--format=', '--no-renames', c.sha], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
+        files = execFileSync('git', ['show', '--relative', '--name-only', '--format=', '--no-renames', c.sha], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean);
       } catch { /* a commit git does not have: C01 says so */ }
       for (const f of files) history.set(f, facts);
     }

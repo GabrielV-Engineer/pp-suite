@@ -42,7 +42,7 @@ const NOT_THE_SUITE = /\.(md|mdx|rst|adoc|txt)$|(^|\/)\.git(ignore|attributes)$|
 
 /** The files that differ between a commit and the project as it is now, committed or not, and that the suite may depend on. */
 function changedSince(root, sha) {
-  const paths = git(root, ['diff', '--name-only', '--no-renames', '-z', sha, '--']).split('\0');
+  const paths = git(root, ['diff', '--relative', '--name-only', '--no-renames', '-z', sha, '--']).split('\0');
   const untracked = git(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0');
   return [...paths, ...untracked].filter((p) => p && !isBookkeeping(p) && !NOT_THE_SUITE.test(p));
 }

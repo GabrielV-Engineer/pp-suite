@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { measure } from './gitmeasure.mjs';
+import { isOutside, measure } from './gitmeasure.mjs';
 import { isTestPath } from './testpaths.mjs';
 
 const SOURCE_EXTENSIONS = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx']);
@@ -13,7 +13,8 @@ const MISSED = new Set(['Survived', 'NoCoverage']);
 
 /**
  * The hand-written source files the given commits changed and that still exist: what mutation testing
- * should look at. Tests, bookkeeping and generated files are left out by `measure`.
+ * should look at. Tests, bookkeeping and generated files are left out by `measure`, and Stryker runs
+ * in the project, so files outside it are left out here.
  */
 export function sliceProductionFiles(root, commits, generated = [], tests = []) {
   const files = new Set();
@@ -21,7 +22,7 @@ export function sliceProductionFiles(root, commits, generated = [], tests = []) 
     const m = measure(root, String(sha), generated, tests);
     if (!m) continue;
     for (const f of m.files) {
-      if (!isTestPath(f.path, tests) && SOURCE_EXTENSIONS.has(extname(f.path)) && existsSync(join(root, f.path))) files.add(f.path);
+      if (!isOutside(f.path) && !isTestPath(f.path, tests) && SOURCE_EXTENSIONS.has(extname(f.path)) && existsSync(join(root, f.path))) files.add(f.path);
     }
   }
   return [...files].sort();

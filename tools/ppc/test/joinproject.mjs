@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { checkGit } from '../src/gitcheck.mjs';
 import { approveSlice, finish, start } from '../src/lifecycle.mjs';
 import { loadProject } from '../src/load.mjs';
@@ -24,13 +24,14 @@ export const errors = (dir) => {
   return [...validateModel(model), ...checkGit(model, dir)].filter((f) => f.severity === 'error');
 };
 
-/** The example in the light cycle with SL-003, SL-004 and SL-006 free, in the assisted pace. `test.sh` is the project's suite. */
-export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, files = {}, mode = 'light' } = {}) {
-  const r = repo(t);
+/** The example in the light cycle with SL-003, SL-004 and SL-006 free, in the assisted pace. `test.sh` is the project's suite. `inside`: as in `repo`. */
+export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, files = {}, mode = 'light', inside } = {}) {
+  const r = repo(t, { inside });
+  const within = relative(r.top, r.dir);
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'ppc-fin-')));
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const dir = join(base, 'app');
-  renameSync(r.dir, dir);
+  const dir = join(base, 'app', within);
+  renameSync(r.top, join(base, 'app'));
   appendFileSync(join(dir, '.architect/blueprint.yaml'), `\ndefault_mode: ${mode}\n`);
   const slices = join(dir, '.sddpp/slices');
   const free = { 'SL-003': '[frontend]', 'SL-004': '[backend]', 'SL-006': '[database]' };
@@ -49,7 +50,7 @@ export function project(t, { ids = ['SL-003'], suite = 'exit 0', standards, file
   ppc(dir, 'constitution');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'plan');
-  const folder = (id) => join(base, `app-${id}`);
+  const folder = (id) => join(base, `app-${id}`, within);
   if (ids) {
     const made = ppc(dir, 'parallel', 'start', ...ids);
     assert.equal(made.status, 0, made.stderr);

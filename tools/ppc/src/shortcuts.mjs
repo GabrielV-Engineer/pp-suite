@@ -39,7 +39,7 @@ function commitsOf(root, slice) {
 function addedLines(root, sha) {
   const out = [];
   let file = null;
-  for (const line of git(root, ['show', '-U0', '--format=', '--no-color', '--no-renames', sha]).split('\n')) {
+  for (const line of git(root, ['show', '--relative', '-U0', '--format=', '--no-color', '--no-renames', sha]).split('\n')) {
     if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice(6);
     else if (file && line.startsWith('+')) out.push({ file, text: line.slice(1) });
   }
