@@ -127,12 +127,9 @@ test('a file that cannot be read turns it off and says so', (t) => {
   p.no(/invalid|autonomy/, 'start', 'SL-003');
 });
 
-test('in a folder of a slice, and in the automatic pace, it is refused for now', (t) => {
+test('it is handed over in the main folder only', (t) => {
   const p = free(t);
   p.ok('parallel', 'start', 'SL-003');
   const there = ppc(p.folder('SL-003'), 'delegate', 'SL-004', 'SL-006', '--no-stop', '--by', 'Owner');
   assert.match(there.stderr, /main folder/);
-  const file = join(p.dir, '.sddpp/parallel.yaml');
-  writeFileSync(file, readFileSync(file, 'utf8').replace('assisted', 'automatic'));
-  p.no(/automatic pace/, 'delegate', 'SL-004', 'SL-006', '--no-stop', '--by', 'Owner');
 });

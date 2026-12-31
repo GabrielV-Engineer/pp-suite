@@ -41,7 +41,7 @@ import { askAll, askedFrom, dropLeft, leave, renderAll, shortHead } from './inbo
 import { render as renderRun, run as runChats, status as runStatus, stop as stopChats } from './coordinator.mjs';
 import { askList, askOffer, askStop, renderDelegate, situation } from './autonomy.mjs';
 import { goOn, handOver, hold, setOffer, setSmallDebt, settleSmallDebt, turnOff, whole } from './delegate.mjs';
-import { askCost, askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage } from './pace.mjs';
+import { askCost, askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage, paceFolder } from './pace.mjs';
 import { finishFolder } from './join.mjs';
 import { installFromLocks, proposeFor, renderProposal, startFolders } from './parallel.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
@@ -408,7 +408,9 @@ switch (command) {
     break;
   }
   case 'delegate': {
-    const root = resolve('.');
+    const isId = (p) => /^(SL|DEBT)-/.test(p);
+    const root = resolve(positionals.find((p) => !isId(p)) ?? '.');
+    const ids = positionals.filter(isId);
     const by = options.get('by') ?? gitUserName(root);
     const doing = ['--off', '--hold', '--go-on', '--keep-debt', '--pay-debt'].filter((f) => flags.has(f));
     if (doing.length + ['offer', 'small-debt'].filter((o) => options.has(o)).length > 1) {
@@ -417,14 +419,14 @@ switch (command) {
     }
     if (doing[0] === '--off') transition(() => turnOff(root));
     else if (doing[0] === '--hold') transition(() => hold(root));
-    else if (doing[0] === '--go-on') transition(() => goOn(root, positionals, { by }));
-    else if (doing[0] === '--keep-debt') transition(() => settleSmallDebt(root, positionals, { by }));
-    else if (doing[0] === '--pay-debt') transition(() => settleSmallDebt(root, positionals.slice(1), { by, payIn: positionals[0] }));
+    else if (doing[0] === '--go-on') transition(() => goOn(root, ids, { by }));
+    else if (doing[0] === '--keep-debt') transition(() => settleSmallDebt(root, ids, { by }));
+    else if (doing[0] === '--pay-debt') transition(() => settleSmallDebt(root, ids.slice(1), { by, payIn: ids[0] }));
     else if (options.has('small-debt')) transition(() => setSmallDebt(root, options.get('small-debt'), { by }));
     else if (options.has('offer')) transition(() => setOffer(root, options.get('offer'), { by }));
-    else if (positionals.length) transition(() => handOver(root, positionals, { by, stopAfter: options.get('stop-after'), noStop: flags.has('--no-stop'), days: options.get('days'), seen: options.get('seen') }));
+    else if (ids.length) transition(() => handOver(root, ids, { by, stopAfter: options.get('stop-after'), noStop: flags.has('--no-stop'), days: options.get('days'), seen: options.get('seen') }));
     else {
-      const model = loadProject(root);
+      const model = loadProject(paceFolder(root));
       const offer = model.autonomy?.data?.offer === true;
       const now = situation(model);
       process.stdout.write(flags.has('--json') ? `${JSON.stringify({ state: 'off', ...now, offer })}\n` : renderDelegate(now, offer));
@@ -642,7 +644,7 @@ switch (command) {
       const model = loadProject(root);
       try {
         const number = (name, most) => (options.has(name) ? whole(options.get(name), name, most) : undefined);
-        const asked = flags.has('--offer') ? askOffer() : (!ids.length && askStop(model)) || askList(root, model, ids, { stopAfter: number('stop-after', 1000), days: number('days', 30) });
+        const asked = flags.has('--offer') ? askOffer() : (!ids.length && paceFolder(root) === root && askStop(model)) || askList(root, model, ids, { stopAfter: number('stop-after', 1000), days: number('days', 30) });
         if (asked.problem) throw new LifecycleError(asked.problem);
         process.stdout.write(`${JSON.stringify(asked, null, 2)}\n`);
       } catch (error) {

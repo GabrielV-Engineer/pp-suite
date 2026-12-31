@@ -135,6 +135,9 @@ pick, in the question of a slice, the option that builds the next ones too.
    nothing else meanwhile.
 4. When they say "stop", in any words, run `ppc delegate --off` at once, without a question. When `state` is `ended`, say its `line`, what each slice
    built, and which wait for their look (`ppc show <slice>`, then `ppc ask <slice>`). Then put the debt that waits, as in 3. Do not propose another list.
+5. With a folder for each slice it is the same list and the same count: the slices start in their folders without being asked, and the look is given in the
+   chat of the main folder. After it, commit `.sddpp/` there, as `chore: record decisions`, and in the folders that `commit` names. In the automatic pace,
+   follow **The automatic pace**: `stopped` in its result is the look that waits, and `ppc ask inbox --all` has its question; run `ppc ask delegate` first for its `explain`.
 
 If they ask to be offered it from now on: `ppc ask delegate --offer`. To stop offering it: `ppc delegate --offer off`. If they want to be asked about small debt too:
 `ppc delegate --small-debt off`.

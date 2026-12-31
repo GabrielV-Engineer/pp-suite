@@ -4,6 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { listed, room } from './autonomy.mjs';
 import { loadProject } from './load.mjs';
 import { git, projectPaths } from './gitmeasure.mjs';
 import { currentBranch } from './gitcheck.mjs';
@@ -42,20 +43,28 @@ function toFinish(model, elsewhere) {
  * What can be built side by side now: `open`, the slices under way; `group`, up to three with those, that wait for nothing and share no
  * component with each other or with an open one; `shared`, the rest that wait for nothing, each with what it shares and with whom. Sharing a
  * component is a hint and not a proof (docs/parallel-spike.md), so the person may still choose those. `finish`: closed in a folder of their own, to join
- * or, when the main branch has them, to clear up.
+ * or, when the main branch has them, to clear up. The slices of a list the person handed over go first, and no more of them than its stop
+ * leaves room for. `only`: which slices to look at.
  */
-export function propose(model) {
+export function propose(model, only = () => true) {
   const slices = model.slices.map((s) => s.data);
   const byId = new Map(slices.map((s) => [s.id, s]));
   const elsewhere = slicesElsewhere(model.root);
   const open = openSlices(model);
   const group = [];
   const shared = [];
-  const can = slices.filter((s) => ['ready', 'planned'].includes(s.status) && !waitsFor(s, byId).length && !elsewhere.has(s.id) && !redrawFirst(model, s).length);
-  for (const s of can.sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready') || a.id.localeCompare(b.id))) {
+  const can = slices.filter((s) => ['ready', 'planned'].includes(s.status) && !waitsFor(s, byId).length && !elsewhere.has(s.id) && !redrawFirst(model, s).length && (only ?? (() => true))(s));
+  const list = listed(model);
+  const inList = (s) => Boolean(list?.has(s.id)) && s.status === 'planned';
+  let places = list ? room(model) - open.filter((o) => o.status === 'prepared' && list.has(o.slice)).length : 0;
+  for (const s of can.sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready') || Number(inList(b)) - Number(inList(a)) || a.id.localeCompare(b.id))) {
     const together = [...open.map((o) => o.slice), ...group].map((id) => ({ slice: id, components: common(s, byId.get(id) ?? {}) })).filter((w) => w.components.length);
+    if (inList(s) && places <= 0) continue; // it could not start
     if (together.length) shared.push({ slice: s.id, with: together });
-    else if (open.length + group.length < MOST) group.push(s.id);
+    else if (open.length + group.length < MOST) {
+      group.push(s.id);
+      if (inList(s)) places -= 1;
+    }
   }
   return { open, group, shared, finish: toFinish(model, elsewhere) };
 }

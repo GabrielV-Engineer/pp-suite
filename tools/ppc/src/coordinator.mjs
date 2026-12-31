@@ -8,10 +8,12 @@ import { bornAt, chatIn, end, hasClaude, isAlive, launch, processesOf, report } 
 import { headSha } from './gitcheck.mjs';
 import { git } from './gitmeasure.mjs';
 import { dropLeft, gather, isLeft, leave, sliceOf } from './inboxall.mjs';
-import { finishFolder, lock, loose } from './join.mjs';
+import { finishFolder, loose } from './join.mjs';
+import { covers, listed, room, situation } from './autonomy.mjs';
 import { LifecycleError } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
-import { paceFolder, readPace } from './pace.mjs';
+import { lock } from './lock.mjs';
+import { CHATS, paceFolder, readPace } from './pace.mjs';
 import { propose, startFolders } from './parallel.mjs';
 import { dirOf, fileOf, testsOf } from './runfile.mjs';
 import { otherWorktrees } from './worktrees.mjs';
@@ -19,7 +21,6 @@ import { otherWorktrees } from './worktrees.mjs';
 const fail = (message) => {
   throw new LifecycleError(message);
 };
-export const CHATS = 2;
 export const SESSIONS = 10;
 const LEAST = 0.5; // starting a chat alone costs up to 0.19 USD (PAR-30): with less than this it would start and stop
 const HOURS = 2;
@@ -107,6 +108,7 @@ function look(root, state, setting) {
   const busy = new Set(running(state).map((c) => c.slice));
   const ready = [];
   const asks = [];
+  let unstarted = 0; // chats at work whose slice has not started yet: each will take a place of the list
   let open = 0;
   for (const { folder, main } of otherWorktrees(root)) {
     if (main || !existsSync(join(folder, '.sddpp/slices'))) continue;
@@ -115,6 +117,7 @@ function look(root, state, setting) {
     const s = there.slices.find((x) => x.data.id === slice)?.data;
     if (!s || s.status === 'dropped') continue;
     if (busy.has(slice)) {
+      if (s.status === 'planned') unstarted += 1;
       open += 1;
       continue;
     }
@@ -151,7 +154,14 @@ function look(root, state, setting) {
       asks.push(...fresh.map(keyOf));
       continue;
     }
-    if (s.status === 'planned') hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved', testsOf(s));
+    const free = s.status === 'planned' ? covers(there, slice) : {};
+    if (free.stopped) {
+      // the list waits for the person to look; what its last chat did while it could not start says nothing about it
+      for (const c of state.chats) if (c.slice === slice) c.over = true;
+      open += 1;
+      continue;
+    }
+    if (s.status === 'planned' && !free.list) hold(slice, folder, 'chat', 'its folder has errors of the contract (ppc validate), so it cannot be approved', testsOf(s));
     else if (s.status === 'in_progress' && !state.chats.some((c) => c.slice === slice) && !state.told[slice]) hold(slice, folder, 'chat', 'it is being built by a chat that ppc did not launch', testsOf(s));
     else {
       const why = afterChat(state, s, folder);
@@ -159,7 +169,7 @@ function look(root, state, setting) {
       else if (chatIn(folder)) hold(slice, folder, 'open', 'a chat that ppc did not launch is open in its folder, and two would build the same slice: go on there, or close it and run this again');
       else {
         open += 1;
-        ready.push({ slice, folder, tests: testsOf(s) });
+        ready.push({ slice, folder, tests: testsOf(s), listed: Boolean(free.list) });
       }
     }
   }
@@ -170,7 +180,9 @@ function look(root, state, setting) {
   const limit = state.chats.length >= sessions ? `${sessions} ${sessions === 1 ? 'chat' : 'chats'} were launched, which is the most for one run (ppc pace --sessions <n>)`
     : left < LEAST && !running(state).length ? `${cents(spentBy(state))} USD spent of the ${setting.cost} of this run (ppc pace --cost <usd>)` : null;
 
-  const proposal = propose(model);
+  const list = listed(model);
+  // while a list is in force, only its slices and those a person approved: anything else would be one more question
+  const proposal = propose(model, list && ((s) => list.has(s.id) || s.status === 'ready'));
   // a folder for each slice that can go beside them, so that the person approves them together before anything is launched
   if (!limit && open < most) {
     const next = proposal.group.slice(0, most - open);
@@ -186,9 +198,17 @@ function look(root, state, setting) {
     }
   }
 
-  const slots = Math.min(ready.length, most - busy.size, sessions - state.chats.length);
+  const places = room(model) - unstarted;
+  const can = ready.filter((r) => !r.listed || places > 0);
+  const now = situation(model);
+  // once what was under way is joined too, so that the person looks at all of it together
+  if (now?.state === 'stopped' && !busy.size) {
+    const key = `delegate ${now.id} ${now.waiting.map((w) => w.id).join(' ')} ${now.why}`;
+    if (!state.asked.includes(key)) asks.push(key);
+  }
+  const slots = Math.min(can.length, most - busy.size, sessions - state.chats.length);
   if (slots > 0 && left >= LEAST) {
-    const { slice, folder, tests } = ready[0];
+    const { slice, folder, tests } = can[0];
     const cap = Math.floor((left / Math.min(slots, Math.floor(left / LEAST))) * 100) / 100;
     const id = randomUUID();
     const chat = { id, slice, folder, tests, cap, at: new Date().toISOString(), mark: stateOf(folder), out: join(dirOf(root), `${slice}-${id.slice(0, 8)}.json`) };
@@ -197,7 +217,7 @@ function look(root, state, setting) {
     Object.assign(chat, launch({ ...chat, usd: chat.cap }));
     return { again: true };
   }
-  return { asks, limit: ready.length || (!busy.size && limit) ? limit : null };
+  return { asks, limit: can.length || (!busy.size && limit) ? limit : null };
 }
 
 function summary(root, state, status, extra = {}) {
@@ -266,8 +286,10 @@ export async function run(root, { retry = [] } = {}) {
       }
       if (running(state).length) continue;
       const unanswered = gather(root).filter((i) => i.slice && i.folder !== root).map((i) => ({ slice: i.slice, id: i.decision.id, what: i.what }));
-      const waits = unanswered.length || Object.keys(state.held).length || state.stuck || seen.limit;
-      const told = summary(root, state, waits ? 'waiting' : 'finished', { ...(unanswered.length ? { unanswered } : {}), ...(seen.limit ? { limit: seen.limit } : {}) });
+      const list = situation(loadProject(root));
+      const stopped = list?.state === 'stopped' ? list.why : undefined;
+      const waits = stopped || unanswered.length || Object.keys(state.held).length || state.stuck || seen.limit;
+      const told = summary(root, state, waits ? 'waiting' : 'finished', { ...(stopped ? { stopped } : {}), ...(unanswered.length ? { unanswered } : {}), ...(seen.limit ? { limit: seen.limit } : {}) });
       if (!waits) renameSync(fileOf(root), join(dirOf(root), 'last.json'));
       return told;
     }
@@ -330,6 +352,7 @@ export function render(s) {
   if (s.joined.length) out.push(`Joined to the main branch, on this machine only: ${s.joined.join(', ')}`);
   for (const c of s.running) out.push(`At work: ${c.slice}, for ${c.minutes} min, in ${c.folder}`);
   for (const h of s.held) out.push(`${h.slice} waits for you: ${h.why}`, `  ${h.open ?? h.folder}`);
+  if (s.stopped) out.push(`Nothing more starts until you look: ${s.stopped}. ppc ask delegate`);
   for (const u of s.unanswered ?? []) out.push(`${u.slice} waits for your answer${u.id === u.slice ? '' : ` on ${u.id}`}: ${u.what}`);
   if (s.unanswered) out.push('  ppc ask inbox --all, and then ppc parallel run again');
   if (s.stuck) out.push(`No folder could be made for the next slices: ${s.stuck}`);

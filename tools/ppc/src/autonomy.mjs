@@ -4,7 +4,8 @@
 
 import { createHash } from 'node:crypto';
 import { lookAt } from './glance.mjs';
-import { paceFolder, readPace } from './pace.mjs';
+import { loadProject } from './load.mjs';
+import { CHATS, paceFolder, readPace } from './pace.mjs';
 import { modeOf, payProblem, redrawFirst, riskOf, screenApproved } from './policy.mjs';
 import { howJoined } from './standards.mjs';
 import { slicesElsewhere } from './worktrees.mjs';
@@ -33,20 +34,63 @@ const debts = (model) => model.debt.flatMap((d) => d.data.entries);
 /** The small debt that a list wrote down and nobody has decided on yet. */
 export const undecided = (model) => debts(model).filter((e) => e.status === 'open' && e.settled_by_rule);
 
+/** The same, when it is time to ask: once the list is not building, and in the main folder, where what every slice left comes together. */
+export function toSettle(model) {
+  const found = undecided(model);
+  return found.length && home(model) === model && situation(model)?.state !== 'building' ? found : [];
+}
+
 /** Whether the list writes this debt down without asking. What is about security, not small, or of another origin is always asked. */
 export function writesDown(model, slice, entry, today) {
-  const list = listInForce(model, today);
-  return Boolean(list) && list.id === slice.approved_under && !list.held_on && model.autonomy.data.small_debt !== false
+  const { main, list } = standing(model, today);
+  return Boolean(list) && list.id === slice.approved_under && !list.held_on && main.autonomy.data.small_debt !== false
     && entry.status === 'proposed' && small(entry) && entry.origin?.type === 'slice' && entry.origin.ref === slice.id
     && !model.slices.some((s) => (s.data.pays ?? []).includes(entry.id));
 }
 export const small = (entry) => entry.cost_of_delay?.level === 'low' && entry.kind !== 'security';
 
-/** The list that is in force, or null: the last one, not stopped, not past its date, with something left to build. */
-export function listInForce(model, today = todayOf()) {
-  const list = model.autonomy?.data?.lists?.at?.(-1);
-  if (!list || list.stopped_on || String(list.until) < today) return null;
-  return list.slices.every((s) => ['done', 'dropped'].includes(entryOf(model, s.id)?.data.status ?? 'dropped')) ? null : list;
+/**
+ * The project in the main folder. Its file is the one that counts, committed or not: the branch of a slice cannot give itself permission, and
+ * stopping counts in every folder at once.
+ */
+function home(model) {
+  const main = model.root ? paceFolder(model.root) : model.root;
+  return main === model.root ? model : loadProject(main);
+}
+
+/** The slices of a list as they are now, wherever each one is: joined, or in progress or closed in a folder of its own. */
+function everywhere(main, slices) {
+  const away = main.root ? slicesElsewhere(main.root) : new Map();
+  return slices.flatMap(({ id }) => {
+    const own = entryOf(main, id);
+    const there = away.get(id);
+    if (own?.data.status !== 'done' && ['in_progress', 'done'].includes(there?.status)) {
+      const model = loadProject(there.folder);
+      const entry = entryOf(model, id);
+      if (entry) return [{ ...entry, model, folder: there.folder }];
+    }
+    return own ? [{ ...own, model: main, ...(there?.status === 'prepared' ? { prepared: true } : {}) }] : [];
+  });
+}
+
+/** { main, last, list, all }: the last list, `list` when it is in force (not stopped, not past its date, something left), and its slices. */
+function standing(model, today = todayOf()) {
+  const none = { last: null, list: null, all: [] };
+  if (!model.autonomy) return none;
+  const main = home(model);
+  const last = main.autonomy?.data?.lists?.at?.(-1);
+  if (!last || last.stopped_on) return { ...none, main, last: last ?? null };
+  const all = everywhere(main, last.slices);
+  const over = String(last.until) < today || all.every((e) => ['done', 'dropped'].includes(e.data.status));
+  return { main, last, list: over ? null : last, all };
+}
+
+/** The list that is in force, or null. */
+export const listInForce = (model, today) => standing(model, today).list;
+/** The ids of the slices of the list in force, or null without one. */
+export function listed(model) {
+  const { list } = standing(model);
+  return list && new Set(list.slices.map((s) => s.id));
 }
 
 /** Why a slice cannot start without the person reading it alone, or null. `among`: the slices that are built before it. */
@@ -71,42 +115,63 @@ function notAlone(model, entry, among = []) {
 }
 
 /** The closed slices of the list that the person has not looked at. Saying "I will not look" is not looking. */
-const unseen = (model, list) => list.slices.map((x) => entryOf(model, x.id)?.data)
-  .filter((s) => s?.status === 'done' && s.approved_under === list.id && (!s.glanced_by || s.glance_skipped));
+const unseen = ({ last, all }) => all.filter(({ data: s }) => s.status === 'done' && s.approved_under === last.id && (!s.glanced_by || s.glance_skipped));
+const building = ({ all }) => all.filter((e) => e.data.status === 'in_progress').length;
 
 /** Why nothing of the list may start now, or null. */
-function stopped(model, list) {
-  if (list.held_on) return 'the person said that something is wrong';
-  const waiting = unseen(model, list);
-  const serious = waiting.flatMap((s) => (s.audit?.look_first ?? []).map((why) => `"${s.title}" was built and ${why}`));
+function stopped(at) {
+  if (at.list.held_on) return 'the person said that something is wrong';
+  const waiting = unseen(at);
+  const serious = waiting.flatMap(({ data: s }) => (s.audit?.look_first ?? []).map((why) => `"${s.title}" was built and ${why}`));
   if (serious.length) return serious.join('; ');
-  const under = list.slices.filter((x) => entryOf(model, x.id)?.data.status === 'in_progress').length;
-  if (list.stop_after && waiting.length + under >= list.stop_after) return waiting.length ? `${wait(waiting.length)} for the person to look` : 'another one is being built';
+  const under = building(at);
+  if (at.list.stop_after && waiting.length + under >= at.list.stop_after) return waiting.length ? `${wait(waiting.length)} for the person to look` : 'another one is being built';
   return null;
 }
 
-/** Whether `ppc start` may start this slice without another approval: { list } or { why }, with neither when no list has it. */
+/** How many more slices of the list may start before it stops. */
+export function room(model) {
+  const at = standing(model);
+  if (!at.list || stopped(at)) return 0;
+  return at.list.stop_after ? at.list.stop_after - unseen(at).length - building(at) : Infinity;
+}
+
+/** Whether `ppc start` may start this slice without another approval: { list }, or { why }, with `stopped` when it only waits for a look. Neither when no list has it. */
 export function covers(model, id, today) {
-  const list = listInForce(model, today);
-  const own = list?.slices.find((s) => s.id === id);
+  const at = standing(model, today);
+  const own = at.list?.slices.find((s) => s.id === id);
   const entry = entryOf(model, id);
   if (!own || !entry) return {};
-  if (paceFolder(model.root) !== model.root) return { why: 'a list works only in the main folder of the project for now' };
-  const why = (textOf(entry) !== own.text && 'its text changed after the person approved it') || notAlone(model, entry) || stopped(model, list);
-  return why ? { why } : { list };
+  const asked = (textOf(entry) !== own.text && 'its text changed after the person approved it') || notAlone(model, entry)
+    || (entry.data.blueprint_revision < at.main.blueprint?.data.revision && 'the design changed in the main folder after it was planned');
+  if (asked) return { why: asked };
+  const why = stopped(at);
+  return why ? { why, stopped: true } : { list: at.list };
+}
+
+/** The same for the folder of one slice: `next` when it starts there without asking, and the `main` folder when it waits for a look, which is given there. */
+export function situationOf(model, id) {
+  const now = situation(model);
+  if (!now || now.state === 'ended' || !standing(model).list?.slices.some((s) => s.id === id)) return null;
+  const { next: _, left_out: __, why: ___, ...rest } = now;
+  const s = entryOf(model, id).data;
+  if (s.status !== 'planned') return { ...rest, state: 'building' };
+  const { list, why, stopped: waits } = covers(model, id);
+  if (waits) return { ...rest, state: 'stopped', why, main: paceFolder(model.root) };
+  return { ...rest, state: 'building', ...(list ? { next: id } : { left_out: [{ id, title: s.title, why }] }) };
 }
 
 /** Where the list stands, for `ppc next` and `ppc delegate`: null when there is nothing to say. */
 export function situation(model, today = todayOf()) {
-  const last = model.autonomy?.data?.lists?.at?.(-1);
+  const at = standing(model, today);
+  const { main, last, all } = at;
   if (!last || last.stopped_on) return null;
-  const all = last.slices.map((x) => entryOf(model, x.id)).filter(Boolean);
   const done = all.filter((e) => e.data.status === 'done');
-  const waiting = unseen(model, last).map((s) => ({ id: s.id, title: s.title }));
-  const noted = undecided(model).filter((e) => e.settled_by_rule === last.id).map((e) => ({ id: e.id, title: e.title }));
+  const waiting = unseen(at).map(({ data: s, folder }) => ({ id: s.id, title: s.title, ...(folder ? { folder } : {}) }));
+  const noted = undecided(main).filter((e) => e.settled_by_rule === last.id).map((e) => ({ id: e.id, title: e.title }));
   const base = { id: last.id, done: done.length, total: last.slices.length, waiting, ...(noted.length ? { noted } : {}) };
   const written = count(noted.length, 'small debt');
-  if (!listInForce(model, today)) {
+  if (!at.list) {
     // said for a day, at the end: after that it is history
     const over = all.every((e) => ['done', 'dropped'].includes(e.data.status));
     const day = over ? done.map((e) => String(e.data.closed_on)).sort().at(-1) : String(last.until);
@@ -114,14 +179,14 @@ export function situation(model, today = todayOf()) {
     const built = over ? `The ${count(done.length, 'slice is', 'slices are')} built.` : `The date came with ${done.length} of ${last.slices.length} built.`;
     return { ...base, state: 'ended', line: `${built}${waiting.length ? ` ${wait(waiting.length)} for you to look.` : ''}${noted.length ? ` ${written} ${noted.length === 1 ? 'was' : 'were'} written down without asking you.` : ''} Nothing was deployed. From here on you are asked before each slice again.` };
   }
-  const why = stopped(model, last);
-  const under = all.some((e) => e.data.status === 'in_progress');
+  const why = stopped(at);
+  const under = building(at) > 0;
   const left_out = [];
   let next = null;
-  for (const e of all.filter((x) => x.data.status === 'planned')) {
+  for (const e of all.filter((x) => x.data.status === 'planned' && !x.prepared)) {
     const own = last.slices.find((x) => x.id === e.data.id);
-    const reason = textOf(e) !== own.text ? 'its text changed after the person approved it' : notAlone(model, e);
-    const later = (e.data.depends_on ?? []).some((d) => entryOf(model, d)?.data.status !== 'done' && last.slices.some((x) => x.id === d));
+    const reason = textOf(e) !== own.text ? 'its text changed after the person approved it' : notAlone(main, e);
+    const later = (e.data.depends_on ?? []).some((d) => entryOf(main, d)?.data.status !== 'done' && last.slices.some((x) => x.id === d));
     if (reason && !later) left_out.push({ id: e.data.id, title: e.data.title, why: reason });
     else if (!reason && !next) next = e.data.id;
   }
@@ -159,14 +224,15 @@ export function choose(model, ids = []) {
 /** Why no list can be handed over here at all, or null. */
 export function cannotHere(root, model) {
   if (paceFolder(root) !== root) return `it is done from the main folder of the project: ${paceFolder(root)}`;
-  if (readPace(root).pace === 'automatic') return 'this does not work with the automatic pace yet';
-  const list = listInForce(model);
-  return list ? `a list is already under way (${list.slices.filter((s) => entryOf(model, s.id)?.data.status === 'done').length} of ${list.slices.length} built). To end it: ppc delegate --off` : null;
+  const { list, all } = standing(model);
+  return list ? `a list is already under way (${all.filter((e) => e.data.status === 'done').length} of ${list.slices.length} built). To end it: ppc delegate --off` : null;
 }
 
 const titled = (items) => items.map((e, i) => `${i + 1}. ${e.data.title} (${e.data.id})`);
 
 function explain(model, go, out, { until }) {
+  const pace = model.root ? readPace(model.root) : {};
+  const automatic = pace.pace === 'automatic' ? pace : null;
   const noting = model.autonomy?.data?.small_debt !== false;
   const strict = go.filter((e) => WORK.includes(e.data.type) && modeOf(model.blueprint?.data, e.data) === 'strict');
   return [
@@ -178,6 +244,7 @@ function explain(model, go, out, { until }) {
     `Still asking you: design changes, new screens, size exceptions and ${noting ? 'debt that matters or is about security' : 'all debt'}.${strict.length ? ` And you still approve the tests of ${strict.length === go.length ? 'each one' : strict.map((e) => e.data.id).join(', ')} before its code is written.` : ''}`,
     'It also stops for you to look when one is closed with new dependencies, failing tests, console errors or debt that matters.',
     `Never: deploy, or merge a pull request.${['request', 'squash'].includes(howJoined(model.standards?.data?.standards)) ? ' This project joins each slice with one, so it also waits for you to merge each.' : ''}`,
+    ...(automatic ? [`This project launches the chats by itself: up to ${count(automatic.chats ?? CHATS, 'chat')} at once, and ${automatic.cost ? `a run spends ${automatic.cost} USD at most` : 'you are asked how much a run may spend before the first one'}. Each slice is joined on this machine when its tests pass.`] : []),
     'The risk: if the first one is wrong, the next ones can be built on top before you see it. That is why you choose how often it stops.',
     `It ends when all are closed, or after ${until}. To stop before, say "stop".`,
   ].join('\n');
@@ -223,11 +290,13 @@ export function askList(root, model, ids, { stopAfter, days = DAYS } = {}) {
 export function askStop(model) {
   const now = situation(model);
   if (now?.state !== 'stopped') return null;
-  const list = listInForce(model);
-  const shown = unseen(model, list);
+  const at = standing(model);
+  const list = at.list;
+  const found = unseen(at);
+  const shown = found.map((e) => e.data);
   const what = shown.map((s) => `${s.title} (${s.id})`).join('; ');
   return {
-    explain: shown.length ? shown.flatMap((s) => [`${s.title} (${s.id})`, ...lookAt(model, s).map((l) => `  - ${l}`), '']).join('\n').trimEnd() : 'You have looked at all that is built.',
+    explain: shown.length ? found.flatMap(({ data: s, model: where, folder }) => [`${s.title} (${s.id})${folder ? `, not joined yet: it is in ${folder}` : ''}`, ...lookAt(where, s).map((l) => `  - ${l}`), '']).join('\n').trimEnd() : 'You have looked at all that is built.',
     questions: [{
       question: list.held_on
         ? `You said that something is wrong, so nothing more is built.${what ? ` Not looked at yet: ${what}.` : ''} Go on with the rest?`

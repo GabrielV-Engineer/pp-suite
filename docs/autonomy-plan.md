@@ -151,7 +151,7 @@ One function answers for a single folder, for the chat of each folder and for th
 - What is serious at a close (new dependencies, failing tests, console errors, debt of medium or high cost) stops the list instead of asking inside the close. The
   slice is closed, and nothing is built on it until the person looks.
 - **Paths marked as sensitive are not there.** The design has no field that marks them. A slice that should not go this way is left out of the list.
-- The hash of the text is checked when a slice starts. `ppc check-git` does not check yet that the list was on the main branch: that comes with several folders.
+- The hash of the text is checked when a slice starts. `ppc check-git` does not check that the list was on the main branch.
 - With a pull request for each slice, it waits for the person to merge each one, so there is little to gain. The explanation says it.
 
 ### What AUT-02 does
@@ -167,6 +167,17 @@ Checked on the history of the same two projects, over all their debt and not onl
 had its cost raised or became a matter of security later, and 5 were accepted or dropped in the end, which the question at the end still lets the person do. It is not a
 proof: the cost is the agent's word, and a person had read each of those entries.
 
+### What AUT-03 does
+
+- `ppc start` in the folder of a slice reads the list of the main folder, and counts what is being built and what nobody looked at in every folder, joined or not.
+  Starts go one at a time: a second chat waits for its turn, up to 20 seconds. A lock left by a program that died is taken over.
+- "Stop" and "something is wrong" work from the chat of any slice. What lets more start (going on, another list) is answered in the main folder.
+- A look at a slice that is not joined yet is recorded in its own folder. `ppc parallel run` commits it; elsewhere `ppc` says where to.
+- `ppc parallel` offers the slices of the list first, and no more than the stop leaves room for. In the automatic pace, while a list is in force only its slices
+  and the ones already approved are taken, so nothing else is asked. It does not launch a chat for a slice that could not start.
+- The stop comes once in `ppc ask inbox --all`, when what was under way is joined, and the slices that wait for it are not asked one by one.
+- `ppc parallel finish` refuses a branch that changes `.sddpp/autonomy.yaml`. With pull requests that is for whoever reviews.
+
 ## Status
 
 | Id | What | Goes on if | State |
@@ -174,7 +185,7 @@ proof: the cost is the agent's word, and a person had read each of those entries
 | AUT-00 | This page, the texts and the measurement | The owner approves the texts, and finds the saving worth it | done |
 | AUT-01 | `ppc delegate` in one folder: explanation, question, line of state, stop, end, preferences and guard | It holds against an agent that tries to get round it, and in the pressure tests | built; the pressure tests are pending |
 | AUT-02 | Low debt written down, and one question for all of it at the end | The replay finds none that should have been asked | built with tests; not tried in a real session |
-| AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | pending |
+| AUT-03 | Several folders: coordinator, lock and one count | Tests of two at once, and one trial with real chats at an agreed cost | built with tests and a stand-in for the chats; the trial is pending |
 
 **Left out:** rules that work outside a list, and slices that start without anybody having read them. The second needs tests the building agent cannot
 see first.

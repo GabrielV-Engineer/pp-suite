@@ -18,7 +18,7 @@ import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRol
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
-import { askSmallDebt, offerFor } from './autonomy.mjs';
+import { askSmallDebt, askStop, offerFor } from './autonomy.mjs';
 import { ownPractices } from './practices.mjs';
 import { ASKED, PRODUCTION_COMMANDS, productionProblem, splitCommands, mayBeNotNeeded, BY_ID, CUSTOM, TRIGGERS, recommend, renderStandards, describeAnswer, projectFacts, standardsFor, triggerFired } from './standards.mjs';
 import { secretProblem } from './scan.mjs';
@@ -682,6 +682,7 @@ function askCodeScanner(model, name) {
 
 function questionFor(model, id, { codeScanner, mutation, noMeasure, redFiles, budgetReason, mutationReason, testsReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
+  if (id === 'delegate') return askStop(model);
   if (id === 'small-debt') return askSmallDebt(model);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });

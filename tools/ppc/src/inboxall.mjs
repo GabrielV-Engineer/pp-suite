@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { AUDIT_INPUT, askFor, redCommitFiles } from './decisions.mjs';
+import { covers, situation } from './autonomy.mjs';
 import { currentBranch, headSha } from './gitcheck.mjs';
 import { git } from './gitmeasure.mjs';
 import { INBOX_PANEL } from './inbox.mjs';
@@ -21,7 +22,7 @@ import { folderRecord, otherWorktrees, slicesElsewhere } from './worktrees.mjs';
 export const shortHead = (root) => headSha(root)?.slice(0, 12);
 
 // what holds a chat up first, then what lets one start, then what a close leaves, then what only waits for a look
-const ORDER = ['red', 'left', 'paused', 'slice', 'change', 'reread', 'screen', 'debt'];
+const ORDER = ['red', 'left', 'paused', 'delegate', 'slice', 'change', 'reread', 'screen', 'debt'];
 function rank({ decision: d, model }) {
   const by = d.type === 'change' && model.changeRequests.find((c) => c.data.id === d.id)?.data.raised_by;
   const type = by && model.slices.some((s) => s.data.id === by && s.data.status === 'in_progress') ? 'paused' : d.type;
@@ -66,10 +67,16 @@ export function sliceOf(folder, model) {
 /** What waits in every folder of the project: { folder, slice, decision, what }, in the order it is asked. */
 export function gather(root) {
   const main = paceFolder(root);
-  const here = stepsIn(main);
+  const here = stepsIn(main, (model) => {
+    const delegated = situation(model);
+    return delegated ? { delegated } : {};
+  });
   if (!here) return [];
   const inMain = new Set(here.model.debt.flatMap((d) => d.data.entries).map((e) => e.id)); // decided there or waiting there, it is not asked here
-  const found = [...here.items, ...inboxOf(here.next)].map((a) => ({ folder: main, decision: a.decision, what: a.what, model: here.model }));
+  // while a list is being built, another slice is not one more question; one of the list that has to be asked about is
+  const list = here.next.delegated;
+  const quiet = ({ decision: d }) => list?.state === 'building' && d.type === 'slice' && !list.left_out?.some((x) => x.id === d.id);
+  const found = [...here.items.filter((a) => !quiet(a)), ...inboxOf(here.next)].map((a) => ({ folder: main, decision: a.decision, what: a.what, model: here.model }));
   const folders = [...new Set([resolve(root), ...otherWorktrees(root).map((w) => w.folder)])].filter((f) => f !== main);
   for (const folder of folders) {
     let there;
@@ -89,7 +96,9 @@ export function gather(root) {
     const chat = red >= 0 ? lastChat(main, slice) : null;
     if (chat?.working) own.splice(red, 1); // more tests may come
     else if (chat && chat.how !== 'done') own[red] = { ...own[red], what: `${own[red].what}. ${UNFINISHED}`, note: UNFINISHED };
-    if (slice.status === 'planned' && !there.errors.length) own.push({ decision: { type: 'slice', id }, what: `Read ${id} "${slice.title}" and approve it to start` });
+    // one of a list the person handed over starts by itself, now or once they look; it is asked only when the list does not cover it
+    const free = slice.status === 'planned' ? covers(there.model, id) : {};
+    if (slice.status === 'planned' && !there.errors.length && !free.list && !free.stopped) own.push({ decision: { type: 'slice', id }, what: `Read ${id} "${slice.title}" and approve it to start${free.why ? ` (it was in your list, but ${free.why})` : ''}` });
     const left = leftIn(folder, there.model);
     if (left) own.push({ decision: { type: 'left', id: left.id }, options: left.options, what: `Its chat asks: ${askFor(there.model, left.id, left.options).questions[0].question}` });
     found.push(...own.map((a) => ({ folder, slice: id, decision: a.decision, what: a.what, note: a.note, options: a.options, model: there.model })));
@@ -129,7 +138,7 @@ export function askAll(root) {
     if (questions.length + asked.questions.length > INBOX_PANEL) continue;
     const at = folderArg(root, folder);
     questions.push(...asked.questions.map((q) => ({ ...forFolder(q, root, folder), header: name(decision).slice(0, 12) })));
-    read.push(`ppc show ${name(decision)}${at}`);
+    if (decision.type !== 'smalldebt') read.push(`ppc ${decision.type === 'delegate' ? 'ask' : 'show'} ${name(decision)}${at}`);
   }
   return questions.length ? { questions, remaining: askable - questions.length, read } : null;
 }

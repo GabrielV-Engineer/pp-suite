@@ -3,9 +3,10 @@
 
 import { constants, copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, posix } from 'node:path';
-import { bornAt, isAlive } from './chats.mjs';
 import { folderArg } from './inboxall.mjs';
+import { AUTONOMY_FILE } from './autonomy.mjs';
 import { loadProject } from './load.mjs';
+import { lock } from './lock.mjs';
 import { git } from './gitmeasure.mjs';
 import { changedSinceApproval, checkGit, currentBranch, headSha } from './gitcheck.mjs';
 import { LifecycleError } from './lifecycle.mjs';
@@ -46,30 +47,6 @@ export const loose = (folder) => nul(git(folder, ['status', '--porcelain', '-z',
 
 const statusOf = (model, id) => model.slices.find((s) => s.data.id === id)?.data;
 
-/** One program at a time in a repository, for each name. A lock whose process is gone was left by a kill. `busy` says who has it. */
-export function lock(root, name, busy) {
-  const dir = join(git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'sddpp');
-  const path = join(dir, `${name}.lock`);
-  mkdirSync(dir, { recursive: true });
-  const take = () => writeFileSync(path, `${process.pid} ${bornAt(process.pid)}`, { flag: 'wx' });
-  try {
-    take();
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    const [number, ...born] = readFileSync(path, 'utf8').split(' ');
-    const pid = Number(number);
-    if (!(pid > 0) || isAlive({ pid, born: born.join(' ') })) // no number in it: another one is writing it now
-      fail(`${busy(pid || 'unknown')}. If none is, remove ${path}`);
-    rmSync(path, { force: true });
-    try {
-      take();
-    } catch {
-      fail(busy('unknown'));
-    }
-  }
-  return () => rmSync(path, { force: true });
-}
-
 /** The slice's folder: on its branch, or the one `ppc` noted for it (its HEAD is loose while a join is being tested). */
 function folderOf(root, id) {
   const places = otherWorktrees(root).filter((w) => !w.main && existsSync(w.folder));
@@ -82,7 +59,7 @@ function mainReady(root, branch) {
   const model = loadProject(root);
   const open = model.slices.find((s) => s.data.status === 'in_progress');
   if (open) fail(`${open.data.id} is in progress in this folder; finish it first`);
-  const dirty = loose(root).filter((p) => !p.endsWith(PACE_FILE)); // the pace is read here whether it is committed or not
+  const dirty = loose(root).filter((p) => !p.endsWith(PACE_FILE) && !p.endsWith(AUTONOMY_FILE)); // both are read here whether they are committed or not
   if (dirty.length) fail(`this folder has changes git has not got; commit them or take them away first:\n  ${some(dirty)}`);
   return model;
 }
@@ -259,6 +236,9 @@ export function finishFolder(root, ids, { keepFolder = false } = {}) {
       if (how === 'custom') fail(`this project has its own rule for git, so ppc does not join ${sliceBranch(id)}: ${customGit(mine.standards.data.standards)}. Join it as that says. ${after}`);
       if (!setting.test) fail('nobody has said which command runs all the tests, and nothing is joined without them. The person decides once: ppc ask test --command "<command>"');
       const base = headSha(root);
+      if (nul(git(place.folder, ['diff', '--name-only', '-z', `${base}...${sliceBranch(id)}`, '--', AUTONOMY_FILE])).length) {
+        fail(`the branch of ${id} changes ${AUTONOMY_FILE}, which says what starts without asking the person and is changed only in ${root}. Leave it as it is in ${branch}, in ${place.folder} (git checkout ${branch} -- ${AUTONOMY_FILE}), commit, and run this again`);
+      }
       writeFolderRecord(place.folder, { slice: id, ...folderRecord(place.folder), joining: true });
       try {
         const made = mergeCommit(place, slice, base, branch);
