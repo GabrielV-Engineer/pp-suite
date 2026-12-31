@@ -57,6 +57,8 @@ Sizes are guesses: S under about 60 production lines, M under about 200, L more.
 | PAR-35 | necessary | The skills say that the person can reopen the red phase, and no command does it: a wrong approved test, or a test file that another closed slice changed too, leaves a strict slice with no way to close, in any pace | Reproduced with tests on 2026-12-30: `C06` refuses the second slice | `ppc change-tests`: [below](#par-35-the-tests-have-to-change) | M | — | done | [#94](https://github.com/GabrielV-Engineer/pp-suite/pull/94) |
 | PAR-36 | improvement | The automatic pace leaves strict slices to the person | Read in the code | The coordinator launches the red and the green chats, with the approval between them: [below](#par-36-strict-slices-in-the-automatic-pace) | M | PAR-35 | done | [#95](https://github.com/GabrielV-Engineer/pp-suite/pull/95) |
 | PAR-37 | necessary | Nothing says that strict slices side by side work with real chats | — | A trial in a throwaway project: [below](#par-37-strict-slices-with-real-chats) | S, no product code | PAR-36 | done; its fixes are tried only with the stand-in | |
+| PAR-38 | necessary before strict slices go by pull request | A strict slice joined by hand or by pull request does not pass the check of `ppc parallel finish`: its approved tests can change after the close and nothing says so | PAR-37, and tests that failed first | `C17` in `ppc check-git`: [below](#par-38-strict-slices-joined-by-hand-or-by-pull-request) | S | PAR-37 | built; not seen in a real pull request | |
+| PAR-39 | improvement | What PAR-38 leaves out | Read in the code, all but one **not reproduced** | The list at the end of [PAR-38](#par-38-strict-slices-joined-by-hand-or-by-pull-request) | S each | PAR-38 | pending | |
 | PAR-20 | not now | Teams: roles, reserving a slice between clones, ids that do not collide between clones, a board | Spike, question 9 | See [Not now](#not-now) | L | — | pending | |
 | PAR-21 | not now | One file per debt entry | None beyond PAR-03 | See [Not now](#not-now) | L | — | pending | |
 | PAR-22 | not now, except ports and databases, which are in PAR-10 | Shared ports or local databases, a shared `git stash`, planning in two chats, two chats in one folder | **Assumptions, not tested** | See [Not now](#not-now) | — | — | pending | |
@@ -575,13 +577,38 @@ Four faults, none of them covered by the tests with the stand-in. Fixed, each wi
 - **Approved tests could change after the close.** The merge that settles a conflict is in no audit, so `check-git` did not see it, and `ppc ask --change-tests`
   refused a closed slice. Now `ppc parallel finish` and the coordinator compare the tests that would be joined with the approved ones. When they differ,
   or conflict, the person is asked to reopen the slice, which goes back to red, is approved again and closes once more. That is about two more chats. A slice
-  joined by hand or by pull request is not covered.
+  joined by hand or by pull request was not covered until [PAR-38](#par-38-strict-slices-joined-by-hand-or-by-pull-request).
 - **That merge then held up SL-004**, which had not touched the file: `C06` found an edit that belonged to nobody. A merge that was in when the person approved
   the tests of another strict slice is now that slice's. One settled by a light slice still is not, and the strict one has to be approved again.
 - **Approving the tests did not let a slice go on** when its last chat had ended with a question: it needed `--retry`.
 - **A decision already asked was not named** the second time: it only said that nothing went on without the person.
 
 **Not tried:** a person answering in the panel, slices of real size, and a project with a remote.
+
+### PAR-38: strict slices joined by hand or by pull request
+
+`ppc check-git`, which the project's CI runs, reads a closed strict slice from its close to the main branch. `C17` fires when a merge settled by hand, or a
+commit no slice answers for, changed the tests the person approved for it.
+
+- **An error while the slice is not in the main branch**: in its own branch, and in the merge a pull request is tested in. The message has the command that puts it
+  to the person, and approving the result settles it.
+- **A warning once it is there**, because nothing can be reopened then and an error would stop every other slice. It goes when that file changes again.
+- **What git merges alone is left out.** `git merge-tree` says what git would have done; only a different result, or a conflict, was somebody's decision. So a pull
+  request that passed does not fail because another one went in before it.
+- Nothing changes for light slices, nor for one chat that builds on the main branch.
+
+`ppc parallel finish` stays stricter: it also asks when git merged the approved test file alone. It now asks too when a conflict was settled by keeping this slice's
+side whole, which it let through.
+
+**Not tried:** a real pull request on GitHub or GitLab. The tests build in a local clone what their CI checks out.
+
+**Left for later (PAR-39)**, each small. Only the last was reproduced:
+
+- A conflict settled **before** the close that keeps this slice's side whole drops the other slice's tests, and `C06` sees the approved ones untouched.
+- A merge settled by a **light** slice can still make a strict one need another approval.
+- After a **squash** the branch is not in the history: only the check of the pull request can see it.
+- A fast-forward of the main branch is seen only while the slice's branch exists.
+- After a fast-forward, a slice joined earlier can be named in the warning as well.
 
 ### Decisions of the owner on the three paces
 
@@ -667,3 +694,4 @@ a worktree runs the main folder's hooks follows from Claude Code's [worktree pag
 | 2026-12-30 | The fixes merged (#82). A second trial with them: five slices in the assisted and automatic paces, 2.08 USD, no new fault |
 | 2026-12-30 | The owner asked for strict slices side by side. PAR-35 to PAR-37 planned. PAR-35 built, tests first. Not seen in a real session |
 | 2026-12-31 | PAR-36 built, tests first, with a stand-in for `claude`. No real chat launched |
+| 2026-12-31 | PAR-38 built, tests first: `C17`. What it leaves out is PAR-39. Not seen in a real pull request |
