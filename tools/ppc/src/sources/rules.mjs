@@ -5,6 +5,13 @@ const firing = (a) => /^(firing|alerting|recovering)\b/i.test(a?.state ?? '');
 /** It fires because there was nothing to measure, and not for what it measures. Grafana gives such a rule as healthy. */
 const noData = (a) => /\((nodata|error)/i.test(a.state) || /^Datasource(NoData|Error)$/.test(a.labels?.alertname ?? '');
 
+/** `5.454545454545454e-02` is 0.0545 for a person. What is not a plain number stays as it came. */
+const readable = (x) => {
+  const n = Number(x);
+  if (!x || !Number.isFinite(n)) return x;
+  return String(Math.abs(n) >= 1000 ? Math.round(n) : Number(n.toPrecision(3)));
+};
+
 /** One rule is one signal, however many series fire: their labels can change from day to day, and each change would look like a new incident. */
 export function readRules(groups, { source, refOf, now, filtered = false }) {
   const blind = [];
@@ -32,7 +39,7 @@ export function readRules(groups, { source, refOf, now, filtered = false }) {
       const measured = active.filter((a) => !noData(a));
       if (!measured.length && ['nodata', 'error', 'err'].includes(r.health)) continue; // told above
       const series = measured.length ? measured : active;
-      const value = active.length && !measured.length ? 'no data' : series.length === 1 ? oneLine(series[0].value, 60) : null;
+      const value = active.length && !measured.length ? 'no data' : series.length === 1 ? readable(oneLine(series[0].value, 60)) : null;
       list.push(signal({
         ref: oneLine(refOf(r, group, name), 300), kind: 'alert', source, source_state: 'firing', title: name, series: series.length || null, value, severity: oneLine(r.labels?.severity, 40),
         first_seen: earliest(series.map((a) => day(a.activeAt))), last_seen: new Date(now).toISOString(), url: link(r.annotations?.dashboard_url), runbook: link(r.annotations?.runbook_url),

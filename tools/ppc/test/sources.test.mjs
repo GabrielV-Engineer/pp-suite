@@ -275,3 +275,8 @@ test('several tools: the same ref from two of them is told, and shown once', (t)
   assert.equal(found.entries.length, 1);
   assert.match(found.blind.join('\n'), /same ref/);
 });
+
+test('prometheus: the value of an alert is written so that a person can read it', () => {
+  const at = (value) => read(prom(promRule({ alerts: [{ labels: {}, state: 'firing', activeAt: SINCE, value }] }))).list[0].value;
+  assert.deepEqual(['5.454545454545454e-02', '3e+00', '1234567.8', '1e-09', '+Inf'].map(at), ['0.0545', '3', '1234568', '1e-9', '+Inf']);
+});
