@@ -38,7 +38,7 @@ flowchart TB
 |---|---|
 | `.architect/` | The design. It is empty until step 3 |
 | `.sddpp/` | Slices, debt, design changes, rules and practices |
-| `.claude/` | The `/pp` commands and the hooks |
+| `.claude/` | The `/pp` commands, the hooks, and a setting that keeps Claude Code from signing the commits as co-author |
 | `.specify/` | Spec Kit, which installs the extensions and runs most of the hooks |
 | A block in `CLAUDE.md` | The project's rules, which every session reads. It is written after the design exists |
 

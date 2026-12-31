@@ -5,7 +5,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rm
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, withoutAttribution, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
 import { CLI } from './helpers.mjs';
@@ -29,7 +29,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
       }
       writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}.specify/**/__pycache__/\n`);
       writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
-      writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(''));
+      writeFileSync(join(dir, '.claude/settings.json'), withoutAttribution(withCompactHook('')));
     }
     spawnSync('git', ['add', '-A'], { cwd: dir });
     spawnSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir });
@@ -153,7 +153,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -348,7 +348,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -724,6 +724,36 @@ test('apply: the compaction hook is merged when it runs, so the hooks Spec Kit w
   const text = readFileSync(join(fresh, '.claude/settings.json'), 'utf8');
   assert.deepEqual(JSON.parse(text).hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
   assert.equal(compactEntries(text).length, 1);
+});
+
+// ── no commit says it was written with Claude: Claude Code adds that line unless the project's settings leave it empty ─────
+test('withoutAttribution leaves the commit line empty and keeps everything else, once', () => {
+  const once = withoutAttribution(JSON.stringify({ ...SPECKIT_SETTINGS, attribution: { pr: 'ours' } }));
+  const data = JSON.parse(once);
+  assert.deepEqual(data.attribution, { commit: '', sessionUrl: false, pr: 'ours' });
+  assert.deepEqual(data.hooks, SPECKIT_SETTINGS.hooks);
+  assert.deepEqual(data.permissions, SPECKIT_SETTINGS.permissions);
+  assert.equal(withoutAttribution(once), once, 'a second run changes nothing');
+  assert.equal(JSON.parse(withoutAttribution('')).attribution.commit, '', 'no settings file yet');
+});
+
+test('withoutAttribution leaves a text the project chose, and refuses settings that are not JSON', () => {
+  const chosen = JSON.stringify({ attribution: { commit: 'Made by us' } });
+  assert.equal(withoutAttribution(chosen), chosen);
+  fails(() => withoutAttribution('{ "attribution": '), /settings\.json.*not valid JSON/);
+});
+
+test('apply: a project already set up gets the setting, committed ones included, and the hooks written before it stay', (t) => {
+  const dir = project(t, { specify: true });
+  writeFileSync(join(dir, '.claude/settings.json'), withCompactHook(JSON.stringify(SPECKIT_SETTINGS)));
+  spawnSync('git', ['commit', '-qam', 'settings'], { cwd: dir });
+  assert.equal(check(plan(dir, env(machine(installed))), 'no-attribution').status, 'missing');
+  apply(dir, env(machine(installed)), { run: () => ({ status: 0, stderr: '' }) });
+  const text = readFileSync(join(dir, '.claude/settings.json'), 'utf8');
+  assert.equal(JSON.parse(text).attribution.commit, '');
+  assert.deepEqual(JSON.parse(text).hooks.SessionStart, SPECKIT_SETTINGS.hooks.SessionStart);
+  assert.equal(compactEntries(text).length, 1);
+  assert.equal(check(plan(dir, env(machine(installed))), 'no-attribution').status, 'ok');
 });
 
 // ── the CI workflow (layer 7): written once when the CI standard is github, never overwritten ─────
