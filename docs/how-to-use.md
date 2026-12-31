@@ -452,6 +452,21 @@ locked.
 **What happens.** Two or three chats work at the same time, each in its own folder. You create the folders and join the work; pp-suite
 keeps two chats from building the same slice. If one slice at a time is enough for you, skip this step.
 
+**Or let pp-suite do part of it.** Ask the chat to change the pace with `ppc ask pace`, and choose in the question panel:
+
+| Pace | pp-suite | You |
+|---|---|---|
+| **Manual** (the default) | Keeps two chats from building the same slice | Make the folders, open the chats, join the work and decide |
+| **Assisted** | Also proposes the slices, makes the folders and joins what is closed | Open the chats and decide |
+| **Automatic** | Also launches the chats | Decide |
+
+The automatic pace asks how much a run may spend, and launches nothing without that figure. It works with light slices only. When a slice
+conflicts, fails or asks something, its folder stays, you get the reason, and the others go on. Nothing is pushed. To stop it, say so, or
+run `ppc parallel stop`. In [two trials](parallel-plan.md#par-34-the-final-trial) with very small slices, a chat cost between 0.19 and 0.41
+USD; expect more with real ones.
+
+The rest of this step is the manual pace.
+
 **What you do.** Choose slices that touch different parts, and commit what is pending: a new folder starts from a commit. Start with
 two, because every chat stops to ask you things. `ppc next` lists what is ready.
 
