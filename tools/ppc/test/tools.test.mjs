@@ -152,8 +152,9 @@ test('roles apply by what a slice touches: component kinds, screens, and an adop
   for (const r of ROLES) assert.ok(r.id && r.title && r.why && typeof r.applies === 'function', r.id);
 });
 
-test('a known tool: only lean-code names one, pinned, and it is a tool the contract accepts', () => {
-  assert.deepEqual(ROLES.filter((r) => r.known).map((r) => r.id), ['lean-code']);
+test('a known tool: two roles name one, pinned, and it is a tool the contract accepts', () => {
+  assert.deepEqual(ROLES.filter((r) => r.known).map((r) => r.id), ['security-review', 'lean-code']);
+  for (const { known: k } of ROLES.filter((r) => r.known)) toolFromFlags({ adopt: k.name, kind: k.kind, source: k.source, pinned: k.pinned }, (m) => assert.fail(m));
   const { known } = ROLES.find((r) => r.id === 'lean-code');
   assert.deepEqual(known, { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0', install: ['/plugin marketplace add DietrichGebert/ponytail', '/plugin install ponytail@ponytail'] });
   assert.deepEqual(toolFromFlags({ adopt: known.name, kind: known.kind, source: known.source, pinned: known.pinned }, (m) => assert.fail(m)), { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0' });

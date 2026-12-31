@@ -34,6 +34,13 @@ export function resolve(root, sha) {
   }
 }
 
+/** The slice's commits, oldest first: its audit's once it is closed, otherwise those whose subject is `type(<id>)`. */
+export function sliceCommits(root, slice) {
+  if (slice.audit?.commits?.length) return slice.audit.commits.map((c) => String(c.sha));
+  const own = new RegExp(`^\\w+\\(${slice.id}\\)`);
+  return git(root, ['log', '--reverse', '--format=%H %s']).split('\n').filter((l) => own.test(l.slice(l.indexOf(' ') + 1))).map((l) => l.slice(0, l.indexOf(' ')));
+}
+
 /** Hand-written files a commit changed, with changed-line counts. Renames count as delete plus add; binaries as 0. */
 export function changes(root, full, generated = []) {
   const raw = git(root, ['diff-tree', '--no-commit-id', '--numstat', '-r', '--root', '--no-renames', '-z', full]);

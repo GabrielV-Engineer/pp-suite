@@ -42,6 +42,12 @@ export const ROLES = [
     for: 'a reviewer that reads the changed code for security flaws before the slice closes',
     why: 'the security standard is adopted and it touches a backend or a database',
     applies: (f) => adopted(f.standards, 'security') && (f.kinds.has('backend') || f.kinds.has('database')),
+    // read by pp-suite at this version (plugins/security-guidance at c9308d8); docs/tools.md says what it sends and installs. It works through
+    // its own hooks and brings no skill, so the record of what a slice used cannot see it (`hooksOnly`).
+    known: {
+      name: 'security-guidance', kind: 'plugin', source: 'anthropics/claude-plugins-official', pinned: '2.0.27', install: ['/plugin install security-guidance@claude-plugins-official'], hooksOnly: true,
+      about: 'It works by itself while Claude writes: it warns and does not block, and it asks a model to read the changes after each turn and at each commit, which uses extra tokens.',
+    },
   },
   {
     id: 'db-inspect',

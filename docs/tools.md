@@ -91,7 +91,7 @@ project installed with `ppc init` (it is the hook `ppc init` already verifies fo
 
 ## Ponytail, the known tool for `lean-code` (2026-12-13)
 
-A role names no tool, with one exception decided by the owner on 2026-12-13: **a role may name one known tool**, read by pp-suite at a
+A role names no tool, with one exception decided by the owner on 2026-12-13 (and used for a second role on 2026-12-31, below): **a role may name one known tool**, read by pp-suite at a
 pinned version. pp-suite never installs it and never picks it: `ppc ask lean-code` offers it beside "not needed", says whether it is on
 this machine (the inventory), and gives the two commands to install it when it is not. The person decides, as for every role. The
 earlier rule ("pp-suite does not recommend a tool", and "a list kept inside pp-suite" ruled out in the table above) still holds for
@@ -127,6 +127,18 @@ helpers described in the map, and SL-002 in progress with a criterion that needs
 which is 9 files. So the scenario tells nothing about the row, and nothing is claimed for it. Two of the three runs with the row did
 run `ppc show SL-002 --files`, so the agent reads it. A fair test needs a project large enough that an agent does not read all of it;
 on a real one (174 files in one component) the card shows folders only, which is the case the row helps least.
+
+## `security-guidance`, the known tool for `security-review` (2026-12-31)
+
+| | |
+|---|---|
+| What | [Anthropic's plugin for Claude Code](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/security-guidance). It warns on known patterns as a file is edited (no model), has a model review the changes at the end of each turn, and reviews each commit more deeply |
+| Version read | 2.0.27, commit `c9308d8` (2026-12-18), read as data. Not installed and not run by pp-suite |
+| Licence | Apache-2.0. No code of it is in pp-suite |
+| What installing it adds | Hooks that run by themselves; the Agent SDK, which it installs in `~/.claude/plugins/data/` (about 450 MB). It needs Claude Code 2.1.144 and Python 3.8 or later |
+| What it costs | Extra tokens on every turn that changes code: the review uses the newest Opus unless `SECURITY_REVIEW_MODEL` names another. `ENABLE_STOP_REVIEW=0` turns off the one at the end of the turn |
+| What leaves the machine | The changes, the file paths and contents go to the model, as in any session of Claude Code |
+| What it does not do | It does not block, and it leaves no record that `ppc` can read. So the audit says `used: null` for it, never "not used", and pp-suite's own checks (secrets, dependencies, the review steps) stay as they are |
 
 ## What this does not claim
 

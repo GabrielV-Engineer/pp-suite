@@ -31,6 +31,10 @@ constitution, the slice cards, the build and the audit). See `docs/standards.md`
   saying yes, because the audit of every slice will run it). Offer a list of tools the agent may use to look at or measure what was
   built, chosen from the kinds of component in the design, and ask it with `ppc ask experience --tools "<a,b>"`. Every name is
   **your suggestion, not verified by pp-suite**: say what each is and where it comes from. Both are optional; "none" is an answer.
+- **Security may also turn on a scanner of the code.** Trivy needs no question: `ppc init` writes its workflow when the project has images,
+  Terraform or Kubernetes in files. Semgrep looks at the project's own code, and only a person turns it on: offer it when `security` is `strict`,
+  or when they ask, with `ppc ask security --code-scanner semgrep`. Say that it adds minutes of CI to each push, that it is wrong at times, and
+  that it never stops anything: `/pp-audit` puts what is new to them. After a yes, `ppc init --apply --update` writes `pp-semgrep.yml`.
 - **Code review runs Claude Code's own commands, and they cost tokens on every slice.** `light` runs `/code-review` at its low
   level before a feature or fix slice closes; `full` adds `/simplify` before the audit, which changes code. Say that cost
   when you recommend one; `none` is a fine answer for a small project whose tests are its review.

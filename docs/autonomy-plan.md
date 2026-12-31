@@ -147,6 +147,7 @@ One function answers for a single folder, for the chat of each folder and for th
 ### What AUT-01 does differently
 
 - There is no `ppc settle`. `ppc next` names the next slice of the list and `ppc start` starts it if the list covers it, so the agent has nothing to choose.
+- A slice planned as high risk never goes in a list: the person approves it alone, and chooses the cycle it follows.
 - What is serious at a close (new dependencies, failing tests, console errors, debt of medium or high cost) stops the list instead of asking inside the close. The
   slice is closed, and nothing is built on it until the person looks.
 - **Paths marked as sensitive are not there.** The design has no field that marks them. A slice that should not go this way is left out of the list.

@@ -31,6 +31,13 @@ test('a slice planned before a design change is asked, since nobody said that it
   p.no(/still fits/, 'start', 'SL-003');
 });
 
+test('a high-risk slice is always asked, since the person chooses its cycle', (t) => {
+  const p = free(t);
+  p.edit('SL-003', /^status: planned$/m, 'status: planned\nrisk: { of: [money], reason: A card charged twice }');
+  assert.match(p.ask(...ALL).explain, /Not these:[\s\S]*SL-003[^\n]*high risk/);
+  p.no(/high risk/, 'delegate', ...ALL, '--no-stop', '--by', 'Owner');
+});
+
 test('debt that matters where a slice works is asked with it', (t) => {
   const p = free(t);
   p.hand();
