@@ -354,13 +354,13 @@ test('mutate: the files come from --files or from the audit of a finished slice'
   assert.deepEqual(seen, [['src/health.js'], ['src/other.js']]);
 });
 
-test('mutate: refuses without files, with both options, or for a slice that has no audit', (t) => {
+test('mutate: refuses without files, with both options, or for a slice that has no commits', (t) => {
   const { dir } = repo(t);
   const never = () => assert.fail('must not run');
   fails(() => mutate(dir, {}, never), /--files <a,b> or --slice/);
   fails(() => mutate(dir, { files: ['a.js'], slice: 'SL-001' }, never), /not both/);
   fails(() => mutate(dir, { slice: 'SL-999' }, never), /unknown slice/);
-  fails(() => mutate(dir, { slice: 'SL-001' }, never), /no audit/);
+  fails(() => mutate(dir, { slice: 'SL-001' }, never), /no commits yet/);
 });
 
 test('finish ignores contract bookkeeping when it measures the diff', (t) => {

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { lookAt } from './glance.mjs';
 import { loadProject } from './load.mjs';
 import { CHATS, paceFolder, readPace } from './pace.mjs';
-import { modeOf, payProblem, redrawFirst, screenApproved } from './policy.mjs';
+import { modeOf, payProblem, redrawFirst, riskOf, screenApproved } from './policy.mjs';
 import { howJoined } from './standards.mjs';
 import { slicesElsewhere } from './worktrees.mjs';
 
@@ -97,6 +97,7 @@ export function listed(model) {
 function notAlone(model, entry, among = []) {
   const s = entry.data;
   if (s.status !== 'planned') return s.status === 'ready' ? 'it is already approved' : `it is ${s.status.replace('_', ' ')}`;
+  if (s.risk) return `it is high risk (${riskOf(s)}), and you choose the cycle it follows when you approve it`;
   if (s.type === 'spike') return 'it is an experiment, which ends in a decision of yours';
   const unfinished = (s.depends_on ?? []).filter((d) => entryOf(model, d)?.data.status !== 'done' && !among.includes(d));
   if (unfinished.length) return `it waits for ${unfinished.join(', ')}`;

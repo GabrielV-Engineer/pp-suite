@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendDebt, nextDebtId } from './debtfile.mjs';
 import { BOOKKEEPING } from './fileindex.mjs';
+import { sliceCommits } from './gitmeasure.mjs';
 import { matchesGlob } from './globs.mjs';
 import { LifecycleError, ensureValid, loadValid, transact } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
@@ -28,13 +29,6 @@ export function parseShortcut(line) {
 
 const git = (root, args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
 
-/** The slice's commits, oldest first: its audit's once it is closed, otherwise those whose subject is `type(<id>)`. */
-function commitsOf(root, slice) {
-  if (slice.audit?.commits?.length) return slice.audit.commits.map((c) => c.sha);
-  const own = new RegExp(`^\\w+\\(${slice.id}\\)`);
-  return git(root, ['log', '--reverse', '--format=%H %s']).split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf(' ')), l.slice(l.indexOf(' ') + 1)]).filter(([, s]) => own.test(s)).map(([sha]) => sha);
-}
-
 /** The lines a commit added, as `{ file, text }`. */
 function addedLines(root, sha) {
   const out = [];
@@ -54,7 +48,7 @@ export function shortcutsOf(root, model, id) {
   const slice = model.slices.find((s) => s.data.id === id)?.data;
   if (!slice) throw new LifecycleError(`unknown slice ${id}`);
   const components = (model.blueprint?.data.components ?? []).filter((c) => Array.isArray(c.paths));
-  const added = commitsOf(root, slice).flatMap((sha) => addedLines(root, sha)).filter((a) => !BOOKKEEPING.test(a.file) && parseShortcut(a.text));
+  const added = sliceCommits(root, slice).flatMap((sha) => addedLines(root, sha)).filter((a) => !BOOKKEEPING.test(a.file) && parseShortcut(a.text));
   const found = new Map();
   const used = new Set();
   for (const a of added) {
