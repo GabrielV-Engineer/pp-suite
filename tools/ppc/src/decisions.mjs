@@ -1,10 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { payProblem, paysWith, screenApproved, redrawFirst } from './policy.mjs';
 import { deployQuestion, rollbackQuestion, short } from './deploy.mjs';
 import { allPaths } from './gitmeasure.mjs';
 import { glanceStandard, lookAt } from './glance.mjs';
 import { openReviews, modesFor, pendingReviews } from './review.mjs';
 import { pendingOutside, renderGuide } from './guide.mjs';
+import { testGlobs, isTestPath } from './testpaths.mjs';
 import { SURFACES, surfacesFor } from './rubric.mjs';
 import { stepsFor } from './steps.mjs';
 import { maturityReport } from './maturity.mjs';
@@ -34,6 +37,8 @@ const readList = (paths) => {
   const unique = [...new Set(paths.filter(Boolean))];
   return unique.length ? ['', 'Read:', ...unique.map((p) => `  [${p}](${p})`)] : [];
 };
+/** The links of a card, from the folder where it is asked for: those of a card about another folder start with the way to it. */
+export const linksFrom = (card, way) => (way ? card.replace(/\[([^\]:]+)\]\(\1\)/g, (_, path) => `[${way}/${path}](${way}/${path})`) : card);
 const bullets = (text) => text.split('\n').map((l) => l.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean);
 
 // The debt a slice pays, and the open debt in its components that no slice pays yet: shown when it is approved, so debt meant for
@@ -137,6 +142,8 @@ function sliceCard(model, entry, { redFiles, auditInput, changes } = {}) {
   }
   if (red) {
     out.push('', `The red tests are the specification of this slice: approve them only if they say what you want.`, row('Red tests', (redFiles?.length ? redFiles : ['(none found in the red commit)']).join(', ')));
+    const changed = changedSince(model, s);
+    if (changed) out.push(row('You asked', changed.reason), row('Changed since', changed.files));
     out.push(...readList([...(redFiles ?? []), entry.file]));
     out.push('', 'To approve them:  ppc approve');
   } else {
@@ -290,16 +297,29 @@ export function renderDecision(model, id, extra = {}) {
   return change ? `${changeCard(model, change)}\n` : null;
 }
 
-/** The files the red commit of a slice changed, or [] when there is none or this is not a git repository. */
+/** The files the red commits of a slice changed: those of the newest, and those of the others that are still there. [] outside git, or with none. */
 export function redCommitFiles(root, id) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   try {
-    const line = git('log', '--format=%H %s').split('\n').find((l) => l.slice(41).startsWith(`red(${id})`));
-    if (!line) return [];
-    return allPaths(root, line.slice(0, 40));
+    const [last, ...before] = git('log', '--format=%H %s').split('\n').filter((l) => l.slice(41).startsWith(`red(${id})`)).map((l) => allPaths(root, l.slice(0, 40)));
+    return [...new Set([...(last ?? []), ...before.flat().filter((path) => existsSync(join(root, path)))])];
   } catch {
     return [];
   }
+}
+
+/** For red tests a person sent back or reopened: what they asked, and the test files that changed since the tests they saw. Null for any other. */
+function changedSince(model, s) {
+  const last = s.tests_changes?.at(-1);
+  if (!last) return null;
+  let files = [];
+  try {
+    const raw = execFileSync('git', ['diff', '--relative', '--name-status', '--no-renames', '-z', last.approved_at ?? last.at, 'HEAD'], { cwd: model.root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\0');
+    for (let i = 0; i + 1 < raw.length; i += 2) if (isTestPath(raw[i + 1], testGlobs(model.blueprint?.data))) files.push(`${raw[i + 1]}${raw[i] === 'D' ? ' (deleted)' : ''}`);
+  } catch {
+    files = null; // that commit is not in this clone
+  }
+  return { reason: last.reason, files: !files ? 'not known: the commit they were at is not here' : files.join(', ') || 'no test file' };
 }
 
 // ── the question for the panel ───────────────────────────────────
@@ -597,7 +617,7 @@ function askRelease(model, id) {
   return { questions: [{ question, header: id === 'deploy' ? 'Deploy' : 'Go back', multiSelect: false, options: [yes, { label: 'Not yet', description: 'Nothing runs; what is in service stays as it is' }] }] };
 }
 
-function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, deploy, verify, rollback, ready, errors, alerts } = {}) {
+function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationReason, payIn, pays, addComponent, changeTests, details, measure, tools, addTool, tool, kind, source, pinned, access, accessReason, installed, use, inventory, check, knownInstalled, redHead, note, deploy, verify, rollback, ready, errors, alerts } = {}) {
   if (id === 'deploy' || id === 'rollback') return askRelease(model, id);
   if (id === 'tools') return askTools(model, { use, inventory });
   if (ROLES.some((r) => r.id === id)) return askTool(model, id, { tool, kind, source, pinned, access, accessReason, installed, check, knownInstalled });
@@ -637,6 +657,18 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
       { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
     ] }] };
   }
+  if (slice && changeTests !== undefined) {
+    if (slice.status !== 'in_progress' || !['red', 'green', 'refactor'].includes(slice.phase) || !['skeleton', 'feature', 'fix'].includes(slice.type)) return null;
+    const words = carriedValue('--change-tests', changeTests, { min: 10, max: 600 });
+    // the words travel in a command between double quotes, after the ` — ` of an option
+    if (/[`$\\—]/.test(words)) throw new DecisionError('--change-tests: it cannot contain a backtick, $, a backslash or a long dash; reword it');
+    const reopen = slice.phase !== 'red';
+    return { questions: [{ question: `${reopen ? `Reopen the approved tests of ${id} "${slice.title}"` : `Send the tests of ${id} "${slice.title}" back`} to change this: "${words}"?`, header: 'Red tests', multiSelect: false, options: [
+      choose(reopen ? 'Yes, reopen them' : 'Yes, send them back', `ppc change-tests ${id} --reason "${words}"`, `They are changed and you are asked to approve them again${reopen ? '; the code written so far stays' : ''}`),
+      { label: 'No', description: `The tests stay as they are${reopen ? ', approved and locked' : ''}` },
+      { label: 'Not yet', description: 'Nothing is decided; it waits for you' },
+    ] }] };
+  }
   if (pays !== undefined && slice?.status !== 'planned') throw new DecisionError(`--pays applies to a planned slice, approved together with the debt it pays${slice ? ` (${id} is ${slice.status})` : ''}`);
   if (slice?.status === 'planned') {
     const already = paidBy(model, slice).map((e) => e.id);
@@ -659,7 +691,9 @@ function questionFor(model, id, { noMeasure, redFiles, budgetReason, mutationRea
   }
   if (slice?.status === 'in_progress' && slice.phase === 'red') {
     const files = redFiles?.length ? ` (${redFiles.join(', ')})` : '';
-    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.`, header: 'Red tests', multiSelect: false, options: [
+    const changed = changedSince(model, slice);
+    const since = changed ? ` You asked: "${changed.reason}". Changed since then: ${changed.files}.` : '';
+    return { questions: [{ question: `Do the red tests of ${id}${files} say what you want? They are the specification.${since}${note ? ` ${note}` : ''}`, header: 'Red tests', multiSelect: false, options: [
       // the answer names the slice and the commit the person saw, so it cannot be spent on another slice's tests, nor on these once they change (PAR-33)
       choose('Yes, approve the tests', `ppc approve ${id}${redHead ? ` --red ${redHead}` : ''}`, 'The tests are locked and the code is written to pass them (green)'), ...SAY_NO] }] };
   }

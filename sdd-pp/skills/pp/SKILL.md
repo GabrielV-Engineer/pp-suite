@@ -29,7 +29,8 @@ If the person named an id (`$ARGUMENTS`, for example `SL-022`, `CR-0006` or `DEB
    Its `waiting` counts the decisions that wait in the folders of the other slices. Say it, and offer to settle them here instead of chat by
    chat: run `ppc ask inbox --all`, then each command of its `read` and say in a line what each decision is, and put its `questions` in one
    AskUserQuestion call, as printed. Then run the command of each option they picked exactly as it is, with its folder, and tell them to say
-   `/pp` in the chat of that slice. If `remaining` is above 0, offer the next panel.
+   `/pp` in the chat of that slice. When they want to change red tests of another folder, their words go to that chat like this: ask what to
+   change, put `ppc ask <slice> --change-tests "<their words>" <folder>` to them, and run the command they pick. If `remaining` is above 0, offer the next panel.
    Its `finish` are slices closed in a folder of their own. Say so, ask whether their chats are closed, since their folders go, and then run
    `ppc parallel finish <slice>` for each, one at a time. If it refuses, tell them why and leave that slice as it is; if nobody said which
    command runs all the tests, put `ppc ask test --command "<command>"` to them with the one the project uses.
@@ -106,7 +107,10 @@ on this machine. This chat only talks with the person. Do not build a slice here
    - `decide`: put the decisions to them with `ppc ask inbox --all`, as in step 1 above, then run it again at once, before any other question:
      while they think, nothing is launched. What holds nothing up (a standard, a tool role, a glance) you offer when it ends as `waiting` or `finished`. If their answers changed files under
      `.sddpp/` in this folder, commit those first, as `chore: record decisions`: nothing is joined over uncommitted changes.
-   - `waiting`: each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
+     Strict slices: the red tests come here before any code. For "I want to change something", ask what, and put it to them as in step 1 above
+     (`ppc ask <slice> --change-tests "<their words>" <folder>`); the next run launches a chat that changes the tests. When the question says that the
+     chat did not finish, say which acceptance criteria have no test before they choose.
+   - `waiting`: a decision they put off is still in `ppc ask inbox --all`. Each slice of `held` has its `why` and, when there is a chat, the command that `open`s it. Give them both and stop. When they say one may be
      tried again, run it with `--retry <slice>`; never on your own. With `limit`, only they raise it: `ppc ask cost`.
    - `finished` or `stopped`: say so and stop.
 3. When they ask to stop, `ppc parallel stop`. The folders stay, and `ppc parallel run` goes on later.

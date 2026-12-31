@@ -9,7 +9,8 @@ import { basename } from 'node:path';
 const RULES = (slice) => `You were launched by \`ppc parallel run\` to take ${slice} to its close, in this folder and no other. Nobody reads this chat while you work, and the question panel is not here.
 - Work until the slice is closed and its records are committed.
 - A decision of the person's (an approval, a design change, debt) already waits for them once ppc has it: say in one line what waits, and end your turn. Never decide it.
-- For an exception to a rule or one more component, run the same \`ppc ask ${slice} ...\` with --leave: it reaches the person. Then end your turn.
+- Commit the red tests once all of them are written: what is committed is what the person is asked about. Their approval is one of those decisions.
+- For an exception to a rule, one more component, or approved tests that have to change (--change-tests), run the same \`ppc ask ${slice} ...\` with --leave: it reaches the person. Then end your turn.
 - For anything else you cannot settle, end your turn with the question, in one or two lines.
 - Do not push, open or merge a pull request, join the slice to the main branch, or change files outside this folder.`;
 

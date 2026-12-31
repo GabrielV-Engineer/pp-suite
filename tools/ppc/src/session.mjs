@@ -13,7 +13,7 @@ import { constitutionState } from './constitution.mjs';
 import { folderRecord, slicesElsewhere } from './worktrees.mjs';
 import { joinFrom, paceFolder, readPace } from './pace.mjs';
 import { propose, worthSaying } from './parallel.mjs';
-import { currentBranch } from './gitcheck.mjs';
+import { currentBranch, dirtyPaths } from './gitcheck.mjs';
 import { sliceBranch } from './standards.mjs';
 import { waitingElsewhere } from './inboxall.mjs';
 import { skillsWarning, skillCommands } from './skills.mjs';
@@ -55,6 +55,39 @@ export function buildFacts(root, testPaths = []) {
   return { buildsWithoutTests: new Set([...built].filter((id) => !tested.has(id))) };
 }
 
+/**
+ * Files without a commit beside red tests that are committed: `ppc approve` refuses them, so the tests are not finished. A chat that died in the
+ * middle leaves this (docs/parallel-plan.md, PAR-36). Read for a launched chat and for the one inbox, not in a chat of the person's.
+ */
+export function looseRed(root, model) {
+  const s = model?.slices.map((x) => x.data).find((x) => x.status === 'in_progress' && x.phase === 'red');
+  try {
+    const files = s ? dirtyPaths(root) : [];
+    return files.length ? { looseRed: { id: s.id, files } } : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * For a slice in progress whose tests a person sent back or reopened: what they asked, whether there is a red commit since, and whether there is
+ * a green one since they approved the tests again. The subjects alone would count the commits from before. Empty for any other slice.
+ */
+export function changedTestsFacts(root, model) {
+  const s = model?.slices.map((x) => x.data).find((x) => x.status === 'in_progress' && x.tests_changes?.length);
+  if (!s) return {};
+  const since = (from, kind) => {
+    try {
+      const log = execFileSync('git', ['log', '--format=%s', `${from}..HEAD`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      return log.split('\n').some((line) => line.startsWith(`${kind}(${s.id})`));
+    } catch {
+      return true; // that commit is not in this clone (a rebase): the subjects decide, as for any other slice
+    }
+  };
+  const { at, reason } = s.tests_changes.at(-1);
+  return { changedTests: { id: s.id, reason, redone: since(at, 'red'), rebuilt: Boolean(s.red_approved_at) && since(s.red_approved_at, 'green') } };
+}
+
 /** The slices that can go side by side, for the main folder and only when the pace is not manual. */
 function parallelFact(root, model) {
   if (!model?.blueprint || !existsSync(join(root, '.sddpp/parallel.yaml')) || paceFolder(root) !== root || readPace(root).pace === 'manual') return {};
@@ -78,7 +111,7 @@ function joinFact(root, model) {
 /** What `ppc next` needs from the disk besides the model and git's subjects: one place, for the command and the session start. */
 export function nextFacts(root, model) {
   const own = paceFolder(root) === root ? undefined : folderRecord(root)?.slice;
-  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
+  return { ...(own ? { own } : {}), launched: Boolean(process.env.PP_CHAT), ...(process.env.PP_CHAT ? looseRed(root, model) : {}), branch: currentBranch(root), ...buildFacts(root, testGlobs(model?.blueprint?.data)), ...changedTestsFacts(root, model), answers: panelAnswers(root), putOff: putOff(root), elsewhere: slicesElsewhere(root), ...parallelFact(root, model), ...joinFact(root, model), ...releaseFact(root, model), ...incidentsFact(root, model), constitution: constitutionState(root, model) };
 }
 
 /** The lines of `.sddpp/answers.jsonl`, parsed; one that cannot be read is left out, and without the file there are none. */

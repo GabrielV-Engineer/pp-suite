@@ -23,7 +23,8 @@ $ARGUMENTS
 - If `ppc finish` refuses because the mutation score is below the gate, do **not** write
   `mutation_override_reason` yourself and do not edit tests (in the strict cycle they are also locked). Stop, report the score and
   the surviving mutants, and put the choice to the person: a recorded exception (`ppc ask <id> --mutation-reason "<the
-  reason you propose>"`, see **When the person decides**), or reopening the tests.
+  reason you propose>"`, see **When the person decides**), or reopening the tests (`ppc ask <id> --change-tests
+  "<what the tests miss>"`).
 - For every surviving mutant you leave, propose a debt entry of kind `test` instead of hiding it.
 - If `ppc finish` refuses because the slice exceeded the production-code budget (`B01`), do **not** write
   `budget_override_reason` yourself and never pass `--budget-reason` unless the person picked that command in the panel (the
@@ -69,9 +70,12 @@ a command to type in a terminal. Instead:
    `git restore` it first: `ppc` draws that file again at the close. Then run `git merge --autostash --no-edit <main branch>` and the
    whole test suite. Two slices can merge without a conflict and still break each other: repair that here, in a `build(<id>)` commit
    that the audit lists. In the strict cycle the tests stay locked: repair the code, in a `green(<id>)` commit (`refactor(<id>)` in that
-   phase), and if a test would have to change, stop and tell the person. Do not rebase. A conflict in `.sddpp/map/map.md` alone
+   phase). If a test would have to change, or `ppc finish` refuses with `C06` because the other slice changed the same test file, put it to
+   the person: `ppc ask <id> --change-tests "<which test and why>"`. If they pick it, `/pp-red` settles the tests with the main branch in and
+   the person approves them again. Do not rebase. A conflict in `.sddpp/map/map.md` alone
    is yours to settle, because `ppc` writes that whole file: run `ppc map`, then `git add .sddpp/map/map.md` and `git commit --no-edit`.
-   With a conflict in any other file, stop and tell the person. Leave all this for step 11 when git refuses to start because of
+   In the strict cycle, with a conflict in a test file, `git merge --abort` and put that same question to them: the merge is
+   done in `/pp-red`. With a conflict in any other file, stop and tell the person. Leave all this for step 11 when git refuses to start because of
    `.sddpp/active.json` (the first slices of a project, side by side), and in a strict slice of a project that squashes its branches
    (`C06` cannot tell whose the squashed tests are).
 2. Identify the slice's commits with `git log --oneline` and their message prefixes: `red(<id>)`,

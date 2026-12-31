@@ -51,6 +51,23 @@
     "started_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice began at, written by `ppc start`. C08 compares the design there with the design at the slice's end. Slices started before this field existed have none." },
     "red_approved_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit whose tests the person approved, written by ppc approve-red. C06 compares the end of the slice with it." },
     "red_approved_by": { "type": "string", "minLength": 1, "description": "Human who approved the RED tests before GREEN began." },
+    "tests_changes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Each time a person sent the red tests back, or reopened approved ones. Written by ppc change-tests.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at", "phase", "reason", "tests_changed_by"],
+        "properties": {
+          "at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit the slice was at." },
+          "phase": { "enum": ["red", "green", "refactor"], "description": "The phase it was in: red sends the tests back, the others reopen them." },
+          "approved_at": { "type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The commit whose approval this took back." },
+          "reason": { "type": "string", "minLength": 10, "description": "What to change, in the person's words." },
+          "tests_changed_by": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "timebox_hours": { "type": "number", "exclusiveMinimum": 0, "maximum": 8 },
     "disposable": { "type": "boolean" },
     "outcome": { "type": "string", "minLength": 10, "description": "What a spike learned." },

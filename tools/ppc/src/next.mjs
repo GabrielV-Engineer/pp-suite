@@ -67,9 +67,17 @@ function inProgressActions(s, subjects, facts, blueprint) {
     }
     return { headline: head, actions: [{ who: 'agent', what: 'Record debt and deviations, and close the slice', command: AUDIT }] };
   }
+  // the tests a person sent back or reopened: the commits from before are not the ones they asked for
+  const changed = facts?.changedTests?.id === id ? facts.changedTests : undefined;
   if (s.phase === 'red') {
+    if (changed && !changed.redone) {
+      return { headline: head, actions: [{ who: 'agent', what: `Change the tests as the person asked ("${changed.reason}"), and commit them`, command: RED }] };
+    }
     if (!committed(subjects, 'red', id)) {
       return { headline: head, actions: [{ who: 'agent', what: 'Write the failing tests, one per acceptance criterion, and commit them', command: RED }] };
+    }
+    if (facts?.looseRed?.id === id) {
+      return { headline: head, actions: [{ who: 'agent', what: `Finish the tests: ${facts.looseRed.files.slice(0, 5).join(', ')} ${facts.looseRed.files.length === 1 ? 'has' : 'have'} no commit. Commit what belongs to them, and remove what does not`, command: RED }] };
     }
     return {
       headline: head,
@@ -77,6 +85,9 @@ function inProgressActions(s, subjects, facts, blueprint) {
     };
   }
   if (s.phase === 'green') {
+    if (changed && !changed.rebuilt) {
+      return { headline: head, actions: [{ who: 'agent', what: 'The tests changed and were approved again: write the least code that passes them', command: GREEN }] };
+    }
     if (!committed(subjects, 'green', id)) {
       return { headline: head, actions: [{ who: 'agent', what: 'Write the least code that passes the approved tests', command: GREEN }] };
     }
