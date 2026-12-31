@@ -1,6 +1,7 @@
 # Trial of the whole incident cycle: how it will be judged
 
-**Status: rehearsal done, 2026-12-30: one session per arm, so it decides nothing ([result](#result-of-the-rehearsal)). The full trial has not been run.** This page fixes what is tried and what counts *before* the first
+**Status: rehearsal done, 2026-12-30: one session per arm, so by itself it proves nothing ([result](#result-of-the-rehearsal)). The owner read it, approved the
+phase and decided not to run the full trial ([after the rehearsal](#after-the-rehearsal)).** This page fixes what is tried and what counts *before* the first
 run, so that the result cannot be fitted to what comes out. The [first trial](incidents-trial.md) looked at one step, the diagnosis, and
 found no difference. This one goes from the deploy to the lesson.
 
@@ -175,3 +176,16 @@ wrong result went through: they are not what that check looks at.
 - It took a panel about reviews for the lesson in the arm without the phase, and never asked it what to change. That goal cannot be compared.
 - It answered "Not yet" to the serious fault, because its rule was to fix the first one it is asked about, and the serious one came second.
 - The goal "fix deployed" was reached as soon as the serious fault was gone, with others still there. The table above uses all four.
+
+## After the rehearsal
+
+The owner approved the phase on 2026-12-30 with this result, as a first version to improve, and decided that the full trial is not run. So the bar above was not
+checked in full: "Define" was not met, "Sort" showed no difference, and nothing here gives a rate.
+
+The two things that bothered the person were changed afterwards, and **no session has measured the difference**:
+
+- "Not yet" to a proposed debt is not asked again for a day. `/pp` names it in a line, with what waiting costs.
+- `ppc ask SL-… --pays DEBT-…` approves the slice and the debt it pays in one question, which names both.
+
+The scripted person was corrected too, and tried against an invented session only: it knows a closed slice by `done`, has the serious fault fixed first wherever it comes
+in the list, counts the fix as deployed when none of the faults that were planted is left, and does not take a panel about something else for the lesson.
