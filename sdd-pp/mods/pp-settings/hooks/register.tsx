@@ -13,10 +13,11 @@ import {
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
 const VIEW: View = { tab: 'overview', screen: 'main', editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
-const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'draft-1' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'view-1' })
-const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'data-1' })
-const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'watch-1' })
+// A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
+const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-1' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-1' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-1' })
+const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
 type Ran = { code: number; out: string; err: string }
 
