@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { readCatalog, renderCatalog, searchCatalog } from './catalog.mjs';
 import { join, relative, resolve } from 'node:path';
 import { loadProject } from './load.mjs';
 import { validateModel, designFindings, RULES } from './validate.mjs';
@@ -168,7 +169,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc ask tools [--use "<role>=<kind>:<name>[:read-only],..."] [dir]
                                          ONE question for every role that slices call for and nobody decided: none needed, one by one, or not yet;
                                          with --use, the tools the agent proposes, each saying whether it was found on this machine
-    ppc ask <role> [--tool <name> --kind <skill|plugin|mcp> [--source <where>] [--pinned <version>] [--access <read-only|read-write> [--access-reason <why>]]] [dir]
+    ppc ask <role> [--tool <name> --kind <skill|plugin|mcp|cli> [--source <where>] [--pinned <version>] [--access <read-only|read-write> [--access-reason <why>]]] [dir]
                                          the panel question for a role's tool (ui-design, ui-capture, security-review, db-inspect, lean-code): with no
                                          tool, not needed or not yet; with one, a confirmation that says whether it was found on this machine
     ppc additions [dir]                  the additions in plain words: what needs you, what a recommendation settles
@@ -199,11 +200,14 @@ const USAGE = `ppc — pp-suite contract tool
                                          keep a reviewer's answers, all or nothing; answers about code that is gone are dropped
     ppc maturity --propose-debt --component <id> [dir]
                                          one proposed debt entry per kind of finding in the component, for a person to decide
+    ppc tools --catalog [--for <role>] [--search "<words>"] [--json] [dir]  plugins of the official catalog of Claude Code, from its copy on this machine; it installs nothing
     ppc tools --run-checks [dir]         run the check recorded with each adopted tool (decide-tool --check-command "<command>"): works, failed with its error, or no check
-    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers) by name, for proposing a tool; otherwise each role (ui-design, ui-capture, security-review, db-inspect, lean-code): the tool chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
+    ppc tools [--have] [dir]             with --have, everything you have (skills, plugins, MCP servers, programs) by name, for proposing a tool; otherwise each role (ui-design, security-review, cloud...): the tools chosen for it, the slices not yet closed that call for it, and whether a chosen tool is on this machine
     ppc decide-tool --roles <a,b,...> --not-needed --reason <why> | --use "<role>=<kind>:<name>[:read-only],..." [--by <name>] [dir]
                                          HUMAN ONLY: several roles at once, as ppc ask tools offers them: all not needed, or the tool proposed for each
                                          (a server that may change things is decided on its own)
+    ppc decide-tool <role> --remove <tool> [--by <name>] [dir]
+                                         HUMAN ONLY: take one of a role's tools out
     ppc decide-tool <role> (--adopt <tool> --kind <skill|plugin|mcp|cli> [--add] [--source <where>] [--pinned <commit|version>] [--access <read-only|read-write> [--access-reason <why>]] [--check-command "<command>"] | --later --trigger <what> | --not-needed --reason <why>) [--by <name>] [dir]
                                          HUMAN ONLY: record the skill, plugin or MCP server this project uses for a role (ui-design, ui-capture,
                                          security-review, db-inspect, lean-code); an MCP server says its access; deciding again keeps the earlier answer in history
@@ -302,7 +306,7 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--remove', '--profile', '--preview', '--apply', '--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--remove', '--search', '--profile', '--preview', '--apply', '--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
@@ -313,7 +317,7 @@ const OPTIONS = {
   pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--stop-after', '--days', '--offer', '--code-scanner', '--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--mutation', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--add', '--remove', '--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
-  rubric: [], standards: [], tools: ['--have', '--run-checks'], 'decide-standard': ['--code-scanner', '--command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
+  rubric: [], standards: [], tools: ['--have', '--run-checks', '--catalog', '--for', '--search', '--json'], 'decide-standard': ['--code-scanner', '--command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts', '--measure', '--measure-none', '--tools', '--add-tool', '--adopt', '--details', '--later', '--trigger', '--not-needed', '--reason', '--accept-recommended', '--by'],
   'change-request': ['--slice', '--standard', '--design', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--budgets'],
   'decide-change': ['--accept', '--reject', '--by', '--reason'], 'apply-change': [], 'approve-red': ['--by'], 'change-tests': ['--reason', '--by'], refactor: [],
   keep: [], finish: ['--audit', '--budget-reason', '--mutation-reason', '--tests-reason'], mutation: ['--files', '--slice', '--setup', '--check', '--restore', '--closed', '--list', '--since', '--main'], next: ['--json'], overview: [], 'release-check': ['--json'], deploy: ['--by'], rollback: ['--by'], releases: ['--json'], incidents: ['--json', '--from', '--record', '--lesson', '--gap', '--with', '--component', '--title', '--cost', '--why'], map: ['--stdout', '--html', '--page-only', '--open', '--on', '--off', '--describe', '--descriptions'],
@@ -885,6 +889,17 @@ switch (command) {
     if (!model.blueprint) {
       console.error('there is no design yet (.architect/blueprint.yaml); the tools are decided after it');
       process.exit(1);
+    }
+    if (flags.has('--catalog')) {
+      const role = options.get('for');
+      if (role !== undefined && !ROLES.some((r) => r.id === role)) {
+        console.error(`unknown role ${role}; the roles are ${ROLES.map((r) => r.id).join(', ')}`);
+        process.exit(2);
+      }
+      const catalog = readCatalog({ home: homedir() });
+      const found = catalog && searchCatalog(catalog, { role, words: options.get('search') });
+      process.stdout.write(flags.has('--json') ? `${JSON.stringify({ here: Boolean(catalog), ...(found ?? { total: 0, plugins: [] }) }, null, 2)}\n` : renderCatalog(found));
+      break;
     }
     if (flags.has('--run-checks')) {
       // each check is a command the person recorded with the tool; run in the project, two minutes at most
