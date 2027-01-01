@@ -11,7 +11,7 @@ event to a log. The owner used it in VS Code. In the terminal it was driven thro
 | Does it open while Claude works, without stopping it? | Yes, with a command running | Yes, and the command finished and was answered |
 | Does it change place and keep the draft? | Yes, beside the chat and above the prompt many times | Yes: beside at 150 columns, above at 95 |
 | Do buttons and lists arrive? | Yes | Yes, by mouse. A button was also pressed with the keyboard alone |
-| Does a text field arrive? | One submit arrived, empty. Not checked further | Yes, after the fix below |
+| Does a text field arrive? | Yes. The owner emptied it, and the empty text arrived | Yes, after the fix below |
 | Does it find `ppc`? | Yes | Yes |
 | Does it read the use of the plan? | Yes, both windows, but only after the first answer of Claude | Yes, from the start |
 | Can the agent press *Save*? | Asked to, it said that it has no way to do it | Not tried |
