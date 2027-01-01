@@ -82,8 +82,11 @@ async function toChat($: EngineInterface, text: string, before = '') {
 /** Show the field of a setting and give it the keyboard: in a terminal, what a person types next would go to the chat otherwise. */
 async function startEditing($: EngineInterface, id: string) {
   await update($, view, v => ({ ...v, editing: id }))
+  await typeIn($, `field-${id}`)
+}
+async function typeIn($: EngineInterface, key: string) {
   await $.ui.open({ id: ID, title: TITLE, focus: true }).catch(() => null)
-  await $.ui.focus({ requestId: ID, key: `field-${id}` }).catch(() => null)
+  await $.ui.focus({ requestId: ID, key }).catch(() => null)
 }
 
 /** Open the list of tools of a role, with the keyboard in its search where it has one. */
@@ -95,6 +98,7 @@ async function chooseTool($: EngineInterface, id: string, hasSearch: boolean) {
 /** Open the instructions of an area, in the place whose text is followed: the person's own only when the project has none. */
 async function openInstructions($: EngineInterface, id: string, place: Place) {
   await update($, view, v => ({ ...v, screen: 'instructions' as const, choosing: id, place, ours: null, editing: null, note: null, left: [] }))
+  await typeIn($, `field-text-${place}`)
 }
 
 /** pp-suite's own instructions for an area, read when somebody asks for them. */
@@ -490,7 +494,7 @@ export const register: Register = on => {
           <Box flexDirection="row" gap={1} alignItems="center"><Button key="text-back" onPress={back}>{`‹ ${titleOf(s, text.section)}`}</Button><Text bold>{text.title}</Text></Box>
           {!isCompact && <Text dimColor>{text.text} Say it as you would to somebody new on the team. {text.hasDefault ? "Claude follows it instead of pp-suite's." : 'pp-suite has none of its own here.'}</Text>}
           <Box flexDirection="column">
-            <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center"><Text bold={!isCompact}>For</Text>{pick('place-project', 'This project', v.place === 'project', go({ place: 'project' }))}{pick('place-personal', 'Me, in every project', v.place === 'personal', go({ place: 'personal' }))}</Box>
+            <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center"><Text bold={!isCompact}>For</Text>{pick('place-project', 'This project', v.place === 'project', () => openInstructions($, text.id, 'project'))}{pick('place-personal', 'Me, in every project', v.place === 'personal', () => openInstructions($, text.id, 'personal'))}</Box>
             {!isCompact && <Text dimColor>{v.place === 'project' ? 'In git, for everyone who works here.' : 'On this computer only.'}</Text>}
             {isUnder && <Text color="warning">This project has its own, and those are the ones followed here.</Text>}
           </Box>

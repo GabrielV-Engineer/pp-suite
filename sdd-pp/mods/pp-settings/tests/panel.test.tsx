@@ -43,9 +43,10 @@ function engine(on: Parameters<Body>[1], answers: Record<string, { code: number;
   const store = new Map<string, unknown>()
   const filled: string[] = []
   const toasts: string[] = []
+  const focused: string[] = []
   on('command.register', () => ({ value: { command: 'pp-settings' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
-  on('ui.focus', () => ({}) as never)
+  on('ui.focus', (_, e) => { focused.push(JSON.stringify(e)); return {} as never })
   on('ui.toast', (_, e) => { toasts.push(JSON.stringify(e)); return { value: undefined } })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.measure', (_, e) => ({ changed: e.changed }))
@@ -60,7 +61,7 @@ function engine(on: Parameters<Body>[1], answers: Record<string, { code: number;
     const a = answers[argv.slice(1, 3).join(' ')] ?? (argv[1] === 'delegate' ? { code: 0, out: { state: 'off', folder: '/shop' } } : { code: 0, out: SETTINGS })
     return { value: { exitCode: a.code, stdout: a.out ? JSON.stringify(a.out) : '', stderr: a.err ?? '' } } as never
   })
-  return { calls, store, filled, toasts }
+  return { calls, store, filled, toasts, focused }
 }
 /** From anywhere in the panel, open an area. */
 const area = async (ui: { press: (at: { key: string }) => Promise<unknown> }, id: string) => { await ui.press({ key: 'tab-overview' }).catch(() => null); await ui.press({ key: 'tab-areas' }); await ui.press({ key: `area-${id}` }) }
@@ -312,7 +313,7 @@ test('in VS Code what is chosen is an orange box, since a button there loses the
 })
 
 test('instructions are written in the panel, for the project or for the person, and saved with the rest', async ($, on) => {
-  const { calls, filled } = engine(on, {
+  const { calls, filled, focused } = engine(on, {
     'settings --preview': { code: 0, out: { changes: [{ id: 'instructions:tests', title: 'Tests: instructions', fromLabel: "pp-suite's", toLabel: "This project's", text: 'Written in x.' }], kept: [], relabelled: [], warnings: [] } },
     'settings --apply': { code: 0, out: { changes: [{}], left: [] } },
     'practices tests': { code: 0, out: { text: 'Watch it fail first.' } },
@@ -321,6 +322,8 @@ test('instructions are written in the panel, for the project or for the person, 
   const ui = await $.ui.mount(pane('dock', 'vscode'))
   await area(ui, 'tests')
   await ui.press({ key: 'write-instructions:tests' })
+  // without it, what a person types in a terminal goes to the chat
+  expect(focused.at(-1)).toContain('field-text-project')
   await ui.press({ key: 'ours' })
   expect(Boolean(await ui.find({ text: /Watch it fail first/ }))).toBe(true)
   await ui.press({ key: 'place-personal' })
