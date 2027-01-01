@@ -15,13 +15,18 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { MUTATION_MINUTES, readJson } from './common.mjs';
 import { keeping, ownFolder } from './keep.mjs';
+import cargoMutants from './cargomutants.mjs';
+import cosmicRay from './cosmicray.mjs';
 import gremlins from './gremlins.mjs';
+import infection from './infection.mjs';
 import mull from './mull.mjs';
+import mutant from './mutant.mjs';
+import muter from './muter.mjs';
 import pit from './pit.mjs';
 import stryker from './stryker.mjs';
 import strykernet from './strykernet.mjs';
 
-export const MUTATORS = [stryker, strykernet, gremlins, pit, mull];
+export const MUTATORS = [stryker, strykernet, gremlins, pit, mull, cosmicRay, cargoMutants, infection, muter, mutant];
 
 const STATUSES = new Set(['Killed', 'Survived', 'NoCoverage', 'CompileError', 'RuntimeError', 'Timeout', 'Ignored', 'Pending']);
 
