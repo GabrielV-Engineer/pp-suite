@@ -204,3 +204,13 @@ test('without ppc, without a design and in the folder of a slice it says so', as
   expect(Boolean(await ui.find({ type: 'Select' }))).toBe(false)
   await ui.unmount()
 })
+
+test('a draft that another version left in the chat is dropped, and the panel is drawn', async ($, on) => {
+  engine(on)
+  // what the trial panel of 2026-12-31 kept under the same key
+  on('state.get', (_, e, next) => (e.key === 'draft' ? { value: { value: { shape: 'draft-1', value: { tab: 'Overview', profile: 'Basic', limit: 'off', command: 'npm test', clicks: 0 } }, version: 1 } } as never : next(e)))
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  expect(Boolean(await ui.find({ text: /Who leads/ }))).toBe(true)
+  await ui.unmount()
+})
