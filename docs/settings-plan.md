@@ -64,7 +64,7 @@ The mockups of every section, in both places:
 [the terminal](images/settings/in-cli.png) ·
 compact [Overview](images/settings/compact-overview.png) and [Work](images/settings/compact-work.png)
 
-The finished panel in a terminal: [Overview](images/settings/panel-overview.png) and [Work, Auto](images/settings/panel-auto.png).
+The panel in a terminal: [Overview](images/settings/panel-overview.png), [Areas](images/settings/panel-areas.png) and, before the areas, [Work, Auto](images/settings/panel-auto.png).
 
 **Where it differs from the mockups:**
 
