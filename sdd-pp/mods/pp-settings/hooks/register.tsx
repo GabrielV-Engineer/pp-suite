@@ -674,8 +674,8 @@ export const register: Register = on => {
             <Box flexDirection="column" gap={isCompact ? 0 : 1}>
               {heading(commands.length ? 'Add another' : 'Choose your tool, or write a command')}
               <Box flexDirection="row" gap={1} flexWrap="wrap">{from.recipes?.map(x => <Button key={`recipe-${x.name}`} onPress={() => writeSource($, x.command, x.sign)}>{x.used ? `${x.name}, used here` : x.name}</Button>)}</Box>
-              <Input key="field-source" value={v.typed} placeholder="such as npm run --silent errors" submitLabel="add" autoFocus onInput={async typed => void (await update($, view, now => ({ ...now, typed, tried: null })))} onSubmit={async typed => { await update($, view, now => ({ ...now, typed })); await add() }} />
-              {v.sign !== '' && <Text dimColor>{v.sign} You do it in a terminal: pp-suite keeps no key.</Text>}
+              <Input key="field-source" value={v.typed} placeholder="such as npm run --silent errors" submitLabel="add" autoFocus onInput={async typed => void (await update($, view, now => ({ ...now, typed, tried: null, sign: typed.split(' ')[0] === now.typed.split(' ')[0] ? now.sign : '' })))} onSubmit={async typed => { await update($, view, now => ({ ...now, typed })); await add() }} />
+              {v.sign !== '' && <Box flexDirection="column"><Text dimColor>{v.sign}</Text><Text dimColor>You do that in a terminal: pp-suite keeps no key.</Text></Box>}
               {result(v.typed)}
               {notes}
               <Box flexDirection="row" justifyContent="space-between"><Button key="try-typed" onPress={() => test(v.typed)}>{v.busy ? 'Trying...' : 'Try it'}</Button>{onward('source-add', 'Add', add)}</Box>

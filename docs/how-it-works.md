@@ -417,7 +417,7 @@ when no chat of the project is open, or when the panel cannot load; when pp-suit
 
 **What was tried.** On 2026-12-31, in Claude Code 2.1.358: a [trial panel](settings-spike.md) in VS Code and in the terminal, and then the real one in the terminal, where a
 weekly limit below the real use paused a list. On 2027-01-01 it was seen in VS Code, and then changed. The version with the
-design and the list of tools was used in the terminal: two design settings saved at once, with `ppc check-git` passing. On the same day the areas were used there too, and a plugin of the catalog was installed from one. The areas have not been seen in VS Code yet, nor with the API, macOS or Windows.
+design and the list of tools was used in the terminal: two design settings saved at once, with `ppc check-git` passing. On the same day the areas were used there too, and a plugin of the catalog was installed from one. Then deploying was set up, and a command that lists errors was tried and saved, with made-up errors. The areas have not been seen in VS Code yet, nor with the API, macOS or Windows.
 
 ## Two cycles: light and strict
 
