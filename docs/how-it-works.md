@@ -383,6 +383,29 @@ about the additions counts as permission, so the guard lets the assistant run th
 for what the person said. Nothing checks that it was said, and nothing in `additions.yaml` records whether the person or the
 assistant typed it. Writing a decision into the file by hand stays blocked.
 
+### The settings panel
+
+*Behind [step 5](how-to-use.md#step-5-choose-the-rules-and-the-tools).*
+
+`/pp-settings` is a mod of Claude Code: a small program that `ppc init` copies to `.claude/skills/pp-settings/`. It needs Claude Code 2.1.287, or the VS Code
+extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. It draws what `ppc settings --json` says and saves with one command,
+`ppc settings --apply`, which writes everything or nothing.
+
+- **Your click is the decision.** The guard sees what the agent runs, not what a mod runs. So it refuses the agent's `ppc settings --apply`, and any
+  write to the folder of the panel. Like the rest of the guard, this is a barrier and not a security boundary.
+- **It saves what you saw.** The panel sends a mark of what it read. If another chat changed something since, nothing is saved, the values are
+  read again and your changes stay in the panel.
+- **A profile never goes over your choice.** Each rule that a profile set says so in its file (`from_profile`). Without that mark the value is yours, and a
+  profile changes it only if you ask.
+- **The design is not changed from here.** The cycle, the size limit and the rest of the design are shown, and the button leaves a `/pp-change` in your prompt for you to send.
+
+**The limits of Auto** stay on your computer, not in the repository, because they say something about your plan. Claude Code tells the panel how much is used,
+after each answer and also when the panel is closed. At the limit it runs `ppc delegate --pause`. Dollars are an estimate at API prices. Nothing watches the limits
+when no chat of the project is open, or when the panel cannot load; when pp-suite opens the chats itself, `ppc pace --cost` is the limit that counts.
+
+**What was tried.** On 2026-12-31, in Claude Code 2.1.358: a [trial panel](settings-spike.md) in VS Code and in the terminal, and then the real one in the terminal, where a
+weekly limit below the real use paused a list. The finished panel has not been seen in VS Code yet, nor with the API, macOS or Windows.
+
 ## Two cycles: light and strict
 
 *Behind [step 12](how-to-use.md#step-12-work-your-way).*

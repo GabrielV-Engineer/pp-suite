@@ -1,13 +1,13 @@
 # Plan: one place for the settings, `/pp-settings`
 
-**Status: planned, not built.** Written on 2026-12-30 and changed on 2026-12-31, when the owner chose the interface and approved the
-mockups below. A [trial](settings-spike.md) showed that a panel loads, opens beside a working agent and receives clicks, in VS Code and in the
-terminal of Claude Code 2.1.358. The settings panel itself does not exist yet.
+**Status: built**, on 2026-12-31, after a [trial](settings-spike.md) in VS Code and in the terminal of Claude Code 2.1.358. What it does is in
+[how it works](how-it-works.md#the-settings-panel), and how to use it in [the tutorial](how-to-use.md#step-5-choose-the-rules-and-the-tools). The finished panel was
+used in the terminal. **It has not been seen in VS Code yet**: there, only the trial panel was.
 
 ## Why
 
 The settings of a project already exist, and each one has its own door. To know how a project is set up, a person has to ask several
-commands. `/pp-settings` would show them together and let the person change one.
+commands. `/pp-settings` shows them together and lets the person change them.
 
 **It keeps no copy.** It reads and changes the files that hold each setting today:
 
@@ -40,14 +40,14 @@ commands. `/pp-settings` would show them together and let the person change one.
 save***: you see what was and what will be, and save it all once.
 
 <p align="center">
-  <img src="images/settings/in-vscode-wide.png" width="860" alt="Mockup, not built: VS Code with the chat on the left and the settings panel on the right.">
+  <img src="images/settings/in-vscode-wide.png" width="860" alt="Mockup: VS Code with the chat on the left and the settings panel on the right.">
 </p>
 
 Claude Code places it. With room it sits beside the chat (VS Code from 800 px; a full-screen terminal from 110 columns). Without room it sits
 above the prompt, about 12 rows high in VS Code, in a compact form with one line per setting.
 
 <p align="center">
-  <img src="images/settings/in-vscode-narrow.png" width="860" alt="Mockup, not built: a narrow chat, with the compact panel above the prompt.">
+  <img src="images/settings/in-vscode-narrow.png" width="860" alt="Mockup: a narrow chat, with the compact panel above the prompt.">
 </p>
 
 The mockups of every section, in both places:
@@ -62,6 +62,15 @@ The mockups of every section, in both places:
 [Review and save](images/settings/9-review-and-save.png) ·
 [the terminal](images/settings/in-cli.png) ·
 compact [Overview](images/settings/compact-overview.png) and [Work](images/settings/compact-work.png)
+
+The finished panel in a terminal: [Overview](images/settings/panel-overview.png) and [Work, Auto](images/settings/panel-auto.png).
+
+**Where it differs from the mockups:**
+
+- **Production is a button that goes to the chat.** Adopting it needs the project's own commands, and each one is asked there.
+- **A limit is not required to start Auto.** The use of a plan may not be known yet, so the panel shows the limits and does not hold the list for them.
+- **After saving Auto, `/pp` is left in the prompt** for the person to send. The panel starts nothing by itself.
+- **The dollars of Auto are counted from when the list began**, and not for each run.
 
 The [question panel](images/settings-question-panel.png), recommended here on 2026-12-30, was not chosen: the questions stop the work, and
 setting up a whole project through them is tiring.
@@ -112,12 +121,12 @@ Building several slices at once is a separate block inside Work, off in every pr
 |---|---|---|---|
 | SET-09 | The decisions and the mockups, in this document | — | done |
 | SET-10 | **The trial that decides**: a small panel in a throwaway project, opened by a person in VS Code and in the terminal. Does it load from the project, open while the agent works, keep the draft when the window changes, receive clicks, lists and text, find `ppc`, and read the use of the plan? Can the agent press *Save*? | — | done: [it goes on](settings-spike.md) |
-| SET-01 | `ppc settings [--json]`: every setting, its value, where it came from and how it changes. Read only | SET-10 | pending |
-| SET-11 | The profiles, `from_profile` in the contract, and `ppc settings --apply`, which saves all or nothing | SET-01 | pending |
-| SET-12 | The guard refuses the agent's `--apply` and its writes to the panel | SET-11 | pending |
-| SET-05 | The panel, with its six sections, the review and both forms. `ppc init` puts it in the project | SET-11, SET-12 | pending |
-| SET-07 | Auto in the panel: the slices, the pause and the limits, with `ppc delegate --pause` ([the note below](#the-switch-for-building-without-asking)) | SET-05 | pending |
-| SET-06 | The tutorial, how it works and the commands | SET-05 | pending |
+| SET-01 | `ppc settings [--json]`: every setting, its value, where it came from and how it changes. Read only | SET-10 | done |
+| SET-11 | The profiles, `from_profile` in the contract, and `ppc settings --apply`, which saves all or nothing | SET-01 | done |
+| SET-12 | The guard refuses the agent's `--apply` and its writes to the panel | SET-11 | done |
+| SET-05 | The panel, with its six sections, the review and both forms. `ppc init` puts it in the project | SET-11, SET-12 | done |
+| SET-07 | Auto in the panel: the slices, the pause and the limits, with `ppc delegate --pause` ([the note below](#the-switch-for-building-without-asking)) | SET-05 | done |
+| SET-06 | The tutorial, how it works and the commands | SET-05 | done |
 
 SET-02 (the question panel) is dropped. SET-03 (the pace), SET-04 (the trial) and SET-08 (a section named Tests) are inside SET-05 and SET-10.
 
@@ -137,6 +146,11 @@ Asked for by the owner on 2026-12-31. When this screen is built, it includes the
 
 The form can change. These cannot: the switch starts nothing by itself, stopping needs no question, and the screen keeps no copy of
 `.sddpp/autonomy.yaml`.
+
+### Left for later
+
+Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the finished panel
+in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
 
 ## What must hold
 
