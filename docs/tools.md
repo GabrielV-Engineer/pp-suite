@@ -33,7 +33,7 @@ suggests them.
 
 What the inventory promises, and tests:
 
-- **Names only.** A server's command, url, arguments, headers and environment are never copied out of the file; they can hold tokens.
+- **Names only**, and for the settings panel what each skill or plugin says it does, which its author wrote to be read. A server's command, url, arguments, headers and environment are never copied out of the file; they can hold tokens.
   An unreadable file is reported as a problem that quotes none of its text.
 - **Read-only and never written to a project.** The inventory describes a machine. A repository can be public, and a server name
   can say something about its owner. Only a tool a person chooses for a project may be recorded there (planned, below).

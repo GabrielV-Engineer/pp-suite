@@ -211,7 +211,7 @@ function designRows(model) {
   const row = (id, section, title, rest) => ({ id, section, group: 'Part of the design', title, design: true, ...(locked ? { locked } : {}), source: null, ...rest });
   const choice = (id, section, title, options, value) => pick(row(id, section, title, { kind: 'choice', options }), value);
   return [
-    row('size-limit', 'work', 'Size limit, in lines', { kind: 'text', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
+    row('size-limit', 'work', 'Size limit', { kind: 'text', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
     choice('cycle', 'tests', 'Cycle', Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })), modeOf(bp)),
     choice('tests-required', 'tests', 'Tests required', NEEDS_TESTS, testPolicy(bp)),
     choice('mutation-score', 'tests', 'Minimum mutation score', [{ value: 'none', label: 'None', text: 'No slice is stopped for its mutation score.' }, ...scores.map((n) => ({ value: String(n), label: `${Math.round(n * 1000) / 10}%`, text: 'A slice whose tests notice fewer of the small faults does not close.' }))], own === undefined ? 'none' : String(own)),
@@ -382,7 +382,7 @@ export function previewChanges(root, asked, options) {
     changes,
     kept,
     relabelled,
-    ...(ofDesign.length ? { design: { changes: ofDesign, planned } } : {}),
+    ...(ofDesign.length ? { design: { changes: ofDesign, planned, commits: canCommit(changedFiles(root)) } } : {}),
     ...(asked.profile === 'strict' && cycle.value === 'light' && !cycle.locked && asked.set.cycle !== 'strict' ? { suggested: { id: 'cycle', value: 'strict', title: cycle.title, label: cycle.label, toLabel: CYCLES.strict.label, text: CYCLES.strict.text } } : {}),
     ...(auto ? { auto: { slices: auto.map((e) => ({ id: e.data.id, title: e.data.title, text: textOf(e) })), stop_after: asked.auto.stop_after } } : {}),
     warnings: newWarnings(root, changes),
@@ -426,13 +426,13 @@ function answerFor(id, value) {
 /** The change to the design, as `/pp-change` would leave it: the request that the person accepts by saving, the new revision, and the slices that they say still fit. */
 function saveDesign(root, plan, fits, by) {
   const changes = plan.changes.filter((c) => plan.design.changes.includes(c.id));
-  const names = changes.map((c) => c.title.replace(/,.*$/, '').toLowerCase()).join(', ');
+  const names = changes.map((c) => c.title.toLowerCase()).join(', ');
   const { change } = openChange(root, {
     design: true,
     budgets: true,
     title: `Settings: ${names}`,
     problem: 'A person changed how this project works in the settings panel, and these settings are part of the design.',
-    proposal: changes.map((c) => `- ${c.title.replace(/,.*$/, '')}: ${c.fromLabel} -> ${c.toLabel} (${DESIGN[c.id].path.join('.')})`).join('\n'),
+    proposal: changes.map((c) => `- ${c.title}: ${c.fromLabel} -> ${c.toLabel} (${DESIGN[c.id].path.join('.')})`).join('\n'),
   });
   decideChange(root, change, { decision: 'accept', by });
   const file = join(root, BLUEPRINT);
@@ -476,6 +476,9 @@ function changedFiles(root) {
   }
 }
 
+/** Whether the files that every change to the design writes had nothing else in them. */
+const canCommit = (changed) => Boolean(changed) && ![BLUEPRINT, CONSTITUTION_FILE].some((f) => changed.includes(f));
+
 /**
  * The commit of a change to the design, which goes apart from the code of a slice (`ppc check-git` reads it, and a slice cannot close over a
  * design that is not committed). It takes what this save wrote and nothing else: with one of those files changed before, it is the person's.
@@ -483,7 +486,7 @@ function changedFiles(root) {
 function commitDesign(root, { request, names }, before) {
   const byHand = `Commit the change to the design on its own before the next slice: docs(design): ${request}, ${names}`;
   const after = before && changedFiles(root);
-  if (!after || [BLUEPRINT, CONSTITUTION_FILE].some((f) => before.includes(f))) return byHand;
+  if (!after || !canCommit(before)) return byHand;
   const files = after.filter((f) => !before.includes(f));
   try {
     git(root, ['add', '--', ...files]);

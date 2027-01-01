@@ -57,6 +57,7 @@ test('settings: saying that the planned slices still fit is recorded for those s
 test('settings: with files of the design already changed, the commit is left to the person', (t) => {
   const p = project(t);
   writeFileSync(join(p.dir, 'CLAUDE.md'), `${existsSync(join(p.dir, 'CLAUDE.md')) ? readFileSync(join(p.dir, 'CLAUDE.md'), 'utf8') : ''}\nMine.\n`);
+  assert.equal(p.preview({ set: { 'size-limit': '320' } }).design.commits, false);
   const head = p.git('rev-parse', 'HEAD');
   const saved = p.save({ set: { 'size-limit': '320' } });
   assert.equal(p.git('rev-parse', 'HEAD'), head);

@@ -435,7 +435,7 @@ export const register: Register = on => {
           ))}
           {limitsChanged(s, limits, d) && d.limits && line(<Text bold={!isCompact}>Limits of Auto</Text>, <Text bold>{[d.limits.five_hour && `${d.limits.five_hour}% of 5 h`, d.limits.seven_day && `${d.limits.seven_day}% of the week`, d.limits.usd && `$${d.limits.usd}`].filter(Boolean).join(', ') || 'None'}</Text>)}
           {p.design && !isCompact && heading('Part of the design')}
-          {p.design && <Text dimColor>Saving accepts it. It is recorded as a change request, in a commit of its own.</Text>}
+          {p.design && <Text dimColor>Saving accepts it. It is recorded as a change request{p.design.commits ? ', in a commit of its own' : ''}.</Text>}
           {p.design && p.design.planned.length > 0 && line(<Text bold={!isCompact}>{plural(p.design.planned.length, 'planned slice')}</Text>, (
             <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('fits', 'They still fit', v.fits, () => update($, view, now => ({ ...now, fits: true, note: null })))}{pick('fits-later', 'Ask me later', !v.fits, () => update($, view, now => ({ ...now, fits: false, note: null })))}</Box>
           ), (

@@ -21,7 +21,7 @@ export type Preview = {
   changes: { id: string; title: string; fromLabel: string; toLabel: string; text: string }[]
   relabelled: string[]
   kept: { id: string; title: string; label: string; value: string; profileValue: string; profileLabel: string }[]
-  design?: { changes: string[]; planned: { id: string; title: string }[] }
+  design?: { changes: string[]; planned: { id: string; title: string }[]; commits: boolean }
   suggested?: { id: string; value: string; title: string; label: string; toLabel: string; text: string }
   auto?: { slices: { id: string; title: string }[]; stop_after: number | null }
   warnings: string[]

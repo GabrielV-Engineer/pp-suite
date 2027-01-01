@@ -19,7 +19,7 @@ const SETTINGS = {
     row('parallel', 'work', 'Build several slices at once', 'off', yes),
     { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: 'npm test', label: 'npm test', text: '', source: null },
     row('security', 'quality', 'Security', 'basic'), row('git', 'git', 'Git', 'trunk', [option('trunk', 'Main branch')]), row('ci', 'git', 'CI', 'local', [option('local', 'Local')]),
-    { id: 'size-limit', section: 'work', kind: 'text', design: true, unit: 'lines', title: 'Size limit, in lines', value: '150', label: '150 lines', text: '', source: null },
+    { id: 'size-limit', section: 'work', kind: 'text', design: true, unit: 'lines', title: 'Size limit', value: '150', label: '150 lines', text: '', source: null },
     { ...row('cycle', 'tests', 'Cycle', 'light', [option('light', 'Light testing'), option('strict', 'Strict testing')]), design: true, source: null },
     { ...row('observability', 'quality', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
     { id: 'tool:lean-code', section: 'tools', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: '', about: 'Small changes.', source: null,
@@ -221,7 +221,7 @@ test('a draft that another version left in the chat is dropped, and the panel is
   await ui.unmount()
 })
 
-const designPreview = { changes: [{ id: 'cycle', title: 'Cycle', fromLabel: 'Light testing', toLabel: 'Strict testing', text: '' }], kept: [], relabelled: [], warnings: [], design: { changes: ['cycle'], planned: [{ id: 'SL-003', title: 'Pay' }] } }
+const designPreview = { changes: [{ id: 'cycle', title: 'Cycle', fromLabel: 'Light testing', toLabel: 'Strict testing', text: '' }], kept: [], relabelled: [], warnings: [], design: { changes: ['cycle'], planned: [{ id: 'SL-003', title: 'Pay' }], commits: true } }
 
 test('a part of the design is chosen like the rest, and the review asks about the planned slices', async ($, on) => {
   const { calls } = engine(on, { 'settings --preview': { code: 0, out: designPreview }, 'settings --apply': { code: 0, out: { changes: [{}], left: [] } } })
