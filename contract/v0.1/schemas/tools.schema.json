@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pp-suite:contract:0.1:tools",
   "title": "Tools (.sddpp/tools.yaml)",
-  "description": "Which tool (a skill, a plugin or an MCP server) a person chose for each role in this project, or that the choice waits or is not needed. Only what a person chose is written here: the project may be public, so what a machine has installed never goes in this file. The roles are a list kept in code (ppc rules, K01); see docs/tools.md.",
+  "description": "Which tools (a skill, a plugin, an MCP server or a program of the terminal) a person chose for each role in this project, or that the choice waits or is not needed. Only what a person chose is written here: the project may be public, so what a machine has installed never goes in this file. The roles are a list kept in code (ppc rules, K01); see docs/tools.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["tools"],
@@ -20,7 +20,7 @@
       "required": ["name", "kind"],
       "properties": {
         "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@/-]{1,79}$", "description": "As the tool is named where it is used: a skill (`plugin:skill` for one a plugin brings), a plugin, or an MCP server." },
-        "kind": { "enum": ["skill", "plugin", "mcp"] },
+        "kind": { "enum": ["skill", "plugin", "mcp", "cli"], "description": "`cli`: a program of the terminal, such as `gh`, which runs with the person's own login." },
         "source": { "type": "string", "minLength": 3, "maxLength": 300, "pattern": "^[^\\r\\n]+$", "description": "Where it comes from: a repository or a marketplace. Optional for a person's own skill." },
         "pinned": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[^\\s]+$", "description": "The commit or version that was read and chosen." },
         "access": { "enum": ["read-only", "read-write"], "description": "MCP only: whether the server may change anything (data, files, a remote service). Read-write is a person's decision with its reason." },
@@ -37,6 +37,7 @@
       "properties": {
         "decision": { "enum": ["pending", "adopt", "later", "not_needed"] },
         "tool": { "$ref": "#/$defs/tool" },
+        "tools": { "type": "array", "minItems": 2, "maxItems": 10, "items": { "$ref": "#/$defs/tool" }, "description": "Instead of `tool`, when the person chose several for the role." },
         "trigger": { "$ref": "#/$defs/trigger" },
         "reason": { "type": "string", "minLength": 5, "description": "Why the role is not needed." },
         "decided_by": { "type": "string", "minLength": 1 },
@@ -44,7 +45,7 @@
       },
       "allOf": [
         { "if": { "properties": { "decision": { "enum": ["adopt", "later", "not_needed"] } }, "required": ["decision"] }, "then": { "required": ["decided_by", "decided_on"] } },
-        { "if": { "properties": { "decision": { "const": "adopt" } }, "required": ["decision"] }, "then": { "required": ["tool"] }, "else": { "not": { "required": ["tool"] } } },
+        { "if": { "properties": { "decision": { "const": "adopt" } }, "required": ["decision"] }, "then": { "oneOf": [{ "required": ["tool"] }, { "required": ["tools"] }] }, "else": { "not": { "anyOf": [{ "required": ["tool"] }, { "required": ["tools"] }] } } },
         { "if": { "properties": { "decision": { "const": "later" } }, "required": ["decision"] }, "then": { "required": ["trigger"] }, "else": { "not": { "required": ["trigger"] } } },
         { "if": { "properties": { "decision": { "const": "not_needed" } }, "required": ["decision"] }, "then": { "required": ["reason"] } }
       ]
@@ -57,6 +58,7 @@
         "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
         "decision": true,
         "tool": true,
+        "tools": true,
         "trigger": true,
         "reason": true,
         "decided_by": true,

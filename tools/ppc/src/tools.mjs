@@ -1,5 +1,5 @@
-// The tools a person chose for a project (`.sddpp/tools.yaml`): a role (what the tool is for) bound to a skill, a plugin or an
-// MCP server. pp-suite makes sure a role that applies to the slices ahead is decided, and says which roles a slice calls for. A role
+// The tools a person chose for a project (`.sddpp/tools.yaml`): a role (what the tool is for) bound to one or several skills,
+// plugins, MCP servers or programs of the terminal. pp-suite makes sure a role that applies to the slices ahead is decided, and says which roles a slice calls for. A role
 // applies from facts the project already records, never from a model's reading of text. pp-suite may name one known tool for a role,
 // read at a pinned version (decided 2026-12-13); it never installs one and never decides: the person does.
 // See docs/tools.md.
@@ -65,6 +65,68 @@ export const ROLES = [
     // read by pp-suite at this version (skills/ponytail, ponytail-debt, ponytail-review at 5cc6136); docs/tools.md says what it installs
     known: { name: 'ponytail', kind: 'plugin', source: 'DietrichGebert/ponytail', pinned: '5.4.0', install: ['/plugin marketplace add DietrichGebert/ponytail', '/plugin install ponytail@ponytail'] },
   },
+  // The rest were added on 2027-01-01 (docs/tools.md, "Several tools for a role"). `asked: false`: a person may choose a tool for it, and nobody is
+  // asked or warned when there is none. `when`: no slice calls for it, or not only a slice, so the project rules say when it is used.
+  {
+    id: 'code-help',
+    title: 'Help while coding',
+    for: 'something that helps to write the code, such as the documentation of the libraries or a guide to a framework',
+    why: 'it adds code to a frontend, a backend or a library',
+    asked: false,
+    applies: (f) => f.kinds.has('frontend') || f.kinds.has('backend') || f.kinds.has('library'),
+  },
+  {
+    id: 'test-help',
+    title: 'Help with the tests',
+    for: 'something that writes or runs tests, such as a browser for end-to-end tests',
+    why: 'it adds code to a frontend, a backend or a library',
+    asked: false,
+    applies: (f) => f.kinds.has('frontend') || f.kinds.has('backend') || f.kinds.has('library'),
+  },
+  {
+    id: 'review-help',
+    title: 'Help with the review',
+    for: 'a reviewer besides the one that runs when a slice closes',
+    why: 'it adds code to a frontend, a backend or a library',
+    asked: false,
+    applies: (f) => f.kinds.has('frontend') || f.kinds.has('backend') || f.kinds.has('library'),
+  },
+  {
+    id: 'plan-tracker',
+    title: 'Where the work is written down',
+    for: 'the tracker or the documents of the team, to read what was asked before slices are planned',
+    why: 'slices are planned',
+    asked: false,
+    when: 'while planning',
+    applies: () => false,
+  },
+  {
+    id: 'git-host',
+    title: 'The repository',
+    for: 'something that reads and opens pull requests and looks at the CI',
+    why: 'work is pushed',
+    asked: false,
+    when: 'for pull requests and the CI',
+    applies: () => false,
+  },
+  {
+    id: 'cloud',
+    title: 'Cloud and infrastructure',
+    for: 'something that knows the cloud where the project runs, or its infrastructure files',
+    why: 'it touches an infrastructure component',
+    asked: false,
+    when: 'for the infrastructure and a release',
+    applies: (f) => f.kinds.has('infra'),
+  },
+  {
+    id: 'monitoring',
+    title: 'Look at errors and metrics',
+    for: 'something that looks at errors, logs and metrics while a problem in service is studied',
+    why: 'there is an error in service',
+    asked: false,
+    when: 'while looking at errors in service',
+    applies: () => false,
+  },
 ];
 
 /** The roles that call for a tool in a slice with these facts (`{ kinds: Set, screens: [], standards: [] }`). */
@@ -85,7 +147,18 @@ export const triggerFired = (trigger, bp) => (bp?.components ?? []).some((c) => 
 
 /** The characters a tool's name may have (the schema says the same): letters, digits and `_ . : @ / -`, 2 to 80, no spaces. */
 export const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:@/-]{1,79}$/;
-export const TOOL_KINDS = ['skill', 'plugin', 'mcp'];
+export const TOOL_KINDS = ['skill', 'plugin', 'mcp', 'cli'];
+/** The most tools of one role. Far fewer work better: the more there are, the more often an agent takes the wrong one (docs/tools.md). */
+export const MOST_TOOLS = 10;
+
+/** The tools a person chose in an entry: none unless it is adopted. One is written as `tool` and several as `tools`. */
+export const toolsIn = (entry) => (entry?.decision === 'adopt' ? entry.tools ?? [entry.tool] : []);
+export const adoptAnswer = (tools) => ({ decision: 'adopt', ...(tools.length === 1 ? { tool: tools[0] } : { tools }) });
+export const sameTool = (a, b) => a.kind === b.kind && a.name === b.name;
+export const toolWords = (t) => `${t.name} (${t.kind}${t.access ? `, ${t.access}` : ''})`;
+const isAsked = (role) => role.asked !== false;
+/** One decision in words, the same in the list, the question and the record. */
+export const decisionWords = (e) => (e.decision === 'adopt' ? toolsIn(e).map(toolWords).join(', ') : e.decision === 'later' ? `later, when ${TRIGGERS[e.trigger]}` : e.decision === 'not_needed' ? `not needed: ${e.reason}` : 'no decision');
 
 /**
  * The tool a person is asked to adopt, checked as the contract would check it, with a refusal that says what is missing (the schema
@@ -93,7 +166,7 @@ export const TOOL_KINDS = ['skill', 'plugin', 'mcp'];
  * that would fail. `fail` throws whatever error type the caller uses.
  */
 export function toolFromFlags({ adopt, kind, source, pinned, access, accessReason, check }, fail) {
-  if (!kind) fail(`--adopt needs --kind: skill, plugin or mcp (what is ${adopt}?)`);
+  if (!kind) fail(`--adopt needs --kind: skill, plugin, mcp or cli (what is ${adopt}?)`);
   if (!TOOL_KINDS.includes(kind)) fail(`${kind} is not a kind of tool; the kinds are ${TOOL_KINDS.join(', ')}`);
   if (!TOOL_NAME.test(adopt)) fail(`${adopt} is not a name a tool can have here: letters, digits and _ . : @ / -, 2 to 80 characters, no spaces`);
   if (kind === 'mcp' && !access) fail('an MCP server needs --access read-only or read-write: it reaches data and credentials, so say whether it may change anything');
@@ -103,8 +176,6 @@ export function toolFromFlags({ adopt, kind, source, pinned, access, accessReaso
   if (check !== undefined && (!/^[^\r\n"]{3,300}$/.test(String(check).trim()))) fail('--check-command is one line of 3 to 300 characters, without a double quote: the command that shows the tool can do its job here');
   return { name: adopt, kind, ...(source ? { source } : {}), ...(pinned ? { pinned } : {}), ...(access ? { access } : {}), ...(accessReason ? { access_reason: accessReason } : {}), ...(check !== undefined ? { check: String(check).trim() } : {}) };
 }
-
-const decisionWords = (e) => (e.decision === 'adopt' ? `${e.tool.name} (${e.tool.kind}${e.tool.access ? `, ${e.tool.access}` : ''})` : e.decision === 'later' ? `later, when ${TRIGGERS[e.trigger]}` : e.decision === 'not_needed' ? `not needed: ${e.reason}` : 'no decision');
 
 /**
  * `ppc tools`: each role, what a person decided, and the slices not yet closed that call for it. With an `inventory` (what the machine
@@ -119,14 +190,15 @@ export function renderTools(model, inventory) {
   for (const role of ROLES) {
     const entry = list.find((e) => e.role === role.id);
     const calls = ahead.filter((sl) => rolesFor(roleFacts(model, sl)).some((r) => r.id === role.id)).map((sl) => sl.id);
-    const where = calls.length ? `called for by ${calls.slice(0, 6).join(', ')}${calls.length > 6 ? ` and ${calls.length - 6} more` : ''}` : 'no slice calls for it';
-    let there = '';
-    if (inventory && entry?.decision === 'adopt') {
-      const found = hasTool(inventory, entry.tool.kind, entry.tool.name);
+    const where = calls.length ? `called for by ${calls.slice(0, 6).join(', ')}${calls.length > 6 ? ` and ${calls.length - 6} more` : ''}` : role.when ? `used ${role.when}` : 'no slice calls for it';
+    const words = (tool) => {
+      if (!inventory) return toolWords(tool);
+      const found = hasTool(inventory, tool.kind, tool.name);
       missing ||= !found;
-      there = `${found ? ' — on this machine' : ' — not found on this machine'}${entry.tool.check ? `, checked by \`${entry.tool.check}\` (ppc tools --run-checks)` : ', no check recorded'}`;
-    }
-    out.push(`${role.id.padEnd(16)}${role.title}: ${entry ? decisionWords(entry) : 'no decision'}${there} — ${where}`);
+      return `${toolWords(tool)}${found ? ' — on this machine' : ' — not found on this machine'}${tool.check ? `, checked by \`${tool.check}\` (ppc tools --run-checks)` : ', no check recorded'}`;
+    };
+    const chosen = toolsIn(entry).map(words).join('; ');
+    out.push(`${role.id.padEnd(16)}${role.title}: ${chosen || (entry ? decisionWords(entry) : isAsked(role) ? 'no decision' : 'none, and it is not asked')} — ${where}`);
   }
   if (missing) out.push('', 'A tool that was not found has to be installed first, and the session restarted to load it: one installed during a session does not load in it.');
   return `${out.join('\n')}\n`;
@@ -138,12 +210,12 @@ export function renderTools(model, inventory) {
  */
 export function checkTools(model, run) {
   const list = model.tools?.data?.tools ?? [];
-  return ROLES.map((role) => list.find((e) => e.role === role.id)).filter((e) => e?.decision === 'adopt').map((e) => {
-    if (!e.tool.check) return { role: e.role, tool: e.tool.name, state: 'no-check' };
-    const r = run(e.tool.check);
-    if (r && r.status === 0) return { role: e.role, tool: e.tool.name, state: 'works', command: e.tool.check };
+  return ROLES.map((role) => list.find((e) => e.role === role.id)).flatMap((e) => toolsIn(e).map((tool) => ({ role: e.role, tool }))).map(({ role, tool }) => {
+    if (!tool.check) return { role, tool: tool.name, state: 'no-check' };
+    const r = run(tool.check);
+    if (r && r.status === 0) return { role, tool: tool.name, state: 'works', command: tool.check };
     const lines = String(r?.stderr ?? r?.stdout ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-    return { role: e.role, tool: e.tool.name, state: 'failed', command: e.tool.check, status: r?.status ?? null, detail: lines.at(-1) ?? (r ? '' : 'it could not be started') };
+    return { role, tool: tool.name, state: 'failed', command: tool.check, status: r?.status ?? null, detail: lines.at(-1) ?? (r ? '' : 'it could not be started') };
   });
 }
 
@@ -162,10 +234,11 @@ const LIVE = ['planned', 'ready', 'in_progress'];
 /** The roles a slice calls for, each with the decision that stands (or none): what the slice's card shows. Empty when the project has no tools file. */
 export function toolsFor(model, slice) {
   if (!model.tools || !Array.isArray(model.tools.data?.tools)) return [];
-  return rolesFor(roleFacts(model, slice)).map((role) => {
-    const entry = model.tools.data.tools.find((e) => e.role === role.id);
+  const entryOf = (role) => model.tools.data.tools.find((e) => e.role === role.id);
+  return rolesFor(roleFacts(model, slice)).filter((role) => isAsked(role) || toolsIn(entryOf(role)).length).map((role) => {
+    const entry = entryOf(role);
     const text = !entry || entry.decision === 'pending' ? 'no decision yet'
-      : entry.decision === 'adopt' ? `use ${entry.tool.name} (${entry.tool.kind}${entry.tool.access ? `, ${entry.tool.access}` : ''})`
+      : entry.decision === 'adopt' ? `use ${toolsIn(entry).map(toolWords).join(' and ')}`
       : entry.decision === 'later' ? `deferred until ${TRIGGERS[entry.trigger]}`
       : `not needed (${entry.reason})`;
     return { id: role.id, title: role.title, text };
@@ -177,7 +250,7 @@ export function undecidedRoles(model) {
   const list = model.tools?.data?.tools ?? [];
   const decided = new Set(list.filter((e) => e.decision !== 'pending').map((e) => e.role));
   const ahead = (model.slices ?? []).map((s) => s.data).filter((sl) => LIVE.includes(sl.status));
-  return ROLES.filter((r) => !decided.has(r.id))
+  return ROLES.filter((r) => isAsked(r) && !decided.has(r.id))
     .map((role) => ({ role, slices: ahead.filter((sl) => rolesFor(roleFacts(model, sl)).some((r) => r.id === role.id)).map((sl) => sl.id) }))
     .filter((x) => x.slices.length);
 }
@@ -187,27 +260,26 @@ export const dueRoles = (model) => (model.tools?.data?.tools ?? []).filter((e) =
 
 /** The one line of the project rules that names the tools the person adopted, or null. */
 export function toolsLine(list = []) {
-  const adopted = ROLES.map((r) => list.find((e) => e.role === r.id)).filter((e) => e?.decision === 'adopt');
+  const adopted = ROLES.map((role) => ({ role, tools: toolsIn(list.find((e) => e.role === role.id)) })).filter((x) => x.tools.length);
   if (!adopted.length) return null;
-  const words = adopted.map((e) => `${e.role} ${e.tool.name}${e.tool.kind === 'mcp' ? ` (mcp, ${e.tool.access})` : ''}`).join(', ');
-  return `- Tools the person chose (\`ppc tools\`; \`ppc show <id>\` says which a slice calls for): ${words}. Use those a slice's card lists; do not pick others.`;
+  const word = (t) => (t.kind === 'mcp' ? `${t.name} (mcp, ${t.access})` : t.kind === 'cli' ? `${t.name} (cli)` : t.name);
+  const words = adopted.map(({ role, tools }) => `${role.id} ${tools.map(word).join(', ')}${role.when ? ` (${role.when})` : ''}`).join('; ');
+  return `- Tools the person chose (\`ppc tools\`; \`ppc show <id>\` says which a slice calls for): ${words}. Use only those on a slice's card, or at the time said.`;
 }
 
 /**
  * What the agent proposes for several roles at once, as the panel carries it: `role=kind:name[,...]`, with an MCP server's access last
- * (`db-inspect=mcp:postgres:read-only`). A plugin skill's name may hold colons (`designer:frontend-design`), so only an MCP server's last
+ * (`db-inspect=mcp:postgres:read-only`). A role named twice gets both tools. A plugin skill's name may hold colons (`designer:frontend-design`), so only an MCP server's last
  * part is its access. A server that may change things is not decided here: it needs its reason, so it is decided on its own.
  */
 export function parseUse(text, fail) {
   const parts = String(text ?? '').split(',').map((p) => p.trim()).filter(Boolean);
   if (!parts.length) fail('--use needs at least one role=kind:name, for example ui-design=skill:frontend-design');
-  const seen = new Set();
+  const seen = [];
   return parts.map((part) => {
     const m = /^([a-z][a-z0-9-]*)=([a-z]+):(.+)$/.exec(part) ?? fail(`"${part}" is not role=kind:name, for example ui-design=skill:frontend-design`);
     const [, role, kind, rest] = m;
     if (!ROLES.some((r) => r.id === role)) fail(`unknown role ${role}; the roles are ${ROLES.map((r) => r.id).join(', ')}`);
-    if (seen.has(role)) fail(`${role} is named twice`);
-    seen.add(role);
     let name = rest;
     let access;
     if (kind === 'mcp') {
@@ -218,7 +290,10 @@ export function parseUse(text, fail) {
       if (access === 'read-write') fail(`${role}: a server that may change things is decided on its own, with its reason: ppc ask ${role} --tool ${name} --kind mcp --access read-write --access-reason "<why>"`);
       if (access !== 'read-only') fail(`${role}: here an MCP server's access is read-only (found "${access}")`);
     }
-    return { role, tool: toolFromFlags({ adopt: name, kind, access }, fail) };
+    const tool = toolFromFlags({ adopt: name, kind, access }, fail);
+    if (seen.some((x) => x.role === role && sameTool(x.tool, tool))) fail(`${role} is given ${name} twice`);
+    seen.push({ role, tool });
+    return { role, tool };
   });
 }
 
@@ -235,6 +310,7 @@ export function renderHave(inventory) {
     group('skills', skills, (s) => `${s.name} (${s.from})`),
     group('plugins', inventory.plugins, (p) => p.name),
     group('MCP servers', inventory.mcp, (m) => `${m.name} (${m.scope})`),
+    group('programs of the terminal', inventory.cli ?? [], (c) => c.name),
     ...inventory.problems.map((p) => `note: ${p}`),
     '',
   ].join('\n');

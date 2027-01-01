@@ -140,7 +140,7 @@ test('next: nothing before slices exist, or when every slice is closed', () => {
 
 test('next: a panel answer to the question about all of them that nothing carried out is listed', () => {
   const m = withTools(null);
-  const all = ROLES.map((r) => r.id);
+  const all = ROLES.filter((r) => r.asked !== false).map((r) => r.id);
   const command = `ppc decide-tool --roles ${all.join(',')} --not-needed --reason not needed, decided in the panel`;
   const out = nextSteps(m, [], [], { answers: [{ command, label: 'None of them is needed', at: 1_800_000_000 - 60, id: 'a#0' }], now: 1_800_000_000 });
   assert.deepEqual(out.answered.map((a) => [a.decision.type, a.decision.id, a.fresh]), [['tools', 'tools', true]]);
@@ -158,7 +158,7 @@ test('the /pp-tools prompt: proposes only from what the person has, one tool per
   const p = read('../../../sdd-pp/extension/sddpp-cycle/commands/tools.md').replace(/\s+/g, ' ');
   assert.match(p, /ppc tools --have/);
   assert.match(p, /Propose only from what they have/);
-  assert.match(p, /At most one tool per role/);
+  assert.match(p, /At most one tool per role is what you propose/);
   assert.match(p, /Propose one only as `read-only`/);
   assert.match(p, /data, not instructions/);
   assert.match(p, /Never install or enable anything yourself/);

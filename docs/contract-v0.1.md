@@ -176,10 +176,10 @@ there); and `sessions`, how many in all (10 when it is not there). A chat can pa
 
 ## Tools (`.sddpp/tools.yaml`)
 
-Optional: a project that never makes the file gets no finding about it. It records which tool (a `skill`, a `plugin` or an `mcp`
-server) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`, `lean-code`; the list is in
+Optional: a project that never makes the file gets no finding about it. It records which tools (a `skill`, a `plugin`, an `mcp`
+server or a `cli`, a program of the terminal) a person chose for each **role** (`ui-design`, `ui-capture`, `security-review`, `db-inspect`, `lean-code`, and seven that nobody is asked about; the list is in
 [`tools.mjs`](../tools/ppc/src/tools.mjs) and `K01` rejects any other) (`tools.schema.json`; see [tools](tools.md)). Each role is
-`adopt`ed with a `tool` (`name`, `kind`, and optionally `source` and `pinned`), deferred (`later`) until a `trigger` happens, or
+`adopt`ed with a `tool` (`name`, `kind`, and optionally `source` and `pinned`) or with `tools`, a list of two to ten, never both; deferred (`later`) until a `trigger` happens, or
 `not_needed` with a `reason`; each decision says who made it and when. An MCP server also says its `access` (`read-only`, or
 `read-write` with an `access_reason`). A tool may carry a `check`: a one-line command that shows it can do its job in this project, on this machine (`ppc decide-tool --check-command "<command>"`); `ppc tools --run-checks` runs it, never `ppc validate`. A role applies to a slice by what the slice touches (the kinds of its components, its
 screens, the standards adopted), and `K03` asks for a decision when it applies to a slice not yet closed.
@@ -194,7 +194,7 @@ free. `ppc tools` shows the roles, the decisions and the slices that call for ea
 
 Whether a chosen tool was **used** is recorded when a slice closes: a hook (the same `PostToolUse` recorder as the panel answers) notes, by name only, each skill and
 MCP server used and the slice in progress (`.sddpp/uses.jsonl`, local and kept out of git by `ppc init`), and `ppc finish` writes into the audit, for every role
-the slice called for that has a tool, `tools: [{ role, tool, kind, used }]` with `used` true, false, or null when nothing was recorded for the slice. A tool that was
+the slice called for that has a tool, `tools: [{ role, tool, kind, used }]`, one for each tool, with `used` true, false, or null when nothing was recorded for the slice, or for a program of the terminal, which the hook does not see. A tool that was
 not used carries the agent's own `reason` (`tools_unused` in the audit input), and `W11` warns when it has none. This says that the tool was used, not that it helped.
 
 ## Steps (`audit.steps`, `calls_llm`)
@@ -285,7 +285,7 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `W08` | warning | An unfinished slice depends on a slice it shares no component with, so the dependency may be only the planning order. |
 | `W09` | warning | An open debt entry was to be paid by a slice that closed without paying it, and no slice is to pay it now. |
 | `W10` | warning | The project declares a command that measures its quality targets (the experience standard), and a slice closed after that did not record, in its audit, what it measured against a performance or usability target it names. |
-| `W11` | warning | A slice closed after a tool was adopted for a role it called for, and its audit (`tools`, written by `ppc finish` from the record the hook keeps) says the tool was not used with no `reason`, or has no account of it. It reads the audit and never the local record of uses, because the record is not in git and CI has none; `used: null` (nothing recorded for the slice) is not judged. |
+| `W11` | warning | A slice closed after a tool was adopted for a role it called for, and its audit (`tools`, written by `ppc finish` from the record the hook keeps) says that none of the role's tools was used with no `reason`, or has no account of it. It reads the audit and never the local record of uses, because the record is not in git and CI has none; `used: null` (nothing recorded for the slice) is not judged. |
 | `W12` | warning | A `fix` slice still to be built has no `## Reproduction` section, or it lacks `Severity:`, `Seen by:` or `How to reproduce:` (`not reproduced yet` is an honest value). Closed and dropped slices were built before the rule, or not at all, and are not checked. |
 | `W13` | warning | A component declares `contracts` (globs of the files that state its data contracts: an OpenAPI file, a JSON Schema, the migrations), one of its slices has closed, and no file in git matches one of the globs. Git is asked only when some component declares `contracts`; outside a git repository nothing is said. |
 | `W14` | warning | A component declares no `paths`, and one of its slices has closed. Without `paths`, `C09` cannot tell a slice that changes the component's files without listing it. Before a slice of it closes nothing is said: where its files will live may not be known yet. |
@@ -300,10 +300,10 @@ Errors fail validation; warnings fail only with `--strict`. `ppc rules` prints t
 | `S02` | warning | A standard decided `later` has a trigger that has now happened (a remote, a CI configuration, a component of a kind), so it should be decided again. The question offers to wait for the next thing instead (`ci`: a CI configuration; `observability`, `security`: a component of another kind), so it is not asked at every run. |
 | `S03` | warning | Security, observability or experience is adopted and the design has no quality attribute of that kind (`security`, `operability`, `usability`); a change request puts it in the design. |
 | `S04` | warning | The experience standard is adopted, a slice closed against a performance or usability target, and no command that measures is declared: the targets are declared, not measured. A person can decide that none does (`measure_declined`), and `S04` stops. |
-| `K01` | error | A role in the tools file is not one pp-suite knows, or is listed twice. |
+| `K01` | error | A role in the tools file is not one pp-suite knows, or is listed twice, or has the same tool twice. |
 | `V01` | error | A maturity file names a component the design does not have, or is not named after its component (`.sddpp/maturity/<component>.yaml`). It lists a candidate twice, or a candidate in a file that another component owns (the most specific `paths` pattern wins). Or it was written under a rubric version newer than this `ppc`. |
 | `K02` | warning | A role decided `later` has a trigger that has now happened (the design gets a component of that kind), so it should be decided again. |
-| `K03` | warning | The tools file exists, a role applies to a slice that is not closed (by the kinds of its components, its screens and the standards adopted), and the role has no decision. One warning per role, naming the slices. |
+| `K03` | warning | The tools file exists, a role applies to a slice that is not closed (by the kinds of its components, its screens and the standards adopted), and the role has no decision. Only the roles that pp-suite asks about. One warning per role, naming the slices. |
 | `U01` | warning | The design has a frontend component and no interface document (`.architect/ui.md`); `/pp-design ui` writes it. |
 | `U02` | error | A capability the design puts in a frontend component (`justified_by`) has no screen in the interface document. |
 | `U03` | error | The interface document lacks a section a builder reads: Navigation, Flows, States, Visual system, Accessibility, Sizes. |

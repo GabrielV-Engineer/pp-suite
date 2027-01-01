@@ -178,7 +178,7 @@ test('settings: a profile touches no tool, command, limit, pace, map or standard
 // ── saving ───────────────────────────────────────────────────────
 test('settings: every kind of setting is saved where its own command keeps it', (t) => {
   const p = project(t);
-  p.save({ set: { security: 'strict', observability: 'not_needed', ci: 'local', mutation: 'close', test: 'npm run all', parallel: 'on', opens: 'pp-suite', chats: '3', cost: '12', install: 'npm ci', offer: 'on', 'small-debt': 'off', map: 'on', 'tool:ui-design': 'skill:security-review' } });
+  p.save({ set: { security: 'strict', observability: 'not_needed', ci: 'local', mutation: 'close', test: 'npm run all', parallel: 'on', opens: 'pp-suite', chats: '3', cost: '12', install: 'npm ci', offer: 'on', 'small-debt': 'off', map: 'on' }, tools: { 'ui-design': [{ kind: 'skill', name: 'security-review' }] } });
   const pace = JSON.parse(p.ok('pace', '--json'));
   assert.deepEqual([pace.pace, pace.test, pace.chats, pace.cost, pace.install, pace.decided_by], ['automatic', 'npm run all', 3, 12, 'npm ci', 'Owner']);
   assert.match(p.ok('standards', 'security'), /strict \(Owner/);
@@ -188,7 +188,7 @@ test('settings: every kind of setting is saved where its own command keeps it', 
   assert.equal(JSON.parse(readFileSync(join(p.dir, '.sddpp/map/settings.json'), 'utf8')).html, true);
   assert.equal(parse(readFileSync(join(p.dir, '.sddpp/tools.yaml'), 'utf8')).tools.find((x) => x.role === 'ui-design').tool.name, 'security-review');
   assert.equal(p.run('validate').status, 0);
-  p.save({ set: { mutation: 'no', parallel: 'off', 'tool:ui-design': 'none', offer: 'off', map: 'off' } });
+  p.save({ set: { mutation: 'no', parallel: 'off', offer: 'off', map: 'off' }, tools: { 'ui-design': [] } });
   const now = Object.fromEntries(p.read().settings.map((x) => [x.id, x.value]));
   assert.deepEqual([now.mutation, now.parallel, now['tool:ui-design'], now.offer, now.map], ['no', 'off', 'none', 'off', 'off']);
   assert.equal(now.test, 'npm run all');
@@ -198,7 +198,7 @@ test('settings: one refused value leaves nothing written', (t) => {
   const p = project(t);
   const before = p.state();
   // an empty text is not a value (the trial of 2026-12-31: a field the person emptied arrives as '')
-  for (const bad of [{ test: '' }, { test: 'echo "$HOME"' }, { security: 'paranoid' }, { cost: '-1' }, { chats: '9' }, { 'tool:nothing': 'none' }, { nothing: 'x' }]) {
+  for (const bad of [{ test: '' }, { test: 'echo "$HOME"' }, { security: 'paranoid' }, { cost: '-1' }, { chats: '9' }, { 'tool:lean-code': 'none' }, { nothing: 'x' }]) {
     const r = p.apply({ profile: 'strict', set: { offer: 'on', 'map': 'on', ...bad } });
     assert.equal(r.status, 1, JSON.stringify(bad));
     assert.ok(r.stderr.trim());

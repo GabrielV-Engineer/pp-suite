@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf, waiting, write, writtenOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
+import { addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, notNeeded, profileWords, reached, removeTool, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, waiting, write, writtenOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
 import { readSettings } from '../src/settings.mjs';
 import { repo } from './helpers.mjs';
 
@@ -146,14 +146,42 @@ test('panel: a size limit keeps its unit, and the design is a change like the ot
   assert.deepEqual(Object.keys(changesOf(s, d).set).sort(), ['cycle', 'size-limit']);
 });
 
-test('panel: the tools are searched by name and description, and None is always first', () => {
-  const tool = (value, text) => ({ value: `skill:${value}`, label: value, text, type: 'Skill' });
-  const row = { options: [{ value: 'none', label: 'None', text: '' }, tool('polish', 'Type, colour and layout'), tool('neat', 'Smaller code'), tool('design-kit', '')] };
-  assert.deepEqual(toolsOf(row, '').tools.length, 3);
-  assert.deepEqual(toolsOf(row, 'COLOUR layout').tools.map((o) => o.label), ['polish']);
-  assert.deepEqual([toolsOf(row, 'nothing').none.value, toolsOf(row, 'nothing').tools.length], ['none', 0]);
-  assert.equal(toolsOf(row, '').isLong, false);
-  assert.equal(toolsOf({ options: [row.options[0], ...Array.from({ length: 9 }, (_, i) => tool(`t${i}`, ''))] }, '').isLong, true);
+test('panel: the tools that fit a role come first, and words look in all of them but the chosen ones', (t) => {
+  const have = (name, text, fits = []) => ({ kind: 'skill', name, type: 'Skill', text, fits });
+  const s = { ...real(t), have: [have('polish', 'Type, colour and layout', ['lean-code']), have('neat', 'Smaller code'), ...Array.from({ length: 12 }, (_, i) => have(`t${i}`, 'x'))] };
+  const names = (by, d = EMPTY) => haveFor(s, d, 'tool:lean-code', { find: '', scope: 'all', ...by }).tools.map((x) => x.name);
+  assert.deepEqual(names({ scope: 'role' }), ['polish']);
+  assert.deepEqual(names({ find: 'SMALLER code' }), ['neat']);
+  assert.deepEqual([names({}).length, haveFor(s, EMPTY, 'tool:lean-code', { find: '', scope: 'all' }).total], [8, 14]);
+  assert.deepEqual(names({ scope: 'role' }, addTool(s, EMPTY, 'tool:lean-code', { kind: 'skill', name: 'polish' })), []);
+});
+
+test('panel: a role keeps its whole list; the same again is no change, and none is an answer', (t) => {
+  const base = real(t);
+  const id = 'tool:db-inspect';
+  const withRow = (more) => ({ ...base, settings: base.settings.map((x) => (x.id === id ? { ...x, ...more } : x)) });
+  const store = { kind: 'mcp', name: 'store', access: 'read-only' };
+  const saved = withRow({ value: 'mcp:store:read-only', label: 'store (read only)', tools: [store], source: 'you' });
+  let d = addTool(saved, EMPTY, id, { kind: 'cli', name: 'psql', access: 'read-only', access_reason: '' });
+  assert.deepEqual(changesOf(saved, d), { tools: { 'db-inspect': [store, { kind: 'cli', name: 'psql' }] } });
+  assert.deepEqual(waiting(saved, d, NO_LIMITS), [{ title: base.settings.find((x) => x.id === id).title, from: 'store (read only)', to: 'store (read only), psql' }]);
+  d = removeTool(saved, d, id, { kind: 'cli', name: 'psql' });
+  assert.equal(changesOf(saved, d), null);
+  d = addTool(saved, EMPTY, id, { ...store, access: 'read-write', access_reason: ' why ' });
+  assert.deepEqual(changesOf(saved, d).tools['db-inspect'], [{ ...store, access: 'read-write', access_reason: 'why' }], 'the same tool is not added twice');
+  assert.deepEqual(changesOf(saved, removeTool(saved, EMPTY, id, store)), { tools: { 'db-inspect': [] } });
+  const open = withRow({ value: 'undecided', label: 'None yet', tools: [], source: null });
+  assert.equal(shown(open, notNeeded(open, EMPTY, id), id).label, 'Not needed');
+  d = addTool(open, EMPTY, id, store);
+  assert.equal(changesOf(open, removeTool(open, d, id, store)), null, 'adding and taking it out decides nothing');
+});
+
+test('panel: what the project uses is suggested until it is chosen, and a name is looked at before it is added', (t) => {
+  const s = { ...real(t), found: [{ role: 'monitoring', proof: 'x', plugin: { name: 'sentry' } }] };
+  assert.equal(foundFor(s, EMPTY, 'tool:monitoring').length, 1);
+  assert.equal(foundFor(s, addTool(s, EMPTY, 'tool:monitoring', { kind: 'plugin', name: 'sentry' }), 'tool:monitoring').length, 0);
+  assert.ok(handProblem({ kind: 'skill', name: 'two words' }) && handProblem({ kind: 'mcp', name: 'db', access: 'read-write', access_reason: ' ' }));
+  assert.equal(handProblem({ kind: 'mcp', name: 'db', access: 'read-only' }), null);
 });
 
 test('panel: what is not saved is named, with what it was', (t) => {
@@ -180,7 +208,7 @@ test('panel: an area says in one line what it must meet, whose instructions it f
   for (const x of [...used, ...rest]) assert.ok(areaLine(s, EMPTY, x.id), x.id);
   const line = (d) => areaLine(s, d, 'code');
   assert.equal(line(EMPTY), "pp-suite's instructions");
-  const d = write(s, choose(s, EMPTY, 'tool:lean-code', 'skill:security-review'), 'instructions:code', 'project', 'Small functions.');
+  const d = write(s, addTool(s, EMPTY, 'tool:lean-code', { kind: 'skill', name: 'security-review' }), 'instructions:code', 'project', 'Small functions.');
   assert.equal(line(d), 'Your instructions · security-review');
   assert.match(areaLine(s, choose(s, EMPTY, 'security', 'strict'), 'security'), /^Strict/, 'it follows what is not saved yet');
 });

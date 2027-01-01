@@ -135,7 +135,8 @@ test('K03: only the slices that are not closed count, and only the roles whose s
 
 // ── the signals, on their own ────────────────────────────────────
 test('roles apply by what a slice touches: component kinds, screens, and an adopted standard', () => {
-  const ids = (facts) => rolesFor(facts).map((r) => r.id).sort();
+  // the roles that nobody is asked about are in toolsseveral.test.mjs
+  const ids = (facts) => rolesFor(facts).filter((r) => r.asked !== false).map((r) => r.id).sort();
   const none = { kinds: new Set(), screens: [], standards: [] };
   assert.deepEqual(ids(none), []);
   assert.deepEqual(ids({ ...none, kinds: new Set(['frontend']) }), ['lean-code', 'ui-design']);

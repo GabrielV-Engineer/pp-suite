@@ -22,13 +22,16 @@ const SETTINGS = {
     { id: 'size-limit', section: 'work', kind: 'text', design: true, unit: 'lines', title: 'Size limit', value: '150', label: '150 lines', text: '', source: null },
     { ...row('cycle', 'tests', 'Cycle', 'light', [option('light', 'Light testing'), option('strict', 'Strict testing')]), design: true, source: null },
     { ...row('observability', 'monitoring', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
-    { id: 'tool:lean-code', section: 'code', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: '', about: 'Small changes.', source: null,
-      options: [option('none', 'None'), ...Array.from({ length: 12 }, (_, i) => ({ value: `skill:s${i}`, label: `s${i}`, type: 'Skill', text: i === 7 ? 'Writes less code' : 'Other' }))],
-      known: { name: 'ponytail', type: 'Plugin', text: '', install: ['/plugin install ponytail'] } },
+    { id: 'tool:lean-code', section: 'code', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: 'Small changes.', tools: [], asked: true, source: null,
+      known: { name: 'ponytail', kind: 'plugin', text: '', install: ['/plugin install ponytail'] } },
+    { id: 'tool:monitoring', section: 'monitoring', kind: 'tool', title: 'Look at errors and metrics', value: 'skill:s1', label: 's1', text: 'Errors.', tools: [{ kind: 'skill', name: 's1' }], asked: false, source: 'you' },
     { id: 'production', section: 'git', kind: 'chat', action: 'Set up', title: 'Production', value: 'undecided', label: 'Not set', text: '', chat: '/pp-standards production', source: null },
     { id: 'instructions:tests', section: 'tests', kind: 'instructions', title: 'Instructions', value: 'default', label: "pp-suite's", text: 'Which tests.', placeholder: 'Integration first.', texts: { project: '', personal: '' }, hasDefault: true, source: null },
     row('map', 'work', 'Keep a map', 'on', yes),
   ],
+  have: [...Array.from({ length: 12 }, (_, i) => ({ kind: 'skill', name: `s${i}`, type: 'Skill', text: i === 7 ? 'Writes less code' : 'Other', fits: i < 3 ? ['lean-code'] : [] })), { kind: 'mcp', name: 'db', type: 'MCP server', text: '', fits: [] }],
+  found: [{ role: 'monitoring', proof: '@sentry/node is in package.json', plugin: { name: 'sentry', text: 'Errors.', category: 'monitoring', by: 'Sentry', from: 'github.com/getsentry/x', version: 'abc123', installs: 42330, tokens: 300 } }],
+  mostTools: 10,
 }
 const pane = (placement: 'dock' | 'inline', surface: 'terminal' | 'vscode') => ({
   plugin: 'pp-settings', component: 'Pane', requestId: 'pp-settings', surface,
@@ -265,23 +268,98 @@ test('nobody says that the planned slices fit unless the person does', async ($,
   await ui.unmount()
 })
 
-test('a tool is chosen from a list with a search, and what is not installed is only told', async ($, on) => {
-  engine(on)
+const CATALOG = { here: true, total: 30, plugins: [{ name: 'wall', text: 'Finds faults', category: 'security', by: 'Somebody', from: 'github.com/somebody/wall', version: 'def456', installs: 900 }] }
+const withCatalog = { 'tools --catalog': { code: 0, out: CATALOG } }
+
+test('a role takes several tools, found by what fits it or by words, and gives them back', async ($, on) => {
+  const { calls } = engine(on, { ...withCatalog, 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
   await open($)
   for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await $.ui.mount(pane('dock', surface))
     await area(ui, 'code')
-    await ui.press({ key: 'choose-tool:lean-code' })
-    expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(true)
+    await ui.press({ key: 'add-tool:lean-code' })
+    expect(Boolean(await ui.find({ key: 'tool-skill:s1' }))).toBe(true)
+    expect(Boolean(await ui.find({ key: 'tool-skill:s7' }))).toBe(false)
     expect(Boolean(await ui.find({ text: /plugin install ponytail/ }))).toBe(true)
-    await ui.input({ key: 'field-find', text: 'less CODE' })
-    expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(false)
-    expect(Boolean(await ui.find({ key: 'tool-none' }))).toBe(true)
+    expect(calls.at(-1)?.slice(1)).toEqual(['tools', '--catalog', '--for', 'lean-code', '--json'])
+    await ui.input({ key: 'field-find', text: 'less CODE', kind: 'change' })
+    expect(calls.at(-1)?.slice(1)).toEqual(['tools', '--catalog', '--search', 'less CODE', '--json'])
     await ui.press({ key: 'tool-skill:s7' })
+    await ui.press({ key: 'add-tool:lean-code' })
+    await ui.press({ key: 'tool-skill:s1' })
+    expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+    await ui.press({ key: 'review' })
+    expect(calls.at(-1)?.[3]).toBe('{"tools":{"lean-code":[{"kind":"skill","name":"s7"},{"kind":"skill","name":"s1"}]}}')
+    await ui.press({ key: 'back' })
+    await ui.press({ key: 'remove-tool:lean-code-skill:s7' })
+    await ui.press({ key: 'remove-tool:lean-code-skill:s1' })
+    expect(Boolean(await ui.find({ text: /Everything is saved/ }))).toBe(true)
+    await ui.press({ key: 'none-tool:lean-code' })
     expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
     await ui.press({ key: 'discard' })
     await ui.unmount()
   }
+})
+
+test('an MCP server is added with what it may do, and changing things needs a reason', async ($, on) => {
+  const { calls, opened } = engine(on, { ...withCatalog, 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await area(ui, 'code')
+  await ui.press({ key: 'add-tool:lean-code' })
+  await ui.press({ key: 'scope-all' })
+  await ui.input({ key: 'field-find', text: 'db', kind: 'change' })
+  await ui.press({ key: 'tool-mcp:db' })
+  const asked = opened.length
+  await ui.press({ key: 'access-write' })
+  expect(opened.slice(asked).join()).toContain('"focus":true')
+  await ui.press({ key: 'hand-add' })
+  expect(Boolean(await ui.find({ text: /Say why/ }))).toBe(true)
+  await ui.input({ key: 'field-why', text: 'It writes the migrations' })
+  await ui.press({ key: 'review' })
+  expect(calls.at(-1)?.[3]).toBe('{"tools":{"lean-code":[{"kind":"mcp","name":"db","access":"read-write","access_reason":"It writes the migrations"}]}}')
+  await ui.press({ key: 'back' })
+  await ui.press({ key: 'add-tool:lean-code' })
+  const before = opened.length
+  await ui.press({ key: 'by-hand' })
+  expect(opened.slice(before).join()).toContain('"focus":true')
+  await ui.press({ key: 'kind-cli' })
+  await ui.input({ key: 'field-name', text: 'psql' })
+  expect(Boolean(await ui.find({ text: /psql/ }))).toBe(true)
+  await ui.unmount()
+})
+
+test('a plugin is installed only from its button, after saying whose it is, and waits to be saved', async ($, on) => {
+  const { calls } = engine(on, { ...withCatalog, 'plugin install': { code: 0, out: {} } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await area(ui, 'monitoring')
+  expect(Boolean(await ui.find({ text: /@sentry\/node is in package.json/ }))).toBe(true)
+  await ui.press({ key: 'look-sentry' })
+  for (const text of [/github.com\/getsentry\/x/, /abc123/, /42k installs/, /about 300 tokens/, /pp-suite has not read it/]) expect(Boolean(await ui.find({ text }))).toBe(true)
+  expect(calls.some(c => c[0] === 'claude')).toBe(false)
+  await ui.press({ key: 'who-project' })
+  await ui.press({ key: 'install' })
+  expect(calls.find(c => c[0] === 'claude')).toEqual(['claude', 'plugin', 'install', 'sentry@claude-plugins-official', '--scope', 'project'])
+  expect(Boolean(await ui.find({ text: /sentry is installed/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+  expect(calls.some(c => c.includes('--apply'))).toBe(false)
+  await ui.unmount()
+})
+
+test('an install that fails adds nothing and says what to type', async ($, on) => {
+  engine(on, { ...withCatalog, 'plugin install': { code: 1, err: 'it runs a command that a person has to accept' } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await area(ui, 'code')
+  await ui.press({ key: 'add-tool:lean-code' })
+  await ui.press({ key: 'plugin-wall' })
+  await ui.press({ key: 'install' })
+  expect(Boolean(await ui.find({ text: /a person has to accept.*claude plugin install wall@claude-plugins-official --scope local/ }))).toBe(true)
+  await ui.press({ key: 'install-back' })
+  await ui.press({ key: 'tool-back' })
+  expect(Boolean(await ui.find({ text: /Everything is saved/ }))).toBe(true)
+  await ui.unmount()
 })
 
 test('a standard takes the rule of the person, or waits for something', async ($, on) => {

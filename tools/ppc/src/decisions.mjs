@@ -16,7 +16,7 @@ import { stepsFor } from './steps.mjs';
 import { maturityReport } from './maturity.mjs';
 import { LEVELS } from './maturity-rubric.mjs';
 import { MEASURED } from './maturity-detect.mjs';
-import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, toolsFor, undecidedRoles, parseUse } from './tools.mjs';
+import { decisionWords, parseUse, ROLES, sameTool, toolFromFlags, toolsFor, toolsIn, undecidedRoles } from './tools.mjs';
 import { hasTool } from './inventory.mjs';
 import { cardFiles, filesOf } from './fileindex.mjs';
 import { behindDesign, whereabouts } from './worktrees.mjs';
@@ -497,9 +497,6 @@ function askStandards(model, id, details, extras = {}, commands = {}, command) {
   return { questions: [{ question: `${spec.title}: how should this project handle it?${current} Choose Other to describe your own rule or tool.`, header: spec.title.slice(0, 12), multiSelect: false, options: [...kept, options[3] ?? { label: 'Not yet', description: 'Nothing is decided; it waits for you' }] }] };
 }
 
-/** One line for a role's decision, as the question shows what stands now. */
-const toolWords = (e) => (e.decision === 'adopt' ? `${e.tool.name} (${e.tool.kind})` : e.decision === 'later' ? `later, when ${TOOL_TRIGGERS[e.trigger]}` : `not needed: ${e.reason}`);
-
 /**
  * The panel question for a role's tool. With no tool named, the choices that need none (not needed, not yet): a tool is named through
  * Other, and the agent comes back with it. With one, a confirmation that carries the exact command and what pp-suite found on this
@@ -512,7 +509,7 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
   const header = role.title.slice(0, 12);
   const No = { label: 'No', description: 'Nothing is decided; it waits for you' };
   if (tool === undefined) {
-    const now = stands ? ` Now: ${toolWords(stands)} (deciding again keeps this in its history).` : '';
+    const now = stands ? ` Now: ${decisionWords(stands)} (deciding again keeps this in its history).` : '';
     const k = role.known;
     const known = k ? ` One known option is ${k.name} (${k.kind}, ${k.source}, ${k.pinned}), read by pp-suite at that version; pp-suite never installs it, and you decide.${k.about ? ` ${k.about}` : ''}${knownInstalled === true ? ' It is on this machine.' : knownInstalled === false ? ` It is not on this machine: install it with ${k.install.map((c) => `\`${c}\``).join(' then ')}, and restart the session.` : ''}` : '';
     const use = k ? [choose(`Use ${k.name}`, `ppc decide-tool ${id} --adopt ${k.name} --kind ${k.kind} --source ${k.source} --pinned ${k.pinned}`, `Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for ${role.title.toLowerCase()} will name it`)] : [];
@@ -526,7 +523,9 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
   });
   if (named.source) named.source = carriedValue('--source', named.source, { min: 3, max: 300 });
   if (named.access_reason) named.access_reason = carriedValue('--access-reason', named.access_reason, { min: 5, max: 200 });
-  if (stands?.decision === 'adopt' && JSON.stringify(stands.tool) === JSON.stringify(named)) return null;
+  const has = toolsIn(stands);
+  if (has.some((t) => JSON.stringify(t) === JSON.stringify(named))) return null;
+  const others = has.filter((t) => !sameTool(t, named));
   const command = ['ppc decide-tool', id, '--adopt', named.name, '--kind', named.kind, named.source && `--source "${named.source}"`, named.pinned && `--pinned ${named.pinned}`, named.access && `--access ${named.access}`, named.access_reason && `--access-reason "${named.access_reason}"`, named.check && `--check-command "${named.check}"`].filter(Boolean).join(' ');
   const facts = [
     installed === true ? `It is on this machine.` : installed === false ? `pp-suite did not find it on this machine: the agent named it from its own knowledge, which pp-suite did not verify. You would install it first, then restart the session.` : '',
@@ -534,9 +533,10 @@ function askTool(model, id, { tool, kind, source, pinned, access, accessReason, 
     named.access === 'read-only' ? 'It may only read.' : named.access === 'read-write' ? `It may change things: ${named.access_reason}.` : '',
     named.check ? `Checked by: ${named.check} (ppc tools --run-checks runs it).` : 'No check: nothing will show it can do its job here.',
   ].filter(Boolean).join(' ');
-  const now = stands ? ` Now: ${toolWords(stands)} (changing it keeps this in its history).` : '';
+  const now = stands ? ` Now: ${decisionWords(stands)} (changing it keeps this in its history).` : '';
   return { questions: [{ question: `Use ${named.name} (${named.kind}) for ${role.title.toLowerCase()} in this project?${now} ${facts}`.trim(), header, multiSelect: false, options: [
-    choose('Yes, use it', command, 'Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for this role will name it'),
+    ...(others.length ? [choose('Yes, use it too', `${command} --add`, `It is added to ${others.map((t) => t.name).join(', ')}. With several tools for one job, the agent has to choose among them`)] : []),
+    choose(others.length ? 'Yes, use it instead' : 'Yes, use it', command, 'Recorded in .sddpp/tools.yaml with your name and the date; the slices that call for this role will name it'),
     No] }] };
 }
 

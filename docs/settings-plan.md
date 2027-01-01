@@ -99,21 +99,21 @@ what it must meet, how Claude does it and what it uses.
 | Where | What is there | To come |
 |---|---|---|
 | **Work**: how the work moves | Who leads and its limits; several slices at once; the map of the code | — |
-| **Planning** | Size limit of a slice; instructions | Tools, such as the tracker of the team |
-| **Code** | Instructions; lean code | More tools |
-| **Tests** | Cycle, command, whether they are required, mutation testing and its score; instructions | A mutation command of the project's own; tools |
+| **Planning** | Size limit of a slice; instructions; the tracker of the team | — |
+| **Code** | Instructions; lean code; help while coding | — |
+| **Tests** | Cycle, command, whether they are required, mutation testing and its score; instructions; tools | A mutation command of the project's own |
 | **Interface** | Experience; instructions for screens; design and capture | The command that opens the app, the one that measures it, and the tools allowed for it |
-| **Data** | Instructions; looking at the database | More tools |
-| **Security** | Security; instructions; security review | Semgrep in the CI; more tools |
-| **Review** | Code review at the close; instructions | Tools |
-| **Git & CI** | Git; CI | Tools |
-| **Deploy** | Production, set up in the chat; instructions | Its commands, in the panel; tools of the cloud |
-| **Monitoring** | Observability; instructions for logs and for errors | Where errors and alerts come from, in the panel; tools |
+| **Data** | Instructions; looking at the database | — |
+| **Security** | Security; Semgrep in the CI; instructions; security review | — |
+| **Review** | Code review at the close; instructions; tools | — |
+| **Git & CI** | Git; CI; tools | — |
+| **Deploy** | Production, set up in the chat; instructions; tools of the cloud | Its commands, in the panel |
+| **Monitoring** | Observability; instructions for logs and for errors; tools | Where errors and alerts come from, in the panel |
 
 - **The map is in Work**, and not in an area: it is drawn from the whole project as slices close, so it shows how the work goes. It is where it is opened too.
 - **An area the design does not need goes last**, under *Not in this design yet*. It is never hidden, and a choice in it brings it back.
-- **Three parts.** A, built: the areas and the instructions. B: several tools for each area, and adding one from what the person has, from the official catalog of Claude Code or by
-  hand. C: production and monitoring without going to the chat.
+- **Three parts.** A, built: the areas and the instructions. B, built: [several tools](tools.md#several-tools-for-a-role) for each area, added from what the person has, from the official catalog
+  of Claude Code or by hand. C, not built: production and monitoring without going to the chat.
 - **Left out on purpose:** `test_paths` and `generated_paths`, which are globs of the design that a wrong character would open too much, and what
   the product is (capabilities, components, goals). They change with `/pp-change`.
 
