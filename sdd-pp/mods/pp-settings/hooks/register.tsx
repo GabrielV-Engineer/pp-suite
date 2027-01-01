@@ -3,11 +3,12 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Data, Draft, Limits, Option, Place, Row, Settings, View, Watch } from '../types'
+import type { Catalog, Data, Draft, Limits, Place, Plugin, Row, Settings, Tool, View, Watch } from '../types'
 import type { Shown } from './logic.mjs'
 import {
-  areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
-  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, titleOf, toggle, toolsOf, waiting, write, writtenOf,
+  addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, installsWords,
+  isHere, leadsOf, leaveAuto, limitProblem, limitsChanged, MANY_TOOLS, NO_LIMITS, notNeeded, plural, profileWords, reached, removeTool, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, titleOf,
+  toggle, waiting, write, writtenOf,
 } from './logic.mjs'
 
 /** How wide a list is, in characters: the longest choice fits, and every list of a tab ends at the same place. */
@@ -16,11 +17,12 @@ const SELECT = 26
 const ORANGE = '#c6613f'
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
-const VIEW: View = { tab: 'overview', screen: 'main', area: null, place: 'project', ours: null, choosing: null, find: '', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
+const HAND: View['hand'] = { kind: 'skill', name: '', access: 'read-only', access_reason: '', isGiven: false }
+const VIEW: View = { tab: 'overview', screen: 'main', area: null, place: 'project', ours: null, choosing: null, find: '', scope: 'role', catalog: null, hand: HAND, installing: null, who: 'local', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
 // A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
-const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-2' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-4' })
-const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-3' })
+const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-3' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-5' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-4' })
 const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
 type Ran = { code: number; out: string; err: string }
@@ -89,10 +91,48 @@ async function typeIn($: EngineInterface, key: string) {
   await $.ui.focus({ requestId: ID, key }).catch(() => null)
 }
 
-/** Open the list of tools of a role, with the keyboard in its search where it has one. */
-async function chooseTool($: EngineInterface, id: string, hasSearch: boolean) {
-  await update($, view, v => ({ ...v, screen: 'tool' as const, choosing: id, find: '', editing: null, note: null, left: [] }))
-  if (hasSearch) await startEditing($, 'find')
+/** Open the screen that adds a tool to a role, with the keyboard in its search. */
+async function chooseTool($: EngineInterface, id: string) {
+  await update($, view, v => ({ ...v, screen: 'tool' as const, choosing: id, find: '', scope: 'role' as const, catalog: null, editing: null, note: null, left: [] }))
+  await typeIn($, 'field-find')
+  await lookInCatalog($)
+}
+
+/** Look for the words in the official catalog. An answer to words that the person changed meanwhile is left out. */
+async function lookInCatalog($: EngineInterface) {
+  const { choosing, find, scope } = await read($, view)
+  if (!choosing) return
+  const ran = await ppc($, ['tools', '--catalog', ...(scope === 'role' ? ['--for', choosing.slice('tool:'.length)] : []), ...(find.trim() ? ['--search', find.trim()] : []), '--json'])
+  const catalog = ran?.code === 0 ? (JSON.parse(ran.out) as Catalog) : null
+  await update($, view, v => (v.choosing === choosing && v.find === find && v.scope === scope ? { ...v, catalog } : v))
+}
+
+async function search($: EngineInterface, part: { find?: string; scope?: View['scope'] }) {
+  await update($, view, v => ({ ...v, ...part }))
+  await lookInCatalog($)
+}
+
+const installArgs = (plugin: Plugin, who: View['who']) => ['plugin', 'install', `${plugin.name}@claude-plugins-official`, '--scope', who]
+
+/** Install a plugin of the official catalog: only from the button that a person presses, after they saw whose it is. Nothing is accepted for them. */
+async function install($: EngineInterface) {
+  const { installing, choosing, who, busy } = await read($, view)
+  if (!installing || !choosing || busy) return
+  await update($, view, v => ({ ...v, busy: true, note: null }))
+  const { cwd } = await read($, watch)
+  const args = installArgs(installing, who)
+  const init = { timeoutMs: 180000, ...(cwd ? { cwd } : {}) }
+  const ran = await $.process.run(['claude', ...args], init)
+    .catch(() => $.process.run(['sh', '-c', 'exec "$HOME/.local/bin/claude" "$@"', 'claude', ...args], init))
+    .catch(() => null)
+  if (ran?.exitCode !== 0) {
+    const why = ran && ran.exitCode !== 127 ? (ran.stderr.trim() || ran.stdout.trim()).slice(-400) : 'Claude Code was not found from here.'
+    return void (await update($, view, v => ({ ...v, busy: false, note: `It was not installed. ${why} In a terminal: claude ${args.join(' ')}`, isBad: true })))
+  }
+  await load($)
+  const { settings } = await read($, data)
+  if (settings) await update($, draft, now => addTool(settings, now, choosing, { kind: 'plugin', name: installing.name }))
+  await update($, view, v => ({ ...v, busy: false, screen: 'main' as const, choosing: null, installing: null, note: `${installing.name} is installed. Save to keep it here.`, isBad: false, left: ['Open a new chat, or type /reload-plugins, so that Claude can use it. If it needs you to sign in, /mcp asks you.'] }))
 }
 
 /** Open the instructions of an area, in the place whose text is followed: the person's own only when the project has none. */
@@ -289,7 +329,7 @@ export const register: Register = on => {
     const heading = (text: string) => <Text bold dimColor>{text}</Text>
     const about = (row: Shown) => (
       <Box flexDirection="column">
-        {(row.about ?? row.text) !== '' && <Text dimColor>{row.about ?? row.text}</Text>}
+        {row.text !== '' && <Text dimColor>{row.text}</Text>}
         {row.locked && <Text dimColor>{row.locked}</Text>}
         {row.changed && <Text color="claude">Was {row.was}</Text>}
         {row.suggested && !row.changed && <Text color="suggestion">Suggested: {row.suggested.label}. {row.suggested.why}.</Text>}
@@ -316,9 +356,7 @@ export const register: Register = on => {
         const place = row.value === 'personal' ? 'personal' as const : 'project' as const
         return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`write-${row.id}`} onPress={() => openInstructions($, row.id, place)}>{row.value === 'default' ? 'Write yours' : 'Edit'}</Button></Box>
       }
-      if (row.kind === 'tool') {
-        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`choose-${row.id}`} onPress={() => chooseTool($, row.id, toolsOf(row, '').isLong)}>{['none', 'undecided', 'later'].includes(row.value) ? 'Choose' : 'Change'}</Button></Box>
-      }
+      if (row.kind === 'tool') return null
       if (row.kind === 'text') return v.editing === row.id ? field(row.id, d.set[row.id] ?? row.value, row.placeholder ?? '', text => edit(now => choose(s, now, row.id, text))()) : changeButton(row.id, row.label)
       const options = row.options ?? []
       if (['parallel', 'opens'].includes(row.id)) return <Box flexDirection="row" gap={1}>{options.map(o => pick(`${row.id}-${o.value}`, o.label, o.value === row.value, edit(now => choose(s, now, row.id, o.value))))}</Box>
@@ -344,12 +382,43 @@ export const register: Register = on => {
       }
       return []
     }
+    const typeOf = (tool: Tool) => (isHere(s, tool) ? s.have.find(t => t.kind === tool.kind && t.name === tool.name)?.type ?? '' : 'Not on this computer')
+    /** A role: its tools, each with a way out, and what the project already uses. */
+    const toolRow = (row: Shown) => {
+      const tools = row.tools ?? []
+      const isOpen = !tools.length && ['undecided', 'later'].includes(row.value)
+      const buttons = isFixed ? <Text>{row.label}</Text> : (
+        <Box flexDirection="row" gap={1} alignItems="center">
+          {!tools.length && !isOpen && <Text dimColor>{row.label}</Text>}
+          {isOpen && row.asked && <Button key={`none-${row.id}`} dimColor onPress={edit(now => notNeeded(s, now, row.id))}>Not needed</Button>}
+          {tools.length < s.mostTools && <Button key={`add-${row.id}`} onPress={() => chooseTool($, row.id)}>Add a tool</Button>}
+        </Box>
+      )
+      return (
+        <Box flexDirection="column">
+          {line(name(row), buttons, <Text dimColor>{row.text}</Text>)}
+          {!isFixed && tools.map(t => line(
+            <Text>{'  '}<Text color="claude">✓</Text> {t.name} <Text dimColor>{typeOf(t)}{t.access === 'read-write' ? ', may change things' : t.access ? ', read only' : ''}</Text></Text>,
+            <Button key={`remove-${row.id}-${t.kind}:${t.name}`} dimColor onPress={edit(now => removeTool(s, now, row.id, t))}>Remove</Button>,
+          ))}
+          {row.changed && !isCompact && <Text color="claude">Was {row.was}</Text>}
+          {tools.length >= MANY_TOOLS && !isCompact && <Text color="warning">They are many: with more to choose from, Claude takes the wrong one more often.</Text>}
+          {!isFixed && !isCompact && foundFor(s, d, row.id).map(f => line(<Text color="suggestion">Suggested: {f.plugin.name}. {f.proof}.</Text>, <Button key={`look-${f.plugin.name}`} onPress={() => offer(row.id, f.plugin)}>{isHere(s, { kind: 'plugin', name: f.plugin.name }) ? 'Add' : 'See it'}</Button>))}
+        </Box>
+      )
+    }
+    /** Add a plugin that is on this computer, or show what it is before installing it. */
+    const offer = async (id: string, plugin: Plugin) => {
+      const isMine = isHere(s, { kind: 'plugin', name: plugin.name })
+      if (isMine) await edit(now => addTool(s, now, id, { kind: 'plugin', name: plugin.name }))()
+      await go(isMine ? { screen: 'main', choosing: null } : { screen: 'install', choosing: id, installing: plugin, who: 'local' })()
+    }
     const rows = (section: string) => {
       let group: string | undefined
       return rowsOf(s, d, section).flatMap(row => {
         const head = row.group !== group && row.group && !isCompact ? [heading(row.group)] : []
         group = row.group
-        const drawn = ['parallel', 'opens'].includes(row.id) ? stack(row.title, control(row), about(row)) : line(name(row), control(row), about(row))
+        const drawn = row.kind === 'tool' ? toolRow(row) : ['parallel', 'opens'].includes(row.id) ? stack(row.title, control(row), about(row)) : line(name(row), control(row), about(row))
         return [...head, drawn, ...more(row)]
       })
     }
@@ -450,34 +519,95 @@ export const register: Register = on => {
       )
     }
 
-    const role = v.screen === 'tool' ? s.settings.find(x => x.id === v.choosing) : undefined
-    if (role) {
-      const now = shown(s, d, role.id)
-      const { none, tools, total, isLong } = toolsOf(role, v.find)
-      const take = (value: string) => async () => { await edit(x => choose(s, x, role.id, value))(); await go({ screen: 'main', choosing: null })() }
-      const tool = (o: Option) => (
+    const role = ['tool', 'hand', 'install'].includes(v.screen) ? s.settings.find(x => x.id === v.choosing) : undefined
+    const roleHead = (title: string, back: string, to: Partial<View>) => (
+      <Box flexDirection="row" gap={1} alignItems="center"><Button key="tool-back" onPress={go(to)}>{`‹ ${back}`}</Button><Text bold>{title}</Text></Box>
+    )
+    if (role && v.screen === 'tool') {
+      const isAll = v.scope === 'all'
+      const { tools, total } = haveFor(s, d, role.id, v)
+      const found = v.find.trim() ? [] : foundFor(s, d, role.id)
+      const plugins = (v.catalog?.plugins ?? []).filter(p => !isHere(s, { kind: 'plugin', name: p.name }) && !found.some(f => f.plugin.name === p.name))
+      const known = role.known && !isHere(s, role.known) && !plugins.some(p => p.name === role.known?.name) && !v.find.trim() ? role.known : undefined
+      const one = (key: string, title: string, type: string, words: string, action: string, onPress: () => unknown) => (
         <Box flexDirection="column">
-          <Box flexDirection="row" gap={1} alignItems="center">{pick(`tool-${o.value}`, o.label, o.value === now.value, take(o.value))}{o.type && <Text dimColor>{o.type}</Text>}</Box>
-          {!isCompact && o.text !== '' && o !== none && <Text dimColor wrap="truncate-end">{o.text}</Text>}
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center" columnGap={2}><Text>{title} <Text dimColor>{type}</Text></Text><Button key={key} onPress={async () => void (await onPress())}>{action}</Button></Box>
+          {!isCompact && words !== '' && <Text dimColor wrap="truncate-end">{words}</Text>}
         </Box>
       )
+      const take = async (tool: Tool) => {
+        if (tool.kind === 'mcp') return go({ screen: 'hand', hand: { ...HAND, kind: 'mcp', name: tool.name, isGiven: true } })()
+        await edit(now => addTool(s, now, role.id, tool))()
+        await go({ screen: 'main', choosing: null })()
+      }
       return (
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
-          <Box flexDirection="row" justifyContent="space-between" alignItems="center"><Text bold>{role.title}</Text><Button key="tool-back" dimColor onPress={go({ screen: 'main', choosing: null })}>Back</Button></Box>
-          {!isCompact && <Text dimColor>{role.about}</Text>}
-          {isLong && <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async text => void (await update($, view, x => ({ ...x, find: text })))} onSubmit={async text => void (await update($, view, x => ({ ...x, find: text })))} />}
-          {isLong && v.find.trim() !== '' && <Text dimColor>{tools.length} of {total}</Text>}
-          {tool(none)}
-          {tools.map(tool)}
-          {role.known && heading('Not installed')}
-          {role.known && (
+          {roleHead(`Add a tool: ${role.title}`, titleOf(s, role.section), { screen: 'main', choosing: null })}
+          {!isCompact && <Text dimColor>{role.text}</Text>}
+          <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async find => search($, { find, ...(find.trim() ? { scope: 'all' as const } : {}) })} onSubmit={async find => search($, { find })} />
+          <Box flexDirection="row" gap={1}>{pick('scope-role', 'For this', !isAll, () => search($, { scope: 'role' }))}{pick('scope-all', 'Everything', isAll, () => search($, { scope: 'all' }))}</Box>
+          {found.length > 0 && heading('For what this project uses')}
+          {found.map(f => one(`found-${f.plugin.name}`, f.plugin.name, installsWords(f.plugin.installs), `${f.proof}.`, isHere(s, { kind: 'plugin', name: f.plugin.name }) ? 'Add' : 'See it', () => offer(role.id, f.plugin)))}
+          {heading('On this computer')}
+          {tools.map(t => one(`tool-${t.kind}:${t.name}`, t.name, t.type, t.text, 'Add', () => take({ kind: t.kind, name: t.name })))}
+          {tools.length === 0 && <Text dimColor>{isAll ? 'Nothing with these words.' : 'Nothing that says it is for this. Look in Everything.'}</Text>}
+          {total > tools.length && <Text dimColor>And {total - tools.length} more: search to find them.</Text>}
+          {heading('In the official catalog of Claude Code')}
+          {v.catalog === null && <Text dimColor>Looking...</Text>}
+          {v.catalog?.here === false && <Text dimColor>This computer has no copy of it. Type this in the chat: /plugin marketplace add anthropics/claude-plugins-official</Text>}
+          {plugins.map(p => one(`plugin-${p.name}`, p.name, installsWords(p.installs), p.text, 'See it', () => offer(role.id, p)))}
+          {v.catalog?.here && plugins.length === 0 && <Text dimColor>Nothing else there.</Text>}
+          {v.catalog && v.catalog.total > v.catalog.plugins.length && <Text dimColor>The {v.catalog.plugins.length} most installed of {v.catalog.total}: search to find the others.</Text>}
+          {known && heading('pp-suite read this one')}
+          {known && (
             <Box flexDirection="column">
-              <Box flexDirection="row" gap={1}><Text>{role.known.name}</Text><Text dimColor>{role.known.type}</Text></Box>
-              {role.known.text !== '' && !isCompact && <Text dimColor>{role.known.text}</Text>}
-              <Text dimColor>pp-suite knows it and does not install it. In Claude Code:</Text>
-              {role.known.install.map(x => <Text>{x}</Text>)}
+              <Text>{known.name}</Text>
+              {known.text !== '' && !isCompact && <Text dimColor>{known.text}</Text>}
+              <Text dimColor>It is not in the official catalog, so you install it. In Claude Code:</Text>
+              {known.install.map(x => <Text>{x}</Text>)}
             </Box>
           )}
+          <Box flexDirection="row"><Button key="by-hand" dimColor onPress={go({ screen: 'hand', hand: HAND })}>Write its name</Button></Box>
+        </Box>
+      )
+    }
+    if (role && v.screen === 'hand') {
+      const given = v.hand
+      const set = (part: Partial<View['hand']>) => update($, view, now => ({ ...now, hand: { ...now.hand, ...part }, note: null }))
+      const add = async () => {
+        const { hand } = await read($, view)
+        if (handProblem(hand)) return void (await update($, view, now => ({ ...now, note: handProblem(hand), isBad: true })))
+        await edit(now => addTool(s, now, role.id, { ...hand, name: hand.name.trim() }))()
+        await go({ screen: 'main', choosing: null })()
+      }
+      const kinds = [['skill', 'Skill'], ['plugin', 'Plugin'], ['mcp', 'MCP server'], ['cli', 'Terminal program']] as const
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          {roleHead(given.isGiven ? `Add ${given.name}` : 'Write its name', 'Tools', { screen: 'tool' })}
+          {!given.isGiven && <Box flexDirection="row" gap={1} flexWrap="wrap">{kinds.map(([kind, label]) => pick(`kind-${kind}`, label, given.kind === kind, () => set({ kind })))}</Box>}
+          {!given.isGiven && <Input key="field-name" value={given.name} placeholder="such as linear" submitLabel="add" autoFocus onInput={async name => void (await set({ name }))} onSubmit={async name => { await set({ name }); await add() }} />}
+          {given.kind === 'mcp' && stack('What may it do?', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('access-read', 'Only read', given.access === 'read-only', () => set({ access: 'read-only' }))}{pick('access-write', 'Also change things', given.access === 'read-write', () => set({ access: 'read-write' }))}</Box>,
+            <Text dimColor>{given.access === 'read-only' ? 'Claude is told not to change anything with it. What the server itself allows is set in the server.' : 'It may write, delete or send. Say why it is needed: it is kept with your name.'}</Text>)}
+          {given.kind === 'mcp' && given.access === 'read-write' && <Input key="field-why" value={given.access_reason ?? ''} placeholder="such as: it creates the issues of the sprint" submitLabel="add" autoFocus onInput={async why => void (await set({ access_reason: why }))} onSubmit={async why => { await set({ access_reason: why }); await add() }} />}
+          {notes}
+          <Box flexDirection="row" justifyContent="flex-end">{onward('hand-add', 'Add', add)}</Box>
+        </Box>
+      )
+    }
+    if (role && v.screen === 'install' && v.installing) {
+      const p = v.installing
+      const fact = (title: string, value: string) => (value ? line(<Text dimColor>{title}</Text>, <Text>{value}</Text>) : null)
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          {roleHead(`Install ${p.name}?`, 'Tools', { screen: 'tool', installing: null })}
+          <Text>{p.text}</Text>
+          <Box flexDirection="column">{fact('Made by', p.by || 'It does not say')}{fact('Comes from', p.from)}{fact('Version', p.version)}{fact('Used by', installsWords(p.installs))}{fact('Adds to every chat', p.tokens === undefined ? '' : `about ${p.tokens} tokens`)}</Box>
+          {stack('For', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('who-local', 'Me, in this project', v.who === 'local', () => update($, view, now => ({ ...now, who: 'local' as const })))}{pick('who-project', 'Everyone in this project', v.who === 'project', () => update($, view, now => ({ ...now, who: 'project' as const })))}</Box>,
+            <Text dimColor>{v.who === 'local' ? 'On this computer. Nobody else gets it.' : 'It is written in the settings of the project, in git, and Claude Code offers it to the others.'}</Text>)}
+          <Text color="warning">It is a program written by others and it runs as you. pp-suite has not read it{p.from ? `: you can, at ${p.from}` : ''}.</Text>
+          {notes}
+          <Box flexDirection="row" justifyContent="space-between"><Button key="install-back" dimColor onPress={go({ screen: 'tool', installing: null })}>Back</Button>{onward('install', v.busy ? 'Installing...' : 'Install it', () => install($))}</Box>
+          {!isCompact && <Text dimColor>It is installed now, and it is added to {role.title} when you save.</Text>}
         </Box>
       )
     }

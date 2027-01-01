@@ -1,8 +1,8 @@
 // What the settings panel knows, apart from how it is drawn, so that it is tested without Claude Code (tools/ppc/test/panel.test.mjs).
 // `settings` is what `ppc settings --json` prints. The draft is what the person changed and has not saved:
-//   { profile, all, use: [ids], set: { id: value }, texts: { id: { project, personal } }, auto: null | { slices: [ids], stopAfter }, limits: null | { five_hour, seven_day, usd } }
+//   { profile, all, use: [ids], set: { id: value }, texts: { id: { project, personal } }, tools: { id: [tool] }, auto: null | { slices: [ids], stopAfter }, limits: null | { five_hour, seven_day, usd } }
 
-export const EMPTY = { profile: null, all: false, use: [], set: {}, texts: {}, auto: null, limits: null };
+export const EMPTY = { profile: null, all: false, use: [], set: {}, texts: {}, tools: {}, auto: null, limits: null };
 export const NO_LIMITS = { five_hour: '', seven_day: '', usd: '' };
 export const TABS = [{ id: 'overview', title: 'Overview' }, { id: 'work', title: 'Work' }, { id: 'areas', title: 'Areas' }];
 
@@ -30,6 +30,7 @@ function wordsOf(row, value) {
 export function shown(settings, draft, id) {
   const row = rowOf(settings, id);
   if (row.kind === 'instructions') return shownInstructions(settings, draft, row);
+  if (row.kind === 'tool') return shownTools(draft, row);
   // a field that the person emptied keeps what was there: an empty text is not a value
   const own = Object.hasOwn(draft.set, id) && !(row.kind === 'text' && !draft.set[id].trim());
   const now = own ? wordsOf(row, draft.set[id]) : base(settings, draft, row);
@@ -51,13 +52,56 @@ export function startOf(settings, id, choice) {
   return choice === 'custom' ? 'custom:' : choice === 'later' && row.later ? `later:${row.later[0].value}` : choice;
 }
 
-const SEARCH_FROM = 9;
-/** The tools of a role that hold every word of `text` in their name or description. None comes first and is always there; nothing is left out without being asked. */
-export function toolsOf(row, text) {
-  const [none, ...rest] = row.options;
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  return { none, tools: rest.filter((o) => words.every((w) => `${o.label} ${o.text}`.toLowerCase().includes(w))), total: rest.length, isLong: rest.length >= SEARCH_FROM };
+// ── the tools of a role ──────────────────────────────────────────
+const ACCESS = { 'read-only': ' (read only)', 'read-write': ' (may change things)' };
+const keyOf = (tool) => `${tool.kind}:${tool.name}`;
+const isSame = (a, b) => keyOf(a) === keyOf(b);
+const whole = (tools) => JSON.stringify(tools.map((t) => [t.kind, t.name, t.access ?? '', t.access_reason ?? '']));
+/** The tools of a role, as the draft has them or as they are saved. */
+export const chosenOf = (settings, draft, id) => draft.tools[id] ?? rowOf(settings, id).tools;
+function shownTools(draft, row) {
+  const tools = draft.tools[row.id];
+  if (!tools) return { ...row, changed: false, was: row.label, yours: false };
+  return { ...row, tools, value: tools.length ? 'chosen' : 'none', label: tools.map((t) => `${t.name}${ACCESS[t.access] ?? ''}`).join(', ') || 'Not needed', changed: true, was: row.label, yours: false };
 }
+const isOpen = (row) => ['undecided', 'later'].includes(row.value);
+/** Keep the whole list of a role. The same list as the saved one is no change; an empty one says that nothing is needed. */
+function keep(settings, draft, id, tools) {
+  const row = rowOf(settings, id);
+  const isSaved = whole(tools) === whole(row.tools) && !(isOpen(row) && !tools.length);
+  return { ...draft, tools: isSaved ? without(draft.tools, id) : { ...draft.tools, [id]: tools } };
+}
+export const notNeeded = (settings, draft, id) => keep(settings, draft, id, []);
+/** Add a tool to a role. One that is there already takes what is said of it now. */
+export const addTool = (settings, draft, id, { kind, name, access, access_reason: why }) => keep(settings, draft, id, [
+  ...chosenOf(settings, draft, id).filter((t) => !isSame(t, { kind, name })),
+  { kind, name, ...(kind === 'mcp' ? { access } : {}), ...(kind === 'mcp' && access === 'read-write' ? { access_reason: why.trim() } : {}) },
+]);
+/** Take a tool out. With none left, a role that nobody had decided goes back to that. */
+export function removeTool(settings, draft, id, tool) {
+  const left = chosenOf(settings, draft, id).filter((t) => !isSame(t, tool));
+  return !left.length && isOpen(rowOf(settings, id)) ? { ...draft, tools: without(draft.tools, id) } : keep(settings, draft, id, left);
+}
+/** From here on the panel says that they are many: an agent with many tools takes the wrong one more often. */
+export const MANY_TOOLS = 4;
+const LIST_MOST = 8;
+/** What this computer has for a role, or for any, that holds every word and is not chosen yet: `{ tools, total }`, a few at most. */
+export function haveFor(settings, draft, id, { find, scope }) {
+  const role = id.slice('tool:'.length);
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+  const mine = chosenOf(settings, draft, id);
+  const all = settings.have.filter((t) => (scope === 'all' || t.fits.includes(role)) && !mine.some((x) => isSame(x, t)) && words.every((w) => `${t.name} ${t.text} ${t.type}`.toLowerCase().includes(w)));
+  return { tools: all.slice(0, LIST_MOST), total: all.length };
+}
+export const isHere = (settings, tool) => settings.have.some((t) => isSame(t, tool));
+/** The plugins for what the project already uses, with the proof, until they are chosen. */
+export const foundFor = (settings, draft, id) => settings.found.filter((f) => `tool:${f.role}` === id && !chosenOf(settings, draft, id).some((t) => t.name === f.plugin.name));
+/** Why a tool written by hand cannot be added yet, or null. */
+export function handProblem({ kind, name, access, access_reason: why }) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_.:@/-]{1,79}$/.test(name.trim())) return 'Write its name as Claude Code shows it, without spaces.';
+  return kind === 'mcp' && access === 'read-write' && !(why ?? '').trim() ? 'Say why it has to change things.' : null;
+}
+export const installsWords = (n) => (n === undefined ? '' : n >= 1000 ? `${Math.round(n / 1000)}k installs` : `${n} installs`);
 
 /** Choose a value. Back to what it was, it is no longer a change. */
 export function choose(settings, draft, id, value) {
@@ -108,6 +152,7 @@ export function changesOf(settings, draft) {
   const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => rowOf(settings, id) && applies(settings, draft, rowOf(settings, id)) && (rowOf(settings, id).kind !== 'text' || value.trim())));
   if (Object.keys(set).length) out.set = set;
   if (Object.keys(draft.texts).length) out.instructions = Object.fromEntries(Object.entries(draft.texts).map(([id, places]) => [id.slice('instructions:'.length), places]));
+  if (Object.keys(draft.tools).length) out.tools = Object.fromEntries(Object.entries(draft.tools).map(([id, tools]) => [id.slice('tool:'.length), tools]));
   if (draft.auto) out.auto = { slices: draft.auto.slices.map((id) => ({ id, text: settings.auto.slices.find((s) => s.id === id).text })), stop_after: draft.auto.stopAfter === 'end' ? null : Number(draft.auto.stopAfter) };
   return Object.keys(out).length ? out : null;
 }
@@ -141,15 +186,14 @@ export function areaLine(settings, draft, area) {
   const rows = rowsOf(settings, draft, area);
   const levels = rows.filter((r) => r.brief !== undefined).map((r) => (r.kind === 'text' && !r.value ? 'no command yet' : r.options?.find((o) => o.value === r.value)?.short ?? `${r.brief}${r.label}`));
   const own = rows.some((r) => r.kind === 'instructions' && r.value !== 'default') ? ['your instructions'] : [];
-  const tools = rows.filter((r) => r.kind === 'tool' && isChosen(r)).map((r) => r.label);
+  const tools = [...new Set(rows.flatMap((r) => (r.kind === 'tool' ? r.tools.map((t) => t.name) : [])))];
   const line = [...levels, ...own, ...(tools.length ? [tools.join(', ')] : [])].join(' · ');
   return line ? line.replace(/^your/, 'Your') : rows.some((r) => r.hasDefault) ? "pp-suite's instructions" : 'Nothing chosen yet';
 }
-const isChosen = (tool) => !['none', 'undecided', 'later'].includes(tool.value);
 
 /** The lines under "Now". */
 export function summary(settings, draft) {
-  const tools = settings.settings.filter((s) => s.kind === 'tool').filter((s) => isChosen(shown(settings, draft, s.id))).length;
+  const tools = new Set(settings.settings.filter((s) => s.kind === 'tool').flatMap((s) => chosenOf(settings, draft, s.id).map(keyOf))).size;
   return [
     { title: 'Work', label: shown(settings, draft, 'parallel').value === 'on' ? 'Several slices at once' : 'One slice at a time' },
     ...['tests', 'security', 'git'].map((id) => ({ title: titleOf(settings, id), label: areaLine(settings, draft, id) })),

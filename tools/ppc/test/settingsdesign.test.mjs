@@ -100,22 +100,69 @@ test('settings: what already happened is not offered as something to wait for', 
 });
 
 // ── tools ────────────────────────────────────────────────────────
-test('settings: a tool says what it is and what it does, and the one pp-suite knows is there without being installed', (t) => {
+test('settings: the tools of this computer are listed once, with what each is, what it does and what it fits', (t) => {
   const p = project(t);
   const skill = join(p.dir, '.claude/skills/neat');
   mkdirSync(skill, { recursive: true });
-  writeFileSync(join(skill, 'SKILL.md'), '---\nname: neat\ndescription: "Writes less code. Use it always."\n---\nbody');
+  writeFileSync(join(skill, 'SKILL.md'), '---\nname: neat\ndescription: "Finds over-engineering. Use it always."\n---\nbody');
   mkdirSync(join(p.dir, '.claude/skills/loose'));
   writeFileSync(join(p.dir, '.claude/skills/loose/SKILL.md'), '---\nname: loose\ndescription: Use it: a colon and no quotes\n---\n');
   writeFileSync(join(p.dir, '.mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'secret-command', env: { TOKEN: 'secret-token' } } } }));
   const printed = p.ok('settings', '--json');
-  const row = JSON.parse(printed).settings.find((s) => s.id === 'tool:lean-code');
-  const at = (value) => row.options.find((o) => o.value === value);
-  assert.deepEqual([at('skill:neat').label, at('skill:neat').type, at('skill:neat').text], ['neat', 'Skill', 'Writes less code. Use it always.']);
-  assert.equal(at('skill:loose').text, 'Use it: a colon and no quotes');
-  assert.ok(!at('undecided'), 'not having chosen is not a tool');
-  assert.equal(at('mcp:db:read-only').type, 'MCP, read only');
-  assert.equal(at('skill:security-review').type, 'Built in');
+  const now = JSON.parse(printed);
+  const at = (kind, name) => now.have.find((o) => o.kind === kind && o.name === name);
+  assert.deepEqual([at('skill', 'neat').type, at('skill', 'neat').text, at('skill', 'neat').fits], ['Skill', 'Finds over-engineering. Use it always.', ['lean-code']]);
+  assert.equal(at('skill', 'loose').text, 'Use it: a colon and no quotes');
+  assert.equal(at('mcp', 'db').type, 'MCP server');
+  assert.equal(at('skill', 'security-review').type, 'Built in');
+  assert.ok(at('cli', 'git') === undefined, 'git itself is not a tool to choose');
   assert.doesNotMatch(printed, /secret-/);
-  assert.deepEqual([row.known.name, row.known.install.length > 0], ['ponytail', true]);
+  const row = now.settings.find((s) => s.id === 'tool:lean-code');
+  assert.deepEqual([row.known.name, row.known.install.length > 0, row.asked, row.value], ['ponytail', true, true, 'undecided']);
+  const tracker = now.settings.find((s) => s.id === 'tool:plan-tracker');
+  assert.deepEqual([tracker.section, tracker.asked, tracker.value], ['planning', false, 'none']);
+});
+
+test('settings: several tools for a role are saved together, and what was recorded of one that stays is kept', (t) => {
+  const p = project(t);
+  const entry = () => parse(readFileSync(join(p.dir, '.sddpp/tools.yaml'), 'utf8')).tools.find((x) => x.role === 'db-inspect');
+  p.ok('decide-tool', 'db-inspect', '--adopt', 'store', '--kind', 'mcp', '--access', 'read-only', '--pinned', '1.2.3', '--by', 'Owner');
+  const store = { kind: 'mcp', name: 'store', access: 'read-only' };
+  const plan = p.preview({ tools: { 'db-inspect': [store, { kind: 'mcp', name: 'other', access: 'read-write', access_reason: 'It writes the migrations' }] } });
+  assert.deepEqual([plan.changes[0].fromLabel, plan.changes[0].toLabel], ['store (read only)', 'store (read only), other (may change things)']);
+  assert.match(plan.changes[0].text, /It writes the migrations/);
+  p.save({ tools: { 'db-inspect': [store, { kind: 'mcp', name: 'other', access: 'read-write', access_reason: 'It writes the migrations' }] } });
+  assert.deepEqual(entry().tools.map((x) => [x.name, x.pinned]), [['store', '1.2.3'], ['other', undefined]]);
+  assert.equal(p.row('tool:db-inspect').tools.length, 2);
+  assert.equal(p.apply({ tools: { 'db-inspect': p.row('tool:db-inspect').tools } }).status, 1, 'the same again is no change');
+  p.save({ tools: { 'db-inspect': [] } });
+  assert.deepEqual([entry().decision, entry().history.length], ['not_needed', 2]);
+  assert.equal(p.run('validate').status, 0);
+  const before = p.state();
+  for (const bad of [{ nothing: [] }, { 'db-inspect': 'store' }, { 'db-inspect': [{ kind: 'mcp', name: 'store' }] }, { 'db-inspect': [{ ...store, access: 'read-write' }] }, { 'db-inspect': [store, store] }, { 'db-inspect': [{ kind: 'skill', name: '$(x)' }] }, { 'db-inspect': Array.from({ length: 11 }, (_, i) => ({ kind: 'skill', name: `s${i}` })) }]) {
+    assert.equal(p.apply({ tools: bad }).status, 1, JSON.stringify(bad));
+    assert.equal(p.state(), before);
+  }
+});
+
+test('settings: Semgrep is turned on and off beside the security that a profile gave, which stays the profile\'s', (t) => {
+  const p = project(t, { remote: true });
+  assert.equal(p.row('code-scanner'), undefined, 'not before security is decided');
+  p.save({ profile: 'basic', set: { ci: 'github' } });
+  assert.equal(p.row('code-scanner').value, 'off');
+  const done = p.save({ set: { 'code-scanner': 'on' } });
+  assert.ok(done.left.length, 'what the CI still needs is said');
+  assert.deepEqual([p.standards().security.code_scanner, p.standards().security.from_profile, p.row('code-scanner').value], ['semgrep', 'basic', 'on']);
+  p.save({ set: { 'code-scanner': 'off' } });
+  assert.deepEqual([p.standards().security.code_scanner, p.standards().security.from_profile], [undefined, 'basic']);
+});
+
+test('settings: what the project uses is offered from the catalog, with the proof', (t) => {
+  const p = project(t);
+  const market = join(p.dir, '.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin');
+  mkdirSync(market, { recursive: true });
+  writeFileSync(join(market, 'marketplace.json'), JSON.stringify({ plugins: [{ name: 'terraform', description: 'Infrastructure as code', source: './terraform' }] }));
+  writeFileSync(join(p.dir, 'main.tf'), '');
+  p.git('add', '--', 'main.tf');
+  assert.deepEqual(p.read().found.map((x) => [x.role, x.plugin.name, x.proof]), [['cloud', 'terraform', 'main.tf is in the project']]);
 });

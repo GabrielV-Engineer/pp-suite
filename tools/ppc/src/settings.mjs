@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseDocument } from 'yaml';
 import { AUTONOMY_FILE, cannotHere, choose, MOST, situation, textOf } from './autonomy.mjs';
+import { fitsOf, readCatalog, signsIn } from './catalog.mjs';
 import { applyChange, decideChange, openChange } from './changes.mjs';
 import { ConstitutionError, CONSTITUTION_FILE, writeConstitution } from './constitution.mjs';
 import { addList, goodList, setOffer, setSmallDebt } from './delegate.mjs';
@@ -14,7 +15,7 @@ import { shareDescriptions } from './floorplan.mjs';
 import { git } from './gitmeasure.mjs';
 import { ciWarning } from './install.mjs';
 import { readInventory } from './inventory.mjs';
-import { decideStandard, decideTool, decideTools, inTurn, LifecycleError, reread, setPace } from './lifecycle.mjs';
+import { decideStandard, setTools, inTurn, LifecycleError, reread, setPace } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
 import { MAP_SETTINGS, readMapSettings, recommendedDescriptions, writeMapSettings } from './mapflow.mjs';
 import { ciHost } from './mutationchoice.mjs';
@@ -25,7 +26,7 @@ import { AREAS, placesOf, writePractice, writtenIn } from './practices.mjs';
 import { PROFILES, PROFILE_STANDARDS, valuesOf } from './profiles.mjs';
 import { isOwnSkill } from './skills.mjs';
 import { BY_ID, CUSTOM, mayBeNotNeeded, projectFacts, recommend, TRIGGERS, triggerFired } from './standards.mjs';
-import { ROLES, rolesFor } from './tools.mjs';
+import { MOST_TOOLS, ROLES, sameTool, toolFromFlags, toolsIn } from './tools.mjs';
 import { validateModel } from './validate.mjs';
 import { behindDesign } from './worktrees.mjs';
 
@@ -73,7 +74,7 @@ const INSTRUCTIONS = {
   incidents: { section: 'monitoring', title: 'Instructions for errors', text: 'Which errors in service matter, and how soon.', example: 'Anything in the checkout is urgent.' },
 };
 const INSTRUCTIONS_MOST = 20000;
-const ROLE_SECTION = { 'ui-design': 'interface', 'ui-capture': 'interface', 'security-review': 'security', 'db-inspect': 'data', 'lean-code': 'code' };
+const ROLE_SECTION = { 'ui-design': 'interface', 'ui-capture': 'interface', 'security-review': 'security', 'db-inspect': 'data', 'lean-code': 'code', 'code-help': 'code', 'test-help': 'tests', 'review-help': 'review', 'plan-tracker': 'planning', 'git-host': 'git', cloud: 'deploy', monitoring: 'monitoring' };
 
 /** The choices of the standards in the words of the panel: shorter than `choices` in standards.mjs, which is what the agent follows. `short`: how an area says it in its line. */
 export const CHOICE_WORDS = {
@@ -167,28 +168,46 @@ function mutationRow({ list, model }) {
   return { id: 'mutation', section: 'tests', group: MEETS, kind: 'choice', title: 'Mutation testing', ...options.find((o) => o.value === value), options, source: own ? 'you' : null };
 }
 
-const toolValue = (e) => (e.decision !== 'adopt' ? { later: 'later', not_needed: 'none' }[e.decision] : [e.tool.kind, e.tool.name, ...(e.tool.access ? [e.tool.access] : [])].join(':'));
+/** The scanner of the code runs in the CI, so it is offered with security adopted and a CI to run it in. */
+function scannerRows({ list, model }) {
+  const own = decidedOf(list.find((s) => s.id === 'security'));
+  if (own?.decision !== 'adopt' || (!ciHost(model) && !own.code_scanner)) return [];
+  const options = ON_OFF('The CI looks for known faults in your code with Semgrep, by fixed rules from semgrep.dev. Your code is not sent. What is new is shown to you, and nothing stops.', 'Your secrets and your dependencies are checked, and your own code is read only in the reviews.');
+  return [pick({ id: 'code-scanner', section: 'security', group: MEETS, kind: 'choice', title: 'Semgrep in the CI', options, source: own.code_scanner ? 'you' : null }, own.code_scanner ? 'on' : 'off')];
+}
 
-function toolRows(model, standards, inventory) {
-  const bp = model.blueprint.data;
+const TYPES = { skill: 'Skill', plugin: 'Plugin', mcp: 'MCP server', cli: 'Terminal program' };
+const ACCESS = { 'read-only': ' (read only)', 'read-write': ' (may change things)' };
+const toolLabel = (t) => `${t.name}${ACCESS[t.access] ?? ''}`;
+const toolsValue = (tools) => tools.map((t) => [t.kind, t.name, ...(t.access ? [t.access] : [])].join(':')).join(' + ') || 'none';
+const toolsLabel = (tools) => tools.map(toolLabel).join(', ') || 'None';
+
+/** What the panel offers for a role: every role, in its area. `asked`: pp-suite asks about it when the slices call for it. */
+function toolRows(model) {
   const decided = new Map((model.tools?.data?.tools ?? []).filter(decidedOf).map((e) => [e.role, e]));
-  const applies = new Set(rolesFor({ kinds: new Set((bp.components ?? []).map((c) => c.kind)), screens: model.ui?.data?.screens ?? [], standards }).map((r) => r.id));
-  const have = [
-    ...inventory.skills.filter((s) => !isOwnSkill(s.name)).map((s) => ({ value: `skill:${s.name}`, label: s.name, type: 'Skill', text: s.about })),
-    ...(inventory.builtIn ?? []).map((s) => ({ value: `skill:${s.name}`, label: s.name, type: 'Built in', text: 'Comes with Claude Code.' })),
-    ...inventory.plugins.map((p) => ({ value: `plugin:${p.name}`, label: p.name, type: 'Plugin', text: p.about })),
-    ...inventory.mcp.map((m) => ({ value: `mcp:${m.name}:read-only`, label: m.name, type: 'MCP, read only', text: '' })),
-  ].filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
-  return ROLES.filter((r) => applies.has(r.id) || decided.has(r.id)).map((r) => {
+  return ROLES.map((r) => {
     const own = decided.get(r.id);
-    const about = `${sentence(r.for)}.`;
-    const none = { value: 'none', label: 'None', text: about };
-    const now = !own ? { value: 'undecided', label: 'None yet', text: about } : own.decision === 'later' ? { value: 'later', label: 'Later', text: about } : own.decision === 'not_needed' ? none : { value: toolValue(own), label: own.tool.name, text: about };
-    // what is chosen and is not on this computer stays in the list, so that the choice is not lost by looking at it
-    const options = [none, ...(own?.decision !== 'adopt' || have.some((o) => o.value === now.value) ? [] : [now]), ...have];
-    const known = r.known && !have.some((o) => o.value === `${r.known.kind}:${r.known.name}`) ? { name: r.known.name, type: sentence(r.known.kind), text: r.known.about ?? '', install: r.known.install } : null;
-    return { id: `tool:${r.id}`, section: ROLE_SECTION[r.id], group: USES, kind: 'tool', title: r.title, ...now, about, options, ...(known ? { known } : {}), source: own ? 'you' : null };
+    const tools = toolsIn(own).map(({ kind, name, access, access_reason }) => ({ kind, name, ...(access ? { access } : {}), ...(access_reason ? { access_reason } : {}) }));
+    const isAsked = r.asked !== false;
+    const now = !own && isAsked ? { value: 'undecided', label: 'None yet' } : own?.decision === 'later' ? { value: 'later', label: 'Later' } : { value: toolsValue(tools), label: toolsLabel(tools) };
+    const known = r.known ? { name: r.known.name, kind: r.known.kind, text: r.known.about ?? '', install: r.known.install } : null;
+    return { id: `tool:${r.id}`, section: ROLE_SECTION[r.id], group: USES, kind: 'tool', title: r.title, ...now, text: `${sentence(r.for)}.`, tools, asked: isAsked, ...(known ? { known } : {}), source: own ? 'you' : null };
   });
+}
+
+/** The tools of this computer that a person can choose, each once, with the roles that it fits by what it says of itself. */
+const toolsHere = (inventory) => [
+  ...inventory.skills.filter((s) => !isOwnSkill(s.name)).map((s) => ({ kind: 'skill', name: s.name, type: TYPES.skill, text: s.about })),
+  ...(inventory.builtIn ?? []).map((s) => ({ kind: 'skill', name: s.name, type: 'Built in', text: 'Comes with Claude Code.' })),
+  ...inventory.plugins.map((p) => ({ kind: 'plugin', name: p.name, type: TYPES.plugin, text: p.about })),
+  ...inventory.mcp.map((m) => ({ kind: 'mcp', name: m.name, type: TYPES.mcp, text: '' })),
+  ...(inventory.cli ?? []).map((c) => ({ kind: 'cli', name: c.name, type: TYPES.cli, text: c.about })),
+].filter((t, i, all) => all.findIndex((x) => sameTool(x, t)) === i).map((t) => ({ ...t, fits: fitsOf(t) }));
+
+/** The plugins of the official catalog for what the project already uses, with the proof of it. */
+function foundHere(root, home) {
+  const catalog = readCatalog({ home });
+  return catalog ? signsIn(root).flatMap(({ role, name, proof }) => catalog.filter((p) => p.name === name).map((plugin) => ({ role, proof, plugin }))) : [];
 }
 
 const pick = (row, value) => ({ ...row, ...(row.options.find((o) => o.value === value) ?? row.options[0]) });
@@ -295,11 +314,12 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
     ...tests.slice(1),
     mutationRow(at),
     ...Object.entries({ security: 'security', observability: 'monitoring', experience: 'interface', 'code-review': 'review' }).map(([id, section]) => standardRow(id, section, at)),
+    ...scannerRows(at),
     standardRow('git', 'git', at),
     standardRow('ci', 'git', at),
     // adopting it takes the project's own commands, so it is set up in the chat, where each one is asked
     { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set up', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
-    ...toolRows(model, list, readInventory({ home, root, about: true })),
+    ...toolRows(model),
     ...instructionRows(root, env),
   ];
   const order = (x) => SECTIONS.findIndex((a) => a.id === x.section) * 10 + GROUPS.indexOf(x.group);
@@ -320,6 +340,9 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
     auto: autoOf(root, model),
     sections: SECTIONS.map(({ kinds, ...x }) => (x.area ? { ...x, used: !kinds || kinds.some((k) => has.has(k)) || chosenIn(x.id) } : x)),
     needs: settings.filter((s) => s.needs).map(({ id, title, section, needs }) => ({ id, title, section, text: needs })),
+    have: toolsHere(readInventory({ home, root, about: true, env })),
+    found: foundHere(root, home),
+    mostTools: MOST_TOOLS,
     settings,
   };
 }
@@ -349,7 +372,7 @@ function markOf(root, recommended, env) {
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after }, reread: [slice ids], instructions: { area: { project, personal } } }`. */
+/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after }, reread: [slice ids], instructions: { area: { project, personal } }, tools: { role: [{ kind, name, access, access_reason }] } }`. */
 export function parseChanges(text) {
   let asked;
   try {
@@ -358,9 +381,9 @@ export function parseChanges(text) {
     fail('the changes are not JSON, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
   }
   if (!isObject(asked)) fail('the changes are an object, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
-  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto', 'reread', 'instructions'].includes(k));
-  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set, auto, reread and instructions`);
-  const { profile, all = false, use = [], set = {}, auto, reread: read = [], instructions = {} } = asked;
+  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto', 'reread', 'instructions', 'tools'].includes(k));
+  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set, auto, reread, instructions and tools`);
+  const { profile, all = false, use = [], set = {}, auto, reread: read = [], instructions = {}, tools = {} } = asked;
   if (profile !== undefined && !Object.hasOwn(PROFILES, profile)) fail(`unknown profile ${profile}; there are ${Object.keys(PROFILES).join(', ')}`);
   if (typeof all !== 'boolean' || !Array.isArray(use) || !isObject(set) || !Array.isArray(read)) fail('all is true or false, use and reread are lists, and set is an object');
   if (profile === undefined && (all || use.length)) fail('all and use go with a profile');
@@ -376,11 +399,23 @@ export function parseChanges(text) {
       if (typeof text !== 'string' || text.length > INSTRUCTIONS_MOST) fail(`the instructions of ${area} are a text of up to ${INSTRUCTIONS_MOST} characters`);
     }
   }
+  if (!isObject(tools) || !Object.values(tools).every((list) => Array.isArray(list) && list.every(isObject))) fail('tools are { "<role>": [{ "kind", "name" }] }, with an empty list for a role that needs none');
   const isStop = (n) => n === null || (Number.isInteger(n) && n > 0);
   if (auto !== undefined && !(isObject(auto) && Array.isArray(auto.slices) && auto.slices.every((s) => typeof s?.id === 'string' && typeof s.text === 'string') && isStop(auto.stop_after))) {
     fail('auto is { "slices": [{ "id", "text" }], "stop_after": a whole number, or null for not stopping }');
   }
-  return { profile, all, use, set, reread: read, instructions, ...(auto ? { auto } : {}) };
+  return { profile, all, use, set, reread: read, instructions, tools: toolsAsked(tools), ...(auto ? { auto } : {}) };
+}
+
+/** The tools of each role as they are recorded, or a refusal. The list of a role is whole: what is not in it is taken out. */
+function toolsAsked(tools) {
+  return Object.fromEntries(Object.entries(tools).map(([role, list]) => {
+    if (!ROLES.some((r) => r.id === role)) fail(`unknown role ${role}; the roles are ${ROLES.map((r) => r.id).join(', ')}`);
+    if (list.length > MOST_TOOLS) fail(`${role}: ${MOST_TOOLS} tools at most`);
+    const its = list.map((t) => toolFromFlags({ adopt: String(t.name ?? ''), kind: t.kind, access: t.access, accessReason: t.access_reason?.trim() }, fail));
+    if (its.some((t, i) => its.findIndex((x) => sameTool(x, t)) !== i)) fail(`${role} has the same tool twice`);
+    return [role, its];
+  }));
 }
 
 const COST_MOST = 500;
@@ -425,6 +460,7 @@ export function previewChanges(root, asked, options) {
     const s = row.get(id) ?? fail(`unknown setting ${id}`);
     if (s.kind === 'chat') fail(`${s.title} is set up in the chat: ${s.chat}`);
     if (s.kind === 'instructions') fail(`${id} goes in "instructions", with its text`);
+    if (s.kind === 'tool') fail(`${id} goes in "tools", with the list of its tools`);
     const to = resolve(s, value);
     if (s.locked && to.value !== s.value) fail(`${s.title} is part of the design. ${s.locked}`);
     if (to.value !== s.value) changes.push({ id, title: s.title, from: s.value, fromLabel: s.label, to: to.value, toLabel: to.label, text: to.text });
@@ -442,6 +478,12 @@ export function previewChanges(root, asked, options) {
   for (const [id, asks] of Object.entries(asked.instructions)) {
     const change = instructionsChange(root, id, asks, row.get(`instructions:${id}`), options);
     if (change) changes.push(change);
+  }
+  for (const [role, tools] of Object.entries(asked.tools)) {
+    const s = row.get(`tool:${role}`);
+    const why = (list) => JSON.stringify(list.map((t) => t.access_reason ?? ''));
+    const to = toolsValue(tools);
+    if (to !== s.value || why(tools) !== why(s.tools)) changes.push({ id: s.id, title: s.title, from: s.value, fromLabel: s.label, to, toLabel: tools.length ? toolsLabel(tools) : 'Not needed', text: tools.flatMap((t) => (t.access_reason ? [`${t.name} may change things: ${t.access_reason}`] : [])).join(' '), tools });
   }
   const cycle = row.get('cycle');
   const ofDesign = now.settings.filter((s) => s.design && changes.some((c) => c.id === s.id)).map((s) => s.id);
@@ -611,12 +653,9 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
     savePace(root, to, by);
     if (to.has('offer')) setOffer(root, to.get('offer'), { by });
     if (to.has('small-debt')) setSmallDebt(root, to.get('small-debt'), { by });
-    for (const [id, value] of to) {
-      if (!id.startsWith('tool:')) continue;
-      const role = id.slice('tool:'.length);
-      if (value === 'none') decideTool(root, role, { by, notNeeded: true, reason: NOT_NEEDED });
-      else decideTools(root, { by, use: `${role}=${value}` });
-    }
+    if (to.has('code-scanner')) decideStandard(root, 'security', { by, codeScanner: to.get('code-scanner') === 'on' ? 'semgrep' : 'none' });
+    const chosen = plan.changes.filter((c) => c.tools).map((c) => [c.id.slice('tool:'.length), c.tools]);
+    if (chosen.length) setTools(root, Object.fromEntries(chosen), { by, none: NOT_NEEDED });
     if (['map', 'map-open', 'map-descriptions'].some((id) => to.has(id))) saveMap(root, to);
     for (const c of plan.changes) for (const w of c.writes ?? []) writePractice(root, c.id.slice('instructions:'.length), w.from, w.text, options);
     const design = plan.design && saveDesign(root, plan, asked.reread, by);
@@ -661,7 +700,7 @@ function whatIsLeft(root, changes) {
   }
   const ids = new Set(changes.map((c) => c.id));
   const ci = ciWarning(root);
-  if (ci && ['ci', 'git', 'mutation', 'test'].some((id) => ids.has(id))) left.push(ci.replace(/^pp-suite WARNING: /, ''));
+  if (ci && ['ci', 'git', 'mutation', 'test', 'code-scanner'].some((id) => ids.has(id))) left.push(ci.replace(/^pp-suite WARNING: /, ''));
   if (changes.some((c) => (c.id === 'mutation' && c.to.startsWith('close')) || (c.id === 'mutation-score' && c.to !== 'none'))) left.push('Mutation testing needs its tool: ppc mutation --setup says how.');
   if (changes.some((c) => c.id === 'map' && c.to === 'on')) left.push('The map is drawn with ppc map --html, or when the next slice closes.');
   for (const message of newWarningsNow(root, ids)) left.push(message);

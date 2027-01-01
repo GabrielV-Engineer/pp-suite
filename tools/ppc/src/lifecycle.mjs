@@ -1287,7 +1287,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         keepDay.add(id);
       } else if (codeScanner !== undefined && !asksAnswer) {
         if (before?.decision !== 'adopt') fail('security is not adopted: adopt a choice first (ppc ask security), then its scanner');
-        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner) };
+        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner), ...(before.from_profile ? { from_profile: before.from_profile } : {}) };
         keepDay.add(id);
       } else if (command !== undefined && !asksAnswer) {
         if (before?.decision !== 'adopt') fail('nobody said yes to mutation testing: ppc ask mutation first, then its command');
@@ -1424,6 +1424,20 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
   if (!notNeeded) fail('--roles goes with --not-needed --reason <why>; to adopt a tool for each role, use --use');
   if (!(reason?.trim().length >= 5)) fail('--not-needed needs a --reason of at least 5 characters: why these roles do not apply here');
   return recordToolAnswers(root, roles.map((role) => ({ role, answer: { decision: 'not_needed', reason: reason.trim() } })), { by, today });
+}
+
+/**
+ * The tools of several roles at once, as the settings panel sends them: `{ role: [{ kind, name, access, access_reason }] }`, each list whole, and an
+ * empty one for a role that needs none. What was recorded of a tool that stays (its source, its version, its check) stays with it.
+ */
+export function setTools(root, chosen, { by, today = new Date().toISOString().slice(0, 10), none }) {
+  if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides which tool a project uses');
+  const list = loadProject(root).tools?.data?.tools ?? [];
+  const items = Object.entries(chosen).map(([role, tools]) => {
+    const before = toolsIn(list.find((e) => e.role === role));
+    return { role, answer: tools.length ? adoptAnswer(tools.map((t) => ({ ...before.find((x) => sameTool(x, t)), ...t }))) : { decision: 'not_needed', reason: none } };
+  });
+  return recordToolAnswers(root, items, { by, today });
 }
 
 /**

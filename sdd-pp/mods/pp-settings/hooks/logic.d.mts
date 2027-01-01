@@ -1,5 +1,5 @@
 // The types of logic.mjs, which is plain JavaScript so that Node can test it without a build.
-import type { Data, Draft, Limits, Option, Place, Row, Section, Settings } from '../types'
+import type { Data, Draft, Found, Have, Limits, Place, Row, Section, Settings, Tool } from '../types'
 
 export type Shown = Row & { changed: boolean; was: string; yours: boolean }
 export const EMPTY: Draft
@@ -9,7 +9,16 @@ export function shown(settings: Settings, draft: Draft, id: string): Shown
 export function rowsOf(settings: Settings, draft: Draft, section: string): Shown[]
 export function choiceOf(row: Row): string
 export function startOf(settings: Settings, id: string, choice: string): string
-export function toolsOf(row: Row, text: string): { none: Option; tools: Option[]; total: number; isLong: boolean }
+export const MANY_TOOLS: number
+export function chosenOf(settings: Settings, draft: Draft, id: string): Tool[]
+export function notNeeded(settings: Settings, draft: Draft, id: string): Draft
+export function addTool(settings: Settings, draft: Draft, id: string, tool: Tool): Draft
+export function removeTool(settings: Settings, draft: Draft, id: string, tool: Tool): Draft
+export function haveFor(settings: Settings, draft: Draft, id: string, by: { find: string; scope: 'role' | 'all' }): { tools: Have[]; total: number }
+export function isHere(settings: Settings, tool: Tool): boolean
+export function foundFor(settings: Settings, draft: Draft, id: string): Found[]
+export function handProblem(tool: Tool): string | null
+export function installsWords(n: number | undefined): string
 export function choose(settings: Settings, draft: Draft, id: string, value: string): Draft
 export function chooseProfile(settings: Settings, draft: Draft, profile: string): Draft
 export function giveBack(draft: Draft, id: string): Draft
