@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { loadProject } from '../src/load.mjs';
 import { validateModel } from '../src/validate.mjs';
 import { git, errors, ppc, put } from './joinproject.mjs';
+import { paceFolder } from '../src/pace.mjs';
 import { ALL, FILE, free } from './delegateproject.mjs';
 
 // docs/autonomy-plan.md, AUT-01: a person hands over a closed list of slices, and `ppc` starts them without asking before each one.
@@ -17,7 +18,8 @@ test('without a list nothing mentions it, and nothing is written', (t) => {
   const p = free(t);
   for (const args of [['next'], ['next', '--json'], ['inbox'], ['show', 'SL-003'], ['ask', 'SL-003'], ['status']]) assert.doesNotMatch(p.ok(...args), /delegat|without asking/i, args.join(' '));
   assert.match(p.ok('delegate'), /asks you before each slice/);
-  assert.deepEqual(JSON.parse(p.ok('delegate', '--json')), { state: 'off', offer: false });
+  // the main folder, which the settings panel keeps the limits of use by
+  assert.deepEqual(JSON.parse(p.ok('delegate', '--json')), { state: 'off', offer: false, folder: paceFolder(p.dir) });
   assert.equal(existsSync(join(p.dir, FILE)), false);
 });
 
