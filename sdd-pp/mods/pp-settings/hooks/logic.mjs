@@ -139,11 +139,11 @@ export const titleOf = (settings, section) => settings.sections.find((x) => x.id
 /** An area in one line: what it must meet, whose instructions it follows and what it uses. */
 export function areaLine(settings, draft, area) {
   const rows = rowsOf(settings, draft, area);
-  const levels = rows.filter((r) => r.brief !== undefined).map((r) => (r.kind === 'text' && !r.value ? 'No command yet' : `${r.brief}${r.label}`));
+  const levels = rows.filter((r) => r.brief !== undefined).map((r) => (r.kind === 'text' && !r.value ? 'no command yet' : r.options?.find((o) => o.value === r.value)?.short ?? `${r.brief}${r.label}`));
   const own = rows.some((r) => r.kind === 'instructions' && r.value !== 'default') ? ['your instructions'] : [];
   const tools = rows.filter((r) => r.kind === 'tool' && isChosen(r)).map((r) => r.label);
   const line = [...levels, ...own, ...(tools.length ? [tools.join(', ')] : [])].join(' · ');
-  return line ? `${line[0].toUpperCase()}${line.slice(1)}` : rows.some((r) => r.hasDefault) ? "pp-suite's instructions" : 'Nothing chosen yet';
+  return line ? line.replace(/^your/, 'Your') : rows.some((r) => r.hasDefault) ? "pp-suite's instructions" : 'Nothing chosen yet';
 }
 const isChosen = (tool) => !['none', 'undecided', 'later'].includes(tool.value);
 

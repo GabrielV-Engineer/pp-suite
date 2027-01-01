@@ -75,25 +75,25 @@ const INSTRUCTIONS = {
 const INSTRUCTIONS_MOST = 20000;
 const ROLE_SECTION = { 'ui-design': 'interface', 'ui-capture': 'interface', 'security-review': 'security', 'db-inspect': 'data', 'lean-code': 'code' };
 
-/** The choices of the standards in the words of the panel: shorter than `choices` in standards.mjs, which is what the agent follows. */
+/** The choices of the standards in the words of the panel: shorter than `choices` in standards.mjs, which is what the agent follows. `short`: how an area says it in its line. */
 export const CHOICE_WORDS = {
   security: {
     basic: { label: 'Basic', text: 'No secrets in the repository, input is validated, and dependencies are checked.' },
     strict: { label: 'Strict', text: 'Basic, plus a threat model, permissions reviewed in every audit, and security tests.' },
   },
   observability: {
-    errors: { label: 'Errors', text: 'Errors are logged with enough context to find their cause.' },
+    errors: { label: 'Errors', short: 'Only errors are logged', text: 'Errors are logged with enough context to find their cause.' },
     'logs-metrics': { label: 'Logs and metrics', text: 'Structured logs, plus requests, failures and how long they take.' },
   },
   experience: {
-    glance: { label: 'Glance', text: 'You look at what each slice built when it closes.' },
-    review: { label: 'Review', text: 'Glance, plus a review of the whole when a capability is complete.' },
-    external: { label: 'External', text: 'Review, plus a guide for somebody else to try it.' },
+    glance: { label: 'Glance', short: 'You look at each slice', text: 'You look at what each slice built when it closes.' },
+    review: { label: 'Review', short: 'You look, and the whole is reviewed', text: 'Glance, plus a review of the whole when a capability is complete.' },
+    external: { label: 'External', short: 'Somebody else tries it too', text: 'Review, plus a guide for somebody else to try it.' },
   },
   'code-review': {
-    none: { label: 'None', text: 'No review runs when a slice closes. The tests are the check.' },
-    light: { label: 'Light', text: 'A quick review runs before a slice closes. What it finds becomes proposed debt.' },
-    full: { label: 'Full', text: 'Light, plus a clean-up pass. Costs more in each slice.' },
+    none: { label: 'None', short: 'No code review', text: 'No review runs when a slice closes. The tests are the check.' },
+    light: { label: 'Light', short: 'Light code review', text: 'A quick review runs before a slice closes. What it finds becomes proposed debt.' },
+    full: { label: 'Full', short: 'Full code review', text: 'Light, plus a clean-up pass. Costs more in each slice.' },
   },
   git: {
     trunk: { label: 'Main branch', text: 'Commits go straight to the main branch.' },
@@ -267,7 +267,7 @@ function designRows(model) {
   const row = (id, section, title, rest) => ({ id, section, group: MEETS, title, design: true, ...(locked ? { locked } : {}), source: null, ...rest });
   const choice = (id, section, title, options, value, more) => pick(row(id, section, title, { kind: 'choice', options, ...more }), value);
   return [
-    row('size-limit', 'planning', 'Size limit of a slice', { kind: 'text', brief: '', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
+    row('size-limit', 'planning', 'Size limit of a slice', { kind: 'text', brief: 'Up to ', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
     choice('cycle', 'tests', 'Cycle', Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })), modeOf(bp), { brief: '' }),
     choice('tests-required', 'tests', 'Tests required', NEEDS_TESTS, testPolicy(bp)),
     choice('mutation-score', 'tests', 'Minimum mutation score', [{ value: 'none', label: 'None', text: 'No slice is stopped for its mutation score.' }, ...scores.map((n) => ({ value: String(n), label: `${Math.round(n * 1000) / 10}%`, text: 'A slice whose tests notice fewer of the small faults does not close.' }))], own === undefined ? 'none' : String(own)),
@@ -290,14 +290,15 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
   const rows = [
     ...workRows(root, model),
     size,
+    ...tests.slice(0, 1),
     { id: 'test', section: 'tests', group: MEETS, brief: '', kind: 'text', title: 'Command that runs them all', value: pace.test ?? '', label: pace.test ?? 'Not set', text: 'Runs before each slice closes.', placeholder: testFromPackage(root) ?? 'npm test', source: null },
-    ...tests,
+    ...tests.slice(1),
     mutationRow(at),
     ...Object.entries({ security: 'security', observability: 'monitoring', experience: 'interface', 'code-review': 'review' }).map(([id, section]) => standardRow(id, section, at)),
     standardRow('git', 'git', at),
     standardRow('ci', 'git', at),
     // adopting it takes the project's own commands, so it is set up in the chat, where each one is asked
-    { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
+    { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set up', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
     ...toolRows(model, list, readInventory({ home, root, about: true })),
     ...instructionRows(root, env),
   ];

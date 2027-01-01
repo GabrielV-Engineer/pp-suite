@@ -1,4 +1,4 @@
-export type Option = { value: string; label: string; text: string; type?: string }
+export type Option = { value: string; label: string; text: string; type?: string; short?: string }
 export type Row = {
   id: string; section: string; group?: string; kind: 'choice' | 'text' | 'tool' | 'chat' | 'instructions'; title: string
   value: string; label: string; text: string; options?: Option[]; source: 'you' | 'profile' | null
