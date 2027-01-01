@@ -1157,7 +1157,7 @@ export function glance(root, id, { by, skip = false, today = new Date().toISOStr
 
 // ── standards: security, observability, git, CI ──────────────────────────────────
 
-const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'code_scanner', ...PRODUCTION_COMMANDS.map((c) => c.field), 'mutation_command', 'after', 'decided_by', 'decided_on'];
+const ANSWER_FIELDS = ['decision', 'choice', 'details', 'trigger', 'reason', 'measure_command', 'measure_on', 'allowed_tools', 'code_scanner', 'from_profile', ...PRODUCTION_COMMANDS.map((c) => c.field), 'mutation_command', 'after', 'decided_by', 'decided_on'];
 const answerOf = (item) => Object.fromEntries(ANSWER_FIELDS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
 
 /** The answer one call asks for, checked against what the contract allows; a refusal says why. */
@@ -1238,7 +1238,7 @@ function productionCommands(before, asked, choice) {
  * the design and the repository. A standard decided again keeps its earlier decision in `history`. Writes `.sddpp/standards.yaml`
  * and nothing else.
  */
-export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, codeScanner, command, ...answer } = {}) {
+export function decideStandard(root, id, { acceptRecommended = false, by, today = new Date().toISOString().slice(0, 10), measure, tools, addTool, measureNone, deploy, verify, rollback, ready, errors, alerts, codeScanner, command, fromProfile, ...answer } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides the standards');
   if (codeScanner !== undefined && id !== 'security') fail(`only the security standard has a scanner of the code; ${id ?? 'every standard'} has none`);
   if (codeScanner !== undefined && !['semgrep', 'none'].includes(codeScanner)) fail('--code-scanner is semgrep, or none to turn it off');
@@ -1312,8 +1312,14 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
     }
     for (const [one, plain] of Object.entries(answers)) {
       const before = list.find((s) => s.id === one);
+      // the profile a value came from (docs/settings-plan.md): what it carries may change and it stays the profile's; another choice is the person's
+      const profile = fromProfile ?? (keepDay.has(one) ? before.from_profile : undefined);
+      if (fromProfile && before?.decision === plain.decision && before.choice === plain.choice) {
+        list = list.map((s) => (s === before ? { ...before, from_profile: fromProfile } : s));
+        continue;
+      }
       const history = [...(before?.history ?? []), ...(before && before.decision !== 'pending' ? [answerOf(before)] : [])];
-      const next = { id: one, ...plain, decided_by: by.trim(), decided_on: keepDay.has(one) ? before.decided_on : today, ...(history.length ? { history } : {}) };
+      const next = { id: one, ...plain, ...(profile ? { from_profile: profile } : {}), decided_by: by.trim(), decided_on: keepDay.has(one) ? before.decided_on : today, ...(history.length ? { history } : {}) };
       list = before ? list.map((s) => (s === before ? next : s)) : [...list, next];
     }
     const order = (s) => STANDARDS.findIndex((x) => x.id === s.id);

@@ -44,13 +44,14 @@ import { renderInbox, askInbox } from './inbox.mjs';
 import { askAll, askedFrom, dropLeft, leave, renderAll, shortHead } from './inboxall.mjs';
 import { render as renderRun, run as runChats, status as runStatus, stop as stopChats } from './coordinator.mjs';
 import { askList, askOffer, askStop, renderDelegate, situation } from './autonomy.mjs';
-import { goOn, handOver, hold, setOffer, setSmallDebt, settleSmallDebt, turnOff, whole } from './delegate.mjs';
+import { goOn, handOver, hold, pause, setOffer, setSmallDebt, settleSmallDebt, turnOff, whole } from './delegate.mjs';
 import { askCost, askFolder, askPace, commandProblem, readPace, renderPace, testFromPackage, paceFolder } from './pace.mjs';
 import { finishFolder } from './join.mjs';
 import { installFromLocks, proposeFor, renderProposal, startFolders } from './parallel.mjs';
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
+import { applyChanges, parseChanges, previewChanges, readSettings, renderPreview, renderSettings } from './settings.mjs';
 import { setPace, start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, changeTests, reopenProblem, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
@@ -244,12 +245,18 @@ const USAGE = `ppc — pp-suite contract tool
     ppc pace (--cost <usd> | --chats <1-3> | --sessions <n>) [--by <name>]
                                          HUMAN ONLY: the most one run of the automatic pace may spend (ppc ask cost), its chats at once (2) and in all (10)
     ppc parallel [--json]                which slices are under way in other folders, and which can go beside them
+    ppc settings [--json] [dir]          every setting in one place: its value, who chose it and how it changes
+    ppc settings --profile <light|basic|strict> [--json]
+                                         what a profile would change and what of yours it keeps; it saves nothing
+    ppc settings --apply '<json>' --seen <mark> [--by <name>]
+                                         HUMAN ONLY: save several settings at once, or none (--preview '<json>' shows them first)
     ppc delegate [--json]                the slices you let start without being asked before each one, and where they stand
     ppc delegate <slice> <slice>... (--stop-after <n> | --no-stop) [--days <1-30>] [--seen <mark>] [--by <name>]
                                          HUMAN ONLY: let these start one after another, and stop when <n> wait for you to look (ppc ask delegate puts it
                                          in the panel). It ends when all are closed, or after 7 days
     ppc delegate --go-on [<slice>...]    HUMAN ONLY: you looked at these, and it goes on
     ppc delegate --hold | --off          stop because something is wrong, or go back to being asked about every slice
+    ppc delegate --pause                 a limit of use was reached: finish the slice under way and start no other
     ppc delegate --offer on|off          HUMAN ONLY to turn on: offer it as one more option when a slice waits for your approval
     ppc delegate --small-debt on|off     HUMAN ONLY to turn on (it is on at first): write the small debt of those slices down, and ask about all of it at the end
     ppc delegate --keep-debt <debt>... | --pay-debt <slice> <debt>...
@@ -295,13 +302,14 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--profile', '--preview', '--apply', '--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   secrets: ['--since', '--main', '--pre-push'], dependencies: [], findings: ['--from', '--since', '--main', '--propose-debt', '--only', '--component', '--json'], 'allow-secret': ['--reason', '--by'],
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red', '--mode'],
-  delegate: ['--json', '--by', '--stop-after', '--no-stop', '--days', '--seen', '--off', '--hold', '--go-on', '--offer', '--small-debt', '--keep-debt', '--pay-debt'],
+  settings: ['--json', '--by', '--seen', '--profile', '--preview', '--apply'],
+  delegate: ['--json', '--by', '--stop-after', '--no-stop', '--days', '--seen', '--off', '--hold', '--pause', '--go-on', '--offer', '--small-debt', '--keep-debt', '--pay-debt'],
   pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--stop-after', '--days', '--offer', '--code-scanner', '--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--mutation', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
   'decide-tool': ['--roles', '--use', '--adopt', '--kind', '--source', '--pinned', '--access', '--access-reason', '--later', '--trigger', '--not-needed', '--reason', '--by', '--check-command'],
@@ -422,18 +430,37 @@ switch (command) {
     }
     break;
   }
+  case 'settings': {
+    const root = dirAt(0);
+    const write = (result, words) => process.stdout.write(flags.has('--json') ? `${JSON.stringify(result)}\n` : words(result));
+    if (['profile', 'preview', 'apply'].filter((o) => options.has(o)).length > 1) {
+      console.error('one thing at a time: --profile, --preview or --apply. Nothing was done.');
+      process.exit(2);
+    }
+    try {
+      if (options.has('apply')) write(applyChanges(root, parseChanges(options.get('apply')), { by: options.get('by') ?? gitUserName(root), seen: options.get('seen') }), (r) => renderPreview(r, { saved: true }));
+      else if (options.has('preview') || options.has('profile')) write(previewChanges(root, parseChanges(options.get('preview') ?? JSON.stringify({ profile: options.get('profile') ?? '' }))), renderPreview);
+      else write(readSettings(root), renderSettings);
+    } catch (error) {
+      if (!(error instanceof LifecycleError)) throw error;
+      console.error(error.message);
+      process.exit(error.code === 'STALE' ? 3 : 1);
+    }
+    break;
+  }
   case 'delegate': {
     const isId = (p) => /^(SL|DEBT)-/.test(p);
     const root = resolve(positionals.find((p) => !isId(p)) ?? '.');
     const ids = positionals.filter(isId);
     const by = options.get('by') ?? gitUserName(root);
-    const doing = ['--off', '--hold', '--go-on', '--keep-debt', '--pay-debt'].filter((f) => flags.has(f));
+    const doing = ['--off', '--hold', '--pause', '--go-on', '--keep-debt', '--pay-debt'].filter((f) => flags.has(f));
     if (doing.length + ['offer', 'small-debt'].filter((o) => options.has(o)).length > 1) {
-      console.error('one thing at a time: --off, --hold, --go-on, --offer, --small-debt, --keep-debt or --pay-debt. Nothing was done.');
+      console.error('one thing at a time: --off, --hold, --pause, --go-on, --offer, --small-debt, --keep-debt or --pay-debt. Nothing was done.');
       process.exit(2);
     }
     if (doing[0] === '--off') transition(() => turnOff(root));
     else if (doing[0] === '--hold') transition(() => hold(root));
+    else if (doing[0] === '--pause') transition(() => pause(root));
     else if (doing[0] === '--go-on') transition(() => goOn(root, ids, { by }));
     else if (doing[0] === '--keep-debt') transition(() => settleSmallDebt(root, ids, { by }));
     else if (doing[0] === '--pay-debt') transition(() => settleSmallDebt(root, ids.slice(1), { by, payIn: ids[0] }));
@@ -444,7 +471,7 @@ switch (command) {
       const model = loadProject(paceFolder(root));
       const offer = model.autonomy?.data?.offer === true;
       const now = situation(model);
-      process.stdout.write(flags.has('--json') ? `${JSON.stringify({ state: 'off', ...now, offer })}\n` : renderDelegate(now, offer));
+      process.stdout.write(flags.has('--json') ? `${JSON.stringify({ state: 'off', ...now, offer, folder: paceFolder(root) })}\n` : renderDelegate(now, offer));
     }
     break;
   }

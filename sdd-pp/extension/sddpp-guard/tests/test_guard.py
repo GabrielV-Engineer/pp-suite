@@ -391,6 +391,36 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("human", message)
 
+    def test_settings_are_read_freely_and_saved_only_by_a_person(self):
+        for command in ("ppc settings", "ppc settings --json", "ppc settings --json | head -3", "ppc settings --profile strict", "ppc settings --preview '{\"profile\":\"strict\"}' --json",
+                        "ppc settings --json; git apply x.patch", "ppc settings --json && ppc init --apply", "ppc settings --help"):
+            with self.subTest(command):
+                self.assertEqual(guard.decide(payload("Bash", command=command), self.project())[0], 0)
+        for command in ("ppc settings --apply '{\"profile\":\"light\"}' --seen abc", "ppc settings --seen abc --apply '{}'", "node tools/ppc/bin/ppc.mjs settings --json --apply x",
+                        "ppc settings \\\n --apply '{}'", "ppc settings --by 'a; b' --apply '{}'", "cd app && ppc settings app --apply '{}'"):
+            with self.subTest(command):
+                self.assertEqual(guard.decide(payload("Bash", command=command), self.project())[0], 2)
+
+    def test_the_settings_panel_is_never_the_agents_to_write(self):
+        # what the panel runs is not a tool call, so the guard does not see it: an agent that could edit it could save settings (docs/settings-plan.md)
+        root = self.project()
+        inside = ".claude/skills/pp-settings/hooks/register.tsx"
+        for data in (payload("Edit", file_path=inside, old_string="a", new_string="b"), payload("Write", file_path=str(root / inside), content="x"),
+                     payload("Bash", command=f"sed -i s/a/b/ {inside}"), payload("Bash", command="cp /tmp/x.tsx .claude/skills/pp-settings/hooks/"),
+                     payload("Bash", command="cd .claude/skills/pp-settings && echo x > hooks/register.tsx"), payload("Bash", command="rm -rf .claude/skills/pp-settings")):
+            with self.subTest(data["tool_input"]):
+                code, message = guard.decide(data, root)
+                self.assertEqual(code, 2)
+                self.assertIn("settings panel", message)
+        for data in (payload("Read", file_path=inside), payload("Bash", command=f"cat {inside}"), payload("Bash", command="git add .claude/skills/pp-settings"),
+                     payload("Edit", file_path=".claude/skills/pp-settings-notes/a.md", old_string="a", new_string="b"), payload("Edit", file_path=".claude/skills/mine/SKILL.md", old_string="a", new_string="b")):
+            with self.subTest(data["tool_input"]):
+                self.assertEqual(guard.decide(data, root)[0], 0)
+
+    def test_the_origin_of_a_value_is_not_the_agents_to_write(self):
+        data = payload("Edit", file_path=".sddpp/standards.yaml", old_string="choice: basic", new_string="choice: basic\n    from_profile: strict")
+        self.assertEqual(guard.decide(data, self.project())[0], 2)
+
     def test_the_agent_cannot_write_the_pace_file(self):
         root = self.project()
         (root / ".sddpp" / "parallel.yaml").write_text("pace: manual\n")
@@ -412,7 +442,7 @@ class GuardTest(unittest.TestCase):
     def test_the_agent_may_stop_a_list_and_cannot_hand_one_over(self):
         root = self.project()
         for command in ("ppc delegate", "ppc delegate --json", "ppc delegate --json | head -3", "ppc delegate 2>&1; ppc next", "ppc delegate --off",
-                        "ppc delegate --hold", "ppc delegate --offer off", "ppc delegate --small-debt off", "ppc ask small-debt", "ppc ask delegate", "ppc ask delegate SL-001 SL-002 --stop-after 2",
+                        "ppc delegate --hold", "ppc delegate --pause", "ppc delegate --offer off", "ppc delegate --small-debt off", "ppc ask small-debt", "ppc ask delegate", "ppc ask delegate SL-001 SL-002 --stop-after 2",
                         "ppc ask delegate --offer", "ppc delegate --help"):
             with self.subTest(command=command):
                 self.assertEqual(self.code(root, payload("Bash", command=command)), 0)

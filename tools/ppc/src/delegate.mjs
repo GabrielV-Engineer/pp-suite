@@ -23,40 +23,49 @@ const here = (root) => {
   if (paceFolder(root) !== root) fail(`it is changed in the main folder of the project: ${paceFolder(root)}`);
 };
 
+/** The slices of a list that may be handed over, in the order they are built, or a refusal. */
+export function goodList(root, model, ids) {
+  const problem = cannotHere(root, model);
+  if (problem) fail(problem);
+  if (new Set(ids).size !== ids.length) fail('a slice is named twice');
+  if (ids.length < 2 || ids.length > MOST) fail(`name from 2 to ${MOST} slices`);
+  const unknown = ids.find((id) => !model.slices.some((s) => s.data.id === id));
+  if (unknown) fail(`unknown slice ${unknown}`);
+  const { go, out } = choose(model, ids);
+  if (out.length) fail(`not all of these can go without asking:\n${out.map((o) => `  ${o.id} "${o.title}": ${o.why}`).join('\n')}`);
+  return go;
+}
+
 /** HUMAN ONLY: these slices may start without another approval, until the list ends. */
-export function handOver(root, ids, { by, stopAfter, noStop, days, seen } = {}) {
-  const today = todayOf();
+export const handOver = (root, ids, options) => {
   here(root);
-  return inTurn(root, () => {
-    const name = byName(by);
-    if (stopAfter !== undefined && noStop) fail('--stop-after or --no-stop: one or the other');
-    if (stopAfter === undefined && !noStop) fail('say how often it stops for you to look: --stop-after <n>, or --no-stop');
-    const stop = noStop ? undefined : whole(stopAfter, 'stop-after', 1000);
-    const lasts = days === undefined ? DAYS : whole(days, 'days', 30);
-    const model = loadValid(root);
-    const problem = cannotHere(root, model);
-    if (problem) fail(problem);
-    if (new Set(ids).size !== ids.length) fail('a slice is named twice');
-    if (ids.length < 2 || ids.length > MOST) fail(`name from 2 to ${MOST} slices`);
-    const unknown = ids.find((id) => !model.slices.some((s) => s.data.id === id));
-    if (unknown) fail(`unknown slice ${unknown}`);
-    const { go, out } = choose(model, ids);
-    if (out.length) fail(`not all of these can go without asking:\n${out.map((o) => `  ${o.id} "${o.title}": ${o.why}`).join('\n')}`);
-    if (seen !== undefined && seen !== seenOf(go)) fail('a slice changed since you were asked: ask again (ppc ask delegate), to hand over what you read');
-    const data = dataOf(model);
-    const number = Math.max(0, ...data.lists.map((l) => Number(l.id.slice(4)))) + 1;
-    const list = {
-      id: `DEL-${String(number).padStart(3, '0')}`,
-      slices: go.map((e) => ({ id: e.data.id, text: textOf(e) })),
-      ...(stop ? { stop_after: stop } : {}),
-      until: dayAfter(today, lasts),
-      decided_by: name,
-      decided_on: today,
-    };
-    save(root, { ...data, lists: [...data.lists, list] });
-    ensureValid(root);
-    return { ...situation(loadValid(root)), until: list.until };
-  });
+  return inTurn(root, () => addList(root, ids, options));
+};
+
+/** The same, for who has the turn already: `ppc settings` saves a list with the other settings, or nothing. */
+export function addList(root, ids, { by, stopAfter, noStop, days, seen } = {}) {
+  const today = todayOf();
+  const name = byName(by);
+  if (stopAfter !== undefined && noStop) fail('--stop-after or --no-stop: one or the other');
+  if (stopAfter === undefined && !noStop) fail('say how often it stops for you to look: --stop-after <n>, or --no-stop');
+  const stop = noStop ? undefined : whole(stopAfter, 'stop-after', 1000);
+  const lasts = days === undefined ? DAYS : whole(days, 'days', 30);
+  const model = loadValid(root);
+  const go = goodList(root, model, ids);
+  if (seen !== undefined && seen !== seenOf(go)) fail('a slice changed since you were asked: ask again (ppc ask delegate), to hand over what you read');
+  const data = dataOf(model);
+  const number = Math.max(0, ...data.lists.map((l) => Number(l.id.slice(4)))) + 1;
+  const list = {
+    id: `DEL-${String(number).padStart(3, '0')}`,
+    slices: go.map((e) => ({ id: e.data.id, text: textOf(e) })),
+    ...(stop ? { stop_after: stop } : {}),
+    until: dayAfter(today, lasts),
+    decided_by: name,
+    decided_on: today,
+  };
+  save(root, { ...data, lists: [...data.lists, list] });
+  ensureValid(root);
+  return { ...situation(loadValid(root)), until: list.until };
 }
 
 function change(root, edit) {
@@ -76,6 +85,8 @@ function change(root, edit) {
 export const turnOff = (root) => change(paceFolder(root), (list) => ({ list: { ...list, stopped_on: todayOf() } }));
 /** Anyone: the person said that something is wrong. */
 export const hold = (root) => change(paceFolder(root), (list) => ({ list: { ...list, held_on: todayOf() } }));
+/** Anyone: a limit of use that the person set was reached (the settings panel watches it). The slice under way is finished. */
+export const pause = (root) => change(paceFolder(root), (list) => ({ list: { ...list, paused_on: todayOf() } }));
 
 /** HUMAN ONLY: they looked at these, which have to be all that wait, and it goes on. */
 export function goOn(root, ids, { by } = {}) {
@@ -101,7 +112,7 @@ export function goOn(root, ids, { by } = {}) {
       });
     }
     for (const { id } of now.waiting.filter((s) => !s.folder)) look(root, model.slices.find((s) => s.data.id === id).file);
-    const { held_on: _, ...rest } = list;
+    const { held_on: _, paused_on: __, ...rest } = list;
     return { list: rest, ...(apart.length ? { commit: `the look at ${apart.map((s) => `${s.id} is recorded in ${s.folder}: commit it there, as chore(${s.id}): record the look`).join('; ')}. ppc parallel run commits it by itself` } : {}) };
   });
 }
