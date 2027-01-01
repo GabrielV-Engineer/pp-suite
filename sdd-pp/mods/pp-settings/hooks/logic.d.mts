@@ -9,6 +9,11 @@ export function shown(settings: Settings, draft: Draft, id: string): Shown
 export function rowsOf(settings: Settings, draft: Draft, section: string): Shown[]
 export function choiceOf(row: Row): string
 export function startOf(settings: Settings, id: string, choice: string): string
+export const SOURCES_MOST: number
+export function commandsIn(text: string): string[]
+export function sourceProblem(text: string): string | null
+export function addSource(settings: Settings, draft: Draft, id: string, text: string): Draft
+export function removeSource(settings: Settings, draft: Draft, id: string, command: string): Draft
 export const MANY_TOOLS: number
 export function chosenOf(settings: Settings, draft: Draft, id: string): Tool[]
 export function notNeeded(settings: Settings, draft: Draft, id: string): Draft

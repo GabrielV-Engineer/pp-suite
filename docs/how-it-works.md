@@ -407,6 +407,8 @@ extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. 
   file that is written or deleted, and a file of the project is left for you to commit.
 - **A subject takes several tools.** *Add a tool* lists what you have, what the project already uses and the official catalog of Claude Code, each with what its author
   says of it. It is read on your computer and kept nowhere. Of an MCP server only the name is read, and you say whether it may change things.
+- **Deploying and monitoring are set up there too.** *Try it* runs a command that lists errors or alerts once, on your computer, and shows what it reads. The guard refuses it
+  to the agent (`ppc settings --try`).
 - **It installs a plugin only when you press *Install it***, after showing who made it ([tools](tools.md#installing-one)).
 
 **The limits of Auto** stay on your computer, not in the repository, because they say something about your plan. Claude Code tells the panel how much is used,

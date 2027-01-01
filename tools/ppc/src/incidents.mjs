@@ -51,6 +51,24 @@ function runSource(root, command) {
 }
 
 /**
+ * Run one command that somebody is about to record, and say what it reads: how many, the first ones and what it cannot see, or why it does
+ * not work. Nothing is written. The last line of its own error is told, since the person who runs it is the one who can sign in.
+ */
+export function tryCommand(root, command, now = Date.now()) {
+  const r = spawnSync('sh', ['-c', command], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000, maxBuffer: 16 * 1024 * 1024 });
+  const said = String(r.stderr ?? '').trim().split('\n').at(-1).slice(0, 300);
+  if (r.error?.code === 'ETIMEDOUT') return { works: false, why: 'It took more than a minute.' };
+  if (r.error || r.status !== 0) return { works: false, why: r.status === 127 ? 'The program is not installed here.' : `It ended with ${r.status ?? r.signal ?? r.error?.code}.${said ? ` It says: ${said}` : ''}` };
+  try {
+    const { list, blind } = readSignals(r.stdout, { command, now });
+    return { works: true, total: list.length, first: list.slice(0, 3).map((e) => e.title ?? e.ref), blind };
+  } catch (error) {
+    if (!(error instanceof LifecycleError)) throw error;
+    return { works: false, why: error.message };
+  }
+}
+
+/**
  * Every source of the project, one after the other. One that fails is told among what cannot be seen and does not hide the others; when all
  * fail there is nothing to tell apart, and that is an error. `unread`: at least one failed, so this does not count as having looked.
  */

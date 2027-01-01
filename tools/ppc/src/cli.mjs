@@ -52,7 +52,7 @@ import { installFromLocks, proposeFor, renderProposal, startFolders } from './pa
 import { maturityOverview, maturityReport, maturityWorksheet, proposeMaturityDebt, recordMaturity } from './maturity.mjs';
 import { renderFile, renderOverview, renderReport } from './maturity-render.mjs';
 import { askedReport, renderAsked } from './asked.mjs';
-import { applyChanges, parseChanges, previewChanges, readSettings, renderPreview, renderSettings } from './settings.mjs';
+import { applyChanges, parseChanges, previewChanges, readSettings, renderPreview, renderSettings, tryReading } from './settings.mjs';
 import { setPace, start, stop, setAppCheck, widen, approve, reread, glance, approveSlice, approveRed, changeTests, reopenProblem, approveDebt, scheduleDebt, decideAddition, decideStandard, decideTool, decideTools, toRefactor, finish, keepCommits, mutate, status, LifecycleError } from './lifecycle.mjs';
 
 const USAGE = `ppc — pp-suite contract tool
@@ -254,6 +254,8 @@ const USAGE = `ppc — pp-suite contract tool
                                          what a profile would change and what of yours it keeps; it saves nothing
     ppc settings --apply '<json>' --seen <mark> [--by <name>]
                                          HUMAN ONLY: save several settings at once, or none (--preview '<json>' shows them first)
+    ppc settings --try "<command>" [--json] [dir]
+                                         HUMAN ONLY: run a command that lists errors or alerts once, and say what it reads; it writes nothing
     ppc delegate [--json]                the slices you let start without being asked before each one, and where they stand
     ppc delegate <slice> <slice>... (--stop-after <n> | --no-stop) [--days <1-30>] [--seen <mark>] [--by <name>]
                                          HUMAN ONLY: let these start one after another, and stop when <n> wait for you to look (ppc ask delegate puts it
@@ -306,13 +308,13 @@ const USAGE = `ppc — pp-suite contract tool
     ppc help [<command>]                 this text, or only the lines of one command; \`ppc <command> --help\` does the same and nothing else
 `;
 
-const VALUE_OPTIONS = new Set(['--remove', '--search', '--profile', '--preview', '--apply', '--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
+const VALUE_OPTIONS = new Set(['--try', '--remove', '--search', '--profile', '--preview', '--apply', '--small-debt', '--stop-after', '--days', '--seen', '--offer', '--code-scanner', '--since', '--main', '--pre-push', '--secret', '--tests-reason', '--lesson', '--gap', '--with', '--errors', '--alerts', '--from', '--why', '--chats', '--cost', '--sessions', '--retry', '--red', '--install', '--prepare', '--test', '--command', '--for', '--only', '--record', '--file', '--part', '--check-command', '--standard', '--roles', '--use', '--measure', '--tools', '--add-tool', '--tool', '--note', '--mode', '--surface', '--descriptions', '--by', '--audit', '--files', '--slice', '--accept', '--budget-reason', '--mutation-reason', '--reason', '--task', '--specify', '--title', '--problem', '--proposal', '--component', '--adr', '--qa', '--but-cut', '--but-keep', '--pay-in', '--pays', '--add-component', '--change-tests', '--mockup', '--adopt', '--details', '--trigger', '--kind', '--source', '--pinned', '--access', '--access-reason', '--deploy', '--verify', '--rollback', '--ready']);
 // What each command accepts. Anything else is refused: an option that is silently ignored can turn a request for help, or a typo,
 // into an approval (`ppc approve --help` once approved the one slice that could be approved).
 const OPTIONS = {
   secrets: ['--since', '--main', '--pre-push'], dependencies: [], findings: ['--from', '--since', '--main', '--propose-debt', '--only', '--component', '--json'], 'allow-secret': ['--reason', '--by'],
   rules: [], validate: ['--strict', '--design'], 'check-git': [], start: [], stop: [], 'app-check': [], 'approve-slice': ['--by'], approve: ['--by', '--accept', '--drop', '--reason', '--pay-in', '--pays', '--mockup', '--red', '--mode'],
-  settings: ['--json', '--by', '--seen', '--profile', '--preview', '--apply'],
+  settings: ['--json', '--by', '--seen', '--profile', '--preview', '--apply', '--try'],
   delegate: ['--json', '--by', '--stop-after', '--no-stop', '--days', '--seen', '--off', '--hold', '--pause', '--go-on', '--offer', '--small-debt', '--keep-debt', '--pay-debt'],
   pace: ['--json', '--by', '--install', '--no-install', '--prepare', '--no-prepare', '--test', '--chats', '--cost', '--sessions'], parallel: ['--json', '--keep-folder', '--retry'], show: ['--files'], shortcuts: ['--json', '--propose-debt', '--only'], inbox: ['--all'], asked: ['--json'], ask: ['--stop-after', '--days', '--offer', '--code-scanner', '--secret', '--reason', '--all', '--leave', '--cost', '--command', '--no-measure', '--mutation', '--budget-reason', '--mutation-reason', '--tests-reason', '--pay-in', '--pays', '--add-component', '--change-tests', '--details', '--measure', '--tools', '--add-tool', '--tool', '--kind', '--source', '--pinned', '--access', '--access-reason', '--use', '--check-command', '--deploy', '--verify', '--rollback', '--ready', '--errors', '--alerts'], touches: [], widen: ['--component'], reread: ['--all', '--by'], guide: [], outside: ['--by', '--skip', '--note'], glance: ['--by', '--skip'], review: ['--project', '--mode', '--surface', '--by'], 'approve-debt': ['--by', '--accept', '--drop', '--reason'], 'schedule-debt': ['--slice'],
   'decide-addition': ['--keep', '--cut', '--alone', '--by', '--reason', '--accept-recommended', '--but-cut', '--but-keep'], additions: [],
@@ -437,12 +439,13 @@ switch (command) {
   case 'settings': {
     const root = dirAt(0);
     const write = (result, words) => process.stdout.write(flags.has('--json') ? `${JSON.stringify(result)}\n` : words(result));
-    if (['profile', 'preview', 'apply'].filter((o) => options.has(o)).length > 1) {
-      console.error('one thing at a time: --profile, --preview or --apply. Nothing was done.');
+    if (['profile', 'preview', 'apply', 'try'].filter((o) => options.has(o)).length > 1) {
+      console.error('one thing at a time: --profile, --preview, --apply or --try. Nothing was done.');
       process.exit(2);
     }
     try {
       if (options.has('apply')) write(applyChanges(root, parseChanges(options.get('apply')), { by: options.get('by') ?? gitUserName(root), seen: options.get('seen') }), (r) => renderPreview(r, { saved: true }));
+      else if (options.has('try')) write(tryReading(root, options.get('try')), (r) => `${r.works ? `It works: ${r.total} now.` : `It does not work. ${r.why}`}\n`);
       else if (options.has('preview') || options.has('profile')) write(previewChanges(root, parseChanges(options.get('preview') ?? JSON.stringify({ profile: options.get('profile') ?? '' }))), renderPreview);
       else write(readSettings(root), renderSettings);
     } catch (error) {

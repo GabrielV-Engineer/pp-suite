@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, notNeeded, profileWords, reached, removeTool, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, waiting, write, writtenOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
+import { addSource, addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, notNeeded, profileWords, reached, removeSource, removeTool, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, waiting, write, writtenOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
 import { readSettings } from '../src/settings.mjs';
 import { repo } from './helpers.mjs';
 
@@ -228,4 +228,16 @@ test('panel: instructions are one change for each area, and the same text again 
   assert.equal(shown(saved, write(saved, EMPTY, id, 'project', 'Ours, longer.'), id).label, "This project's, changed");
   assert.equal(shown(saved, write(saved, EMPTY, id, 'project', ''), id).label, "pp-suite's");
   assert.equal(changesOf(saved, write(saved, EMPTY, id, 'project', 'Ours.\n')), null);
+});
+
+test('panel: a command that may be empty can be taken out, and several sources go in one line', (t) => {
+  const s = real(t);
+  let d = choose(s, EMPTY, 'production', 'platform');
+  d = addSource(s, addSource(s, d, 'errors', 'sh a.sh'), 'errors', 'sh b.sh ;; sh a.sh');
+  assert.equal(changesOf(s, d).set.errors, 'sh a.sh ;; sh b.sh');
+  assert.equal(shown(s, d, 'errors').label, '2 commands');
+  assert.equal(changesOf(s, removeSource(s, removeSource(s, d, 'errors', 'sh a.sh'), 'errors', 'sh b.sh')).set.errors, undefined);
+  assert.deepEqual(changesOf(s, choose(s, d, 'production', 'not_needed')).set, { production: 'not_needed' }, 'what no longer applies is not sent');
+  const saved = { ...s, settings: s.settings.map((x) => (x.id === 'production' ? { ...x, value: 'platform' } : x.id === 'rollback' ? { ...x, value: 'sh back.sh', label: 'sh back.sh' } : x)) };
+  assert.deepEqual(changesOf(saved, choose(saved, EMPTY, 'rollback', '')).set, { rollback: '' });
 });

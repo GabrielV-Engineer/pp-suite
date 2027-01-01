@@ -14,7 +14,7 @@ const SETTINGS = {
   },
   leads: { value: 'you' },
   auto: { cannot: null, most: 10, proposed: ['SL-001', 'SL-002'], slices: ['SL-001', 'SL-002'].map(id => ({ id, title: `Slice ${id}`, text: id })) },
-  sections: [{ id: 'work', title: 'Work' }, ...[['code', 'Code'], ['tests', 'Tests'], ['security', 'Security'], ['git', 'Git & CI'], ['monitoring', 'Monitoring']].map(([id, title]) => ({ id, title, area: true, used: id !== 'monitoring' }))], needs: [],
+  sections: [{ id: 'work', title: 'Work' }, ...[['code', 'Code'], ['tests', 'Tests'], ['security', 'Security'], ['git', 'Git & CI'], ['deploy', 'Deploy'], ['monitoring', 'Monitoring']].map(([id, title]) => ({ id, title, area: true, used: id !== 'monitoring' }))], needs: [],
   settings: [
     row('parallel', 'work', 'Build several slices at once', 'off', yes),
     { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: 'npm test', label: 'npm test', text: '', source: null },
@@ -25,7 +25,11 @@ const SETTINGS = {
     { id: 'tool:lean-code', section: 'code', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: 'Small changes.', tools: [], asked: true, source: null,
       known: { name: 'ponytail', kind: 'plugin', text: '', install: ['/plugin install ponytail'] } },
     { id: 'tool:monitoring', section: 'monitoring', kind: 'tool', title: 'Look at errors and metrics', value: 'skill:s1', label: 's1', text: 'Errors.', tools: [{ kind: 'skill', name: 's1' }], asked: false, source: 'you' },
-    { id: 'production', section: 'git', kind: 'chat', action: 'Set up', title: 'Production', value: 'undecided', label: 'Not set', text: '', chat: '/pp-standards production', source: null },
+    { ...row('production', 'deploy', 'Production', 'undecided', [option('undecided', 'Not decided'), option('platform', 'The platform deploys'), option('on-approval', 'You deploy')]), source: null },
+    { id: 'rollback', section: 'deploy', kind: 'text', optional: true, title: 'Command that goes back', value: '', label: 'Not set', text: '', when: { production: ['platform', 'on-approval'] }, source: null },
+    { id: 'errors', section: 'monitoring', kind: 'source', optional: true, title: 'Where errors come from', value: '', label: 'Not set', text: '', when: { production: ['platform', 'on-approval'] }, source: null,
+      recipes: [{ name: 'Sentry', command: 'sentry issue list <org>/x --json', sign: 'Sign in with: sentry auth login --read-only', used: true }] },
+    { id: 'sources-first', section: 'monitoring', kind: 'area', area: 'deploy', title: 'Errors and alerts', value: '', label: '', text: 'First say in Deploy.', when: { production: ['undecided'] }, source: null },
     { id: 'instructions:tests', section: 'tests', kind: 'instructions', title: 'Instructions', value: 'default', label: "pp-suite's", text: 'Which tests.', placeholder: 'Integration first.', texts: { project: '', personal: '' }, hasDefault: true, source: null },
     row('map', 'work', 'Keep a map', 'on', yes),
   ],
@@ -82,7 +86,7 @@ test('it draws every tab in both shapes and on both surfaces', async ($, on) => 
       await ui.press({ key: `tab-${tab}` })
       expect(Boolean(await ui.find({ text }))).toBe(true)
     }
-    for (const [id, text] of [['code', /Lean code/], ['tests', /Command that runs/], ['security', /Security/], ['git', /Production/], ['monitoring', /Observability/]] as const) {
+    for (const [id, text] of [['code', /Lean code/], ['tests', /Command that runs/], ['security', /Security/], ['git', /CI/], ['deploy', /Production/], ['monitoring', /Observability/]] as const) {
       await area(ui, id)
       expect(Boolean(await ui.find({ text }))).toBe(true)
     }
@@ -138,25 +142,61 @@ test('something that changed in another chat is not overwritten, and the draft s
   await ui.unmount()
 })
 
-test('what is set up in the chat goes to the chat, and never over what the person writes', async ($, on) => {
-  const { filled } = engine(on)
+test('what belongs to the chat goes to the chat, and never over what the person writes', async ($, on) => {
+  const { filled } = engine(on, { 'settings --json': { code: 0, out: { noDesign: true, settings: [] } } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await area(ui, 'git')
-  await ui.press({ key: 'chat-production' })
-  expect(filled).toEqual(['/pp-standards production'])
+  await ui.press({ key: 'design' })
+  expect(filled).toEqual(['/pp-design'])
   await ui.unmount()
 })
 
 test('a prompt with text in it is left alone', async ($, on) => {
-  const { filled } = engine(on, {}, 'half a sentence')
+  const { filled } = engine(on, { 'settings --json': { code: 0, out: { noDesign: true, settings: [] } } }, 'half a sentence')
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await area(ui, 'git')
-  await ui.press({ key: 'chat-production' })
+  await ui.press({ key: 'design' })
   expect(filled).toEqual([])
-  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-standards production/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-design/ }))).toBe(true)
   await ui.unmount()
+})
+
+test('deploying and the errors in service are set up in the panel, and a command is tried before it is added', async ($, on) => {
+  const { calls, filled, opened } = engine(on, {
+    'settings --try': { code: 0, out: { works: true, total: 2, first: ['GET /x fails'], blind: [] } },
+    'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } },
+  })
+  await open($)
+  for (const surface of ['terminal', 'vscode'] as const) {
+    const ui = await $.ui.mount(pane('dock', surface))
+    await area(ui, 'monitoring')
+    expect(Boolean(await ui.find({ key: 'source-errors' }))).toBe(false)
+    await ui.press({ key: 'go-sources-first' })
+    await ui.select({ key: 'set-production', value: 'platform' })
+    await ui.press({ key: 'change-rollback' })
+    await ui.input({ key: 'field-rollback', text: 'sh back.sh' })
+    await area(ui, 'monitoring')
+    await ui.press({ key: 'source-errors' })
+    const before = opened.length
+    await ui.press({ key: 'recipe-Sentry' })
+    expect(opened.slice(before).join()).toContain('"focus":true')
+    expect(Boolean(await ui.find({ text: /sentry auth login --read-only/ }))).toBe(true)
+    await ui.press({ key: 'try-typed' })
+    expect(Boolean(await ui.find({ text: /in place of <org>/ }))).toBe(true)
+    expect(calls.some(c => c.includes('--try') && c.join().includes('<org>'))).toBe(false)
+    await ui.input({ key: 'field-source', text: 'sentry issue list shop/x --json', kind: 'change' })
+    await ui.press({ key: 'try-typed' })
+    expect(calls.at(-1)?.slice(1)).toEqual(['settings', '--try', 'sentry issue list shop/x --json', '--json'])
+    expect(Boolean(await ui.find({ text: /It works: 2 now/ }))).toBe(true)
+    await ui.press({ key: 'source-add' })
+    await ui.press({ key: 'source-done' })
+    await ui.press({ key: 'review' })
+    expect(calls.at(-1)?.[3]).toBe('{"set":{"production":"platform","rollback":"sh back.sh","errors":"sentry issue list shop/x --json"}}')
+    expect(filled).toEqual([])
+    await ui.press({ key: 'back' })
+    await ui.press({ key: 'discard' })
+    await ui.unmount()
+  }
 })
 
 test('Auto: the slices are chosen, reviewed and saved', async ($, on) => {

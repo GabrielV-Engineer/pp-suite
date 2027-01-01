@@ -397,7 +397,7 @@ class GuardTest(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(guard.decide(payload("Bash", command=command), self.project())[0], 0)
         for command in ("ppc settings --apply '{\"profile\":\"light\"}' --seen abc", "ppc settings --seen abc --apply '{}'", "node tools/ppc/bin/ppc.mjs settings --json --apply x",
-                        "ppc settings \\\n --apply '{}'", "ppc settings --by 'a; b' --apply '{}'", "cd app && ppc settings app --apply '{}'"):
+                        "ppc settings \\\n --apply '{}'", "ppc settings --by 'a; b' --apply '{}'", "cd app && ppc settings app --apply '{}'", "ppc settings --try 'sh deploy.sh'", "ppc settings --json --try x"):
             with self.subTest(command):
                 self.assertEqual(guard.decide(payload("Bash", command=command), self.project())[0], 2)
 

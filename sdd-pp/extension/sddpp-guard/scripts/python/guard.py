@@ -46,8 +46,9 @@ APPROVAL = re.compile(
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     # `ppc delegate` hands slices over to start without being asked. Reading it, and what only takes permission away, are free
     r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|pause|(offer|small-debt)\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
-    # `ppc settings --apply` saves what a person chose in the panel of `/pp-settings`; reading the settings and previewing a change are free
-    r"""|\bppc(\.mjs)?\s+settings\b(?:[^;&|\n'"\\]|\\\s*\n|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*?\s--apply\b"""
+    # `ppc settings --apply` saves what a person chose in the panel of `/pp-settings`; `--try` runs a command that they wrote there.
+    # Reading the settings and previewing a change are free
+    r"""|\bppc(\.mjs)?\s+settings\b(?:[^;&|\n'"\\]|\\\s*\n|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*?\s--(apply|try)\b"""
     r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation|tests)-reason",
     re.IGNORECASE,
 )
