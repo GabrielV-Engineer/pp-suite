@@ -302,7 +302,7 @@ test('a role takes several tools, found by what fits it or by words, and gives t
 })
 
 test('an MCP server is added with what it may do, and changing things needs a reason', async ($, on) => {
-  const { calls } = engine(on, { ...withCatalog, 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
+  const { calls, opened } = engine(on, { ...withCatalog, 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
   await area(ui, 'code')
@@ -310,12 +310,22 @@ test('an MCP server is added with what it may do, and changing things needs a re
   await ui.press({ key: 'scope-all' })
   await ui.input({ key: 'field-find', text: 'db', kind: 'change' })
   await ui.press({ key: 'tool-mcp:db' })
+  const asked = opened.length
   await ui.press({ key: 'access-write' })
+  expect(opened.slice(asked).join()).toContain('"focus":true')
   await ui.press({ key: 'hand-add' })
   expect(Boolean(await ui.find({ text: /Say why/ }))).toBe(true)
   await ui.input({ key: 'field-why', text: 'It writes the migrations' })
   await ui.press({ key: 'review' })
   expect(calls.at(-1)?.[3]).toBe('{"tools":{"lean-code":[{"kind":"mcp","name":"db","access":"read-write","access_reason":"It writes the migrations"}]}}')
+  await ui.press({ key: 'back' })
+  await ui.press({ key: 'add-tool:lean-code' })
+  const before = opened.length
+  await ui.press({ key: 'by-hand' })
+  expect(opened.slice(before).join()).toContain('"focus":true')
+  await ui.press({ key: 'kind-cli' })
+  await ui.input({ key: 'field-name', text: 'psql' })
+  expect(Boolean(await ui.find({ text: /psql/ }))).toBe(true)
   await ui.unmount()
 })
 

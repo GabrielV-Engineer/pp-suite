@@ -98,6 +98,12 @@ async function chooseTool($: EngineInterface, id: string) {
   await lookInCatalog($)
 }
 
+/** Say of a tool what the list does not: its name and kind, or what an MCP server may do. The field that is shown gets the keyboard. */
+async function byHand($: EngineInterface, part: Partial<View['hand']>, field?: 'field-name' | 'field-why') {
+  await update($, view, v => ({ ...v, screen: 'hand' as const, hand: { ...v.hand, ...part }, note: null, left: [] }))
+  if (field) await typeIn($, field)
+}
+
 /** Look for the words in the official catalog. An answer to words that the person changed meanwhile is left out. */
 async function lookInCatalog($: EngineInterface) {
   const { choosing, find, scope } = await read($, view)
@@ -536,7 +542,7 @@ export const register: Register = on => {
         </Box>
       )
       const take = async (tool: Tool) => {
-        if (tool.kind === 'mcp') return go({ screen: 'hand', hand: { ...HAND, kind: 'mcp', name: tool.name, isGiven: true } })()
+        if (tool.kind === 'mcp') return byHand($, { ...HAND, kind: 'mcp', name: tool.name, isGiven: true })
         await edit(now => addTool(s, now, role.id, tool))()
         await go({ screen: 'main', choosing: null })()
       }
@@ -547,7 +553,7 @@ export const register: Register = on => {
           <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async find => search($, { find, ...(find.trim() ? { scope: 'all' as const } : {}) })} onSubmit={async find => search($, { find })} />
           <Box flexDirection="row" justifyContent="space-between" flexWrap="wrap">
             <Box flexDirection="row" gap={1}>{pick('scope-role', 'For this', !isAll, () => search($, { scope: 'role' }))}{pick('scope-all', 'Everything', isAll, () => search($, { scope: 'all' }))}</Box>
-            <Button key="by-hand" dimColor onPress={go({ screen: 'hand', hand: HAND })}>Write its name</Button>
+            <Button key="by-hand" dimColor onPress={() => byHand($, HAND, 'field-name')}>Write its name</Button>
           </Box>
           {found.length > 0 && heading('For what this project uses')}
           {found.map(f => one(`found-${f.plugin.name}`, f.plugin.name, installsWords(f.plugin.installs), `${f.proof}.`, isHere(s, { kind: 'plugin', name: f.plugin.name }) ? 'Add' : 'See it', () => offer(role.id, f.plugin)))}
@@ -586,9 +592,9 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
           {roleHead(given.isGiven ? `Add ${given.name}` : 'Write its name', 'Tools', { screen: 'tool' })}
-          {!given.isGiven && <Box flexDirection="row" gap={1} flexWrap="wrap">{kinds.map(([kind, label]) => pick(`kind-${kind}`, label, given.kind === kind, () => set({ kind })))}</Box>}
+          {!given.isGiven && <Box flexDirection="row" gap={1} flexWrap="wrap">{kinds.map(([kind, label]) => pick(`kind-${kind}`, label, given.kind === kind, () => byHand($, { kind }, 'field-name')))}</Box>}
           {!given.isGiven && <Input key="field-name" value={given.name} placeholder="such as linear" submitLabel="add" autoFocus onInput={async name => void (await set({ name }))} onSubmit={async name => { await set({ name }); await add() }} />}
-          {given.kind === 'mcp' && stack('What may it do?', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('access-read', 'Only read', given.access === 'read-only', () => set({ access: 'read-only' }))}{pick('access-write', 'Also change things', given.access === 'read-write', () => set({ access: 'read-write' }))}</Box>,
+          {given.kind === 'mcp' && stack('What may it do?', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('access-read', 'Only read', given.access === 'read-only', () => set({ access: 'read-only' }))}{pick('access-write', 'Also change things', given.access === 'read-write', () => byHand($, { access: 'read-write' }, 'field-why'))}</Box>,
             <Text dimColor>{given.access === 'read-only' ? 'Claude is told not to change anything with it. What the server itself allows is set in the server.' : 'It may write, delete or send. Say why it is needed: it is kept with your name.'}</Text>)}
           {given.kind === 'mcp' && given.access === 'read-write' && <Input key="field-why" value={given.access_reason ?? ''} placeholder="such as: it creates the issues of the sprint" submitLabel="add" autoFocus onInput={async why => void (await set({ access_reason: why }))} onSubmit={async why => { await set({ access_reason: why }); await add() }} />}
           {notes}
