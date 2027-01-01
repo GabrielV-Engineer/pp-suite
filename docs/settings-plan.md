@@ -101,19 +101,20 @@ what it must meet, how Claude does it and what it uses.
 | **Work**: how the work moves | Who leads and its limits; several slices at once; the map of the code | — |
 | **Planning** | Size limit of a slice; instructions; the tracker of the team | — |
 | **Code** | Instructions; lean code; help while coding | — |
-| **Tests** | Cycle, command, whether they are required, mutation testing and its score; instructions; tools | A mutation command of the project's own |
-| **Interface** | Experience; instructions for screens; design and capture | The command that opens the app, the one that measures it, and the tools allowed for it |
+| **Tests** | Cycle, command, whether they are required, mutation testing, its score and a command of the project's own; instructions; tools | — |
+| **Interface** | Experience; the command that measures it and the programs allowed for it; instructions for screens; design and capture | The command that opens the app, which nothing in pp-suite records today |
 | **Data** | Instructions; looking at the database | — |
 | **Security** | Security; Semgrep in the CI; instructions; security review | — |
 | **Review** | Code review at the close; instructions; tools | — |
 | **Git & CI** | Git; CI; tools | — |
-| **Deploy** | Production, set up in the chat; instructions; tools of the cloud | Its commands, in the panel |
-| **Monitoring** | Observability; instructions for logs and for errors; tools | Where errors and alerts come from, in the panel |
+| **Deploy** | Production and its commands; instructions; tools of the cloud | — |
+| **Monitoring** | Observability; where errors and alerts come from, with *Try it*; instructions for logs and for errors; tools | — |
 
 - **The map is in Work**, and not in an area: it is drawn from the whole project as slices close, so it shows how the work goes. It is where it is opened too.
 - **An area the design does not need goes last**, under *Not in this design yet*. It is never hidden, and a choice in it brings it back.
 - **Three parts.** A, built: the areas and the instructions. B, built: [several tools](tools.md#several-tools-for-a-role) for each area, added from what the person has, from the official catalog
-  of Claude Code or by hand. C, not built: production and monitoring without going to the chat.
+  of Claude Code or by hand. C, built: production, and the errors and alerts
+  of what is in service, without going to the chat.
 - **Left out on purpose:** `test_paths` and `generated_paths`, which are globs of the design that a wrong character would open too much, and what
   the product is (capabilities, components, goals). They change with `/pp-change`.
 

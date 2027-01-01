@@ -391,7 +391,7 @@ people who use it. pp-suite has no hosting of its own and calls no service: it k
 | `custom` | The person's own words |
 
 **It is optional.** A project that says nothing about it gets no `S01`, no question before planning and no turn in `ppc next`, and
-"take the recommendations" does not decide it. It is asked only with `ppc ask production` or `/pp-standards production`.
+"take the recommendations" does not decide it. It is asked only with `ppc ask production` or `/pp-standards production`, or set up by you in `/pp-settings`, in **Deploy**.
 
 | Field | The one-line command that |
 |---|---|

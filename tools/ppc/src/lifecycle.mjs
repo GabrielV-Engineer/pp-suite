@@ -1287,7 +1287,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
         keepDay.add(id);
       } else if (codeScanner !== undefined && !asksAnswer) {
         if (before?.decision !== 'adopt') fail('security is not adopted: adopt a choice first (ppc ask security), then its scanner');
-        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner), ...(before.from_profile ? { from_profile: before.from_profile } : {}) };
+        answers[id] = { decision: 'adopt', choice: before.choice, ...(before.details ? { details: before.details } : {}), ...scannerOf(before, codeScanner) };
         keepDay.add(id);
       } else if (command !== undefined && !asksAnswer) {
         if (before?.decision !== 'adopt') fail('nobody said yes to mutation testing: ppc ask mutation first, then its command');

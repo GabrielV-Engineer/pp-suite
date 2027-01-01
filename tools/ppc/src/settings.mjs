@@ -10,6 +10,7 @@ import { AUTONOMY_FILE, cannotHere, choose, MOST, situation, textOf } from './au
 import { fitsOf, readCatalog, signsIn } from './catalog.mjs';
 import { applyChange, decideChange, openChange } from './changes.mjs';
 import { ConstitutionError, CONSTITUTION_FILE, writeConstitution } from './constitution.mjs';
+import { tryCommand } from './incidents.mjs';
 import { addList, goodList, setOffer, setSmallDebt } from './delegate.mjs';
 import { shareDescriptions } from './floorplan.mjs';
 import { git } from './gitmeasure.mjs';
@@ -24,8 +25,9 @@ import { installFromLocks } from './parallel.mjs';
 import { modeOf, testPolicy } from './policy.mjs';
 import { AREAS, placesOf, writePractice, writtenIn } from './practices.mjs';
 import { PROFILES, PROFILE_STANDARDS, valuesOf } from './profiles.mjs';
+import { recipesFor, toFill } from './recipes.mjs';
 import { isOwnSkill } from './skills.mjs';
-import { BY_ID, CUSTOM, mayBeNotNeeded, projectFacts, recommend, TRIGGERS, triggerFired } from './standards.mjs';
+import { BY_ID, CUSTOM, mayBeNotNeeded, PRODUCTION_COMMANDS, productionProblem, projectFacts, recommend, splitCommands, TRIGGERS, triggerFired } from './standards.mjs';
 import { MOST_TOOLS, ROLES, sameTool, toolFromFlags, toolsIn } from './tools.mjs';
 import { validateModel } from './validate.mjs';
 import { behindDesign } from './worktrees.mjs';
@@ -210,6 +212,55 @@ function foundHere(root, home) {
   return catalog ? signsIn(root).flatMap(({ role, name, proof }) => catalog.filter((p) => p.name === name).map((plugin) => ({ role, proof, plugin }))) : [];
 }
 
+const DEPLOYED = ['platform', 'on-approval', 'custom'];
+const field = (id, section, title, value, text, placeholder, more) => ({ id, section, group: MEETS, kind: 'text', title, value: value ?? '', label: value || 'Not set', text, placeholder, source: null, ...more });
+
+/** How the project reaches people and what goes wrong there: the production standard, each of its commands in the area that it belongs to. */
+function productionRows(root, at, found) {
+  const own = decidedOf(at.list.find((s) => s.id === 'production'));
+  const of = (flag) => own?.[PRODUCTION_COMMANDS.find((c) => c.flag === flag).field];
+  const set = { production: DEPLOYED };
+  const row = standardRow('production', 'deploy', at);
+  const command = (flag, title, text, placeholder, more) => field(flag, 'deploy', title, of(flag), text, placeholder, { optional: true, when: set, ...more });
+  const source = (flag, title, text) => field(flag, 'monitoring', title, of(flag), text, '', { group: USES, kind: 'source', optional: true, when: set, label: of(flag) ? sourceLabel(flag, of(flag)) : 'Not set', recipes: recipesFor(flag, found.map((f) => f.plugin.name)) });
+  return [
+    { ...row, ...(own ? {} : { label: 'Not set up', text: 'Optional. Only for a project that people use.' }) },
+    command('deploy', 'Command that deploys', 'It runs only when you pick it. No keys here, since it goes in git: a script of yours can read them.', deployFromPackage(root), { optional: false, when: { production: ['on-approval'] } }),
+    command('ready', 'Command that asks first', 'It says whether this version may be deployed, such as whether its CI passed.', 'sh scripts/ready.sh'),
+    command('verify', 'Command that checks it', 'It runs after a deploy, and says whether the version answers.', 'curl -sf https://shop.example/health'),
+    command('rollback', 'Command that goes back', 'It puts the previous version in service. It does not undo a change to the database.', 'sh scripts/rollback.sh'),
+    source('errors', 'Where errors come from', 'A command that only reads, from the tool where you see them. /pp looks at it after a deploy and once a day.'),
+    source('alerts', 'Where alerts come from', 'The same, for what warns you that something is slow or down.'),
+    { id: 'sources-first', section: 'monitoring', group: USES, kind: 'area', area: 'deploy', title: 'Errors and alerts', value: '', label: 'Deploy comes first', text: 'First say in Deploy how the project reaches people.', when: { production: ['undecided', 'not_needed', 'later'] }, source: null },
+  ];
+}
+function deployFromPackage(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.deploy ? 'npm run deploy' : 'sh scripts/deploy.sh';
+  } catch {
+    return 'sh scripts/deploy.sh';
+  }
+}
+/** The names of the tools that the commands are of, when they are known, and else how many there are. */
+function sourceLabel(of, text) {
+  const commands = splitCommands(text);
+  const start = (command) => command.replace(/<.*/, '').split(/\s+/).slice(0, 3).join(' ');
+  const names = commands.map((c) => recipesFor(of).find((r) => splitCommands(r.command).some((x) => (x.startsWith('curl') ? c.includes(new URL(/https?:[^']+/.exec(x)[0].replace(/<[a-z]+>/g, 'x')).pathname.split('/').slice(-2).join('/')) : c.startsWith(start(x)))))?.name ?? null);
+  return names.every(Boolean) ? [...new Set(names)].join(', ') : `${commands.length} command${commands.length === 1 ? '' : 's'}`;
+}
+
+/** What the experience and the mutation standards carry, which the chat asked about. */
+function carriedRows({ list }) {
+  const at = (id) => decidedOf(list.find((s) => s.id === id));
+  const experience = { optional: true, when: { experience: ['glance', 'review', 'external', 'custom'] } };
+  const tools = at('experience')?.allowed_tools?.join(', ');
+  return [
+    field('mutation-command', 'tests', 'Mutation command of your own', at('mutation')?.mutation_command, 'Only when pp-suite does not know the tool of your language.', 'sh scripts/mutation.sh', { optional: true, when: { mutation: ['close', 'close-ci'] } }),
+    field('measure', 'interface', 'Command that measures it', at('experience')?.measure_command, 'It prints the numbers of speed or accessibility. The audit of each slice runs it.', 'npm run lighthouse', experience),
+    field('allowed-tools', 'interface', 'Programs Claude may use to look', tools, 'To open the app and take pictures without asking each time. Write their names with commas.', 'playwright, lighthouse', experience),
+  ];
+}
+
 const pick = (row, value) => ({ ...row, ...(row.options.find((o) => o.value === value) ?? row.options[0]) });
 
 /** What is followed of the instructions written in each place: the project's, else the person's, else pp-suite's. */
@@ -305,7 +356,7 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
   const at = { list, recommended, bp, facts, model };
   const pace = readPace(root);
   const [size, ...tests] = designRows(model);
-  const production = standardRow('production', 'deploy', at);
+  const found = foundHere(root, home);
   const rows = [
     ...workRows(root, model),
     size,
@@ -313,12 +364,12 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
     { id: 'test', section: 'tests', group: MEETS, brief: '', kind: 'text', title: 'Command that runs them all', value: pace.test ?? '', label: pace.test ?? 'Not set', text: 'Runs before each slice closes.', placeholder: testFromPackage(root) ?? 'npm test', source: null },
     ...tests.slice(1),
     mutationRow(at),
+    ...carriedRows(at),
     ...Object.entries({ security: 'security', observability: 'monitoring', experience: 'interface', 'code-review': 'review' }).map(([id, section]) => standardRow(id, section, at)),
     ...scannerRows(at),
     standardRow('git', 'git', at),
     standardRow('ci', 'git', at),
-    // adopting it takes the project's own commands, so it is set up in the chat, where each one is asked
-    { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set up', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
+    ...productionRows(root, at, found),
     ...toolRows(model),
     ...instructionRows(root, env),
   ];
@@ -341,7 +392,7 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
     sections: SECTIONS.map(({ kinds, ...x }) => (x.area ? { ...x, used: !kinds || kinds.some((k) => has.has(k)) || chosenIn(x.id) } : x)),
     needs: settings.filter((s) => s.needs).map(({ id, title, section, needs }) => ({ id, title, section, text: needs })),
     have: toolsHere(readInventory({ home, root, about: true, env })),
-    found: foundHere(root, home),
+    found,
     mostTools: MOST_TOOLS,
     settings,
   };
@@ -422,14 +473,18 @@ const COST_MOST = 500;
 function textProblem(id, value) {
   if (id === 'size-limit') return /^\d+$/.test(value.trim()) && Number(value) >= LINES.least && Number(value) <= LINES.most ? null : `a whole number of lines, from ${LINES.least} to ${LINES.most}`;
   if (id === 'sessions') return /^\d+$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 50 ? null : 'a whole number from 1 to 50';
+  if (PRODUCTION_COMMANDS.some((c) => c.flag === id)) return productionProblem(value, id) ?? (toFill(value) ? `write yours in place of ${toFill(value)}` : null);
+  if (id === 'allowed-tools') return namesIn(value).every((n) => /^[^"]{2,80}$/.test(n)) && new Set(namesIn(value)).size === namesIn(value).length ? null : 'names of 2 to 80 characters with commas between them, each once';
   if (id !== 'cost') return commandProblem(value);
   return Number(value) > 0 && Number(value) <= COST_MOST && value.trim() ? null : `a figure in USD above 0, up to ${COST_MOST}`;
 }
 
+const namesIn = (text) => text.split(',').map((x) => x.trim()).filter(Boolean);
 const RULE_MOST = 300;
 /** What a value of a setting means, or a refusal: one of its choices, the person's own rule, or what it waits for. */
 function resolve(s, value) {
-  if (s.kind === 'text') {
+  if (['text', 'source'].includes(s.kind)) {
+    if (s.optional && !value.trim()) return { value: '', label: 'Not set', text: '' };
     const problem = textProblem(s.id, value);
     if (problem) fail(`${s.title}: ${problem}`);
     const text = s.id === 'size-limit' ? String(Number(value)) : value.trim();
@@ -448,6 +503,18 @@ function resolve(s, value) {
   return s.options.find((o) => o.value === value) ?? fail(`${value || 'nothing'} is not a choice for ${s.title}; there are ${s.options.map((o) => o.value).join(', ')}`);
 }
 
+/** What goes inside a standard, and not in a file of its own. */
+const CARRIED = new Set([...PRODUCTION_COMMANDS.map((c) => c.flag), 'mutation-command', 'measure', 'allowed-tools']);
+
+/** HUMAN ONLY: run once the command that somebody wrote in the panel, before recording it. */
+export function tryReading(root, command) {
+  const problem = textProblem('errors', command);
+  if (problem) fail(problem);
+  const results = splitCommands(command).map((c) => tryCommand(root, c));
+  const bad = results.find((r) => !r.works);
+  return bad ?? { works: true, total: results.reduce((n, r) => n + r.total, 0), first: results.flatMap((r) => r.first).slice(0, 3), blind: results.flatMap((r) => r.blind) };
+}
+
 /** What would be saved and what would be kept, without writing anything: what the review shows, and what `applyChanges` carries out. */
 export function previewChanges(root, asked, options) {
   const now = readSettings(root, options);
@@ -458,13 +525,18 @@ export function previewChanges(root, asked, options) {
   const relabelled = [];
   for (const [id, value] of Object.entries(asked.set)) {
     const s = row.get(id) ?? fail(`unknown setting ${id}`);
-    if (s.kind === 'chat') fail(`${s.title} is set up in the chat: ${s.chat}`);
+    if (s.kind === 'area') fail(`${id} is not a setting`);
     if (s.kind === 'instructions') fail(`${id} goes in "instructions", with its text`);
     if (s.kind === 'tool') fail(`${id} goes in "tools", with the list of its tools`);
     const to = resolve(s, value);
     if (s.locked && to.value !== s.value) fail(`${s.title} is part of the design. ${s.locked}`);
     if (to.value !== s.value) changes.push({ id, title: s.title, from: s.value, fromLabel: s.label, to: to.value, toLabel: to.label, text: to.text });
   }
+  const after = (id) => changes.find((c) => c.id === id)?.to ?? row.get(id).value;
+  const isOn = ([id, values]) => [values].flat().includes(after(id).split(':')[0]);
+  const off = changes.find((c) => ['text', 'source'].includes(row.get(c.id).kind) && CARRIED.has(c.id) && !Object.entries(row.get(c.id).when).every(isOn));
+  if (off) fail(`${off.title} needs ${row.get(Object.keys(row.get(off.id).when)[0]).title} to be chosen first`);
+  if (after('production') === 'on-approval' && !after('deploy')) fail('Deploy: write the command that deploys');
   if (asked.profile) {
     for (const id of PROFILE_STANDARDS) {
       if (Object.hasOwn(asked.set, id)) continue;
@@ -649,7 +721,8 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
       const values = valuesOf(asked.profile, recommend(loadProject(root).blueprint.data, projectFacts(root)));
       for (const id of [...plan.changes.filter((c) => c.profile).map((c) => c.id), ...plan.relabelled]) decideStandard(root, id, { by, ...flagsOf(values[id]), fromProfile: asked.profile });
     }
-    for (const c of plan.changes.filter((x) => !x.profile && BY_ID.has(x.id))) decideStandard(root, c.id, { by, ...answerFor(c.id, c.to) });
+    for (const c of plan.changes.filter((x) => !x.profile && BY_ID.has(x.id) && x.id !== 'production')) decideStandard(root, c.id, { by, ...answerFor(c.id, c.to) });
+    saveCarried(root, to, by, options);
     savePace(root, to, by);
     if (to.has('offer')) setOffer(root, to.get('offer'), { by });
     if (to.has('small-debt')) setSmallDebt(root, to.get('small-debt'), { by });
@@ -671,6 +744,22 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
 }
 
 const flagsOf = (a) => (a.decision === 'not_needed' ? { notNeeded: true, reason: a.reason } : { adopt: a.choice });
+
+/** What the standards carry: the whole of production in one answer, so that a command that was taken out is out, and then what the others have. */
+function saveCarried(root, to, by, options) {
+  if ([...to.keys()].some((id) => id === 'production' || PRODUCTION_COMMANDS.some((c) => c.flag === id))) {
+    const now = readSettings(root, options);
+    const at = (id) => to.get(id) ?? now.settings.find((s) => s.id === id).value;
+    const answer = answerFor('production', at('production'));
+    const commands = PRODUCTION_COMMANDS.filter((c) => at(c.flag) && !(c.flag === 'deploy' && at('production') === 'platform')).map((c) => [c.flag, at(c.flag)]);
+    const was = loadProject(root).standards?.data?.standards?.find((s) => s.id === 'production');
+    const details = answer.adopt && answer.adopt === was?.choice ? was.details : undefined;
+    decideStandard(root, 'production', { by, ...(details ? { details } : {}), ...Object.fromEntries(Object.entries(answer).filter(([, v]) => v !== undefined)), ...(answer.adopt ? Object.fromEntries(commands) : {}) });
+  }
+  if (to.has('mutation-command')) decideStandard(root, 'mutation', { by, command: to.get('mutation-command') || 'none' });
+  if (to.has('measure')) decideStandard(root, 'experience', { by, ...(to.get('measure') ? { measure: to.get('measure') } : { measureNone: true, reason: 'No command measures it, decided in the settings panel' }) });
+  if (to.has('allowed-tools')) decideStandard(root, 'experience', { by, tools: namesIn(to.get('allowed-tools')) });
+}
 
 function savePace(root, to, by) {
   if (!['parallel', 'opens', 'chats', 'sessions', 'cost', 'install', 'prepare', 'test'].some((id) => to.has(id))) return;
@@ -718,7 +807,7 @@ export function renderSettings(now) {
   if (now.readOnly) out.push(`Here they are only shown. They are changed in the main folder: ${now.readOnly}`);
   if (now.problem) out.push(`A file cannot be read: ${now.problem}`);
   for (const n of now.needs) out.push(`Needs you: ${n.title}. ${n.text}`);
-  const shown = now.settings.filter((s) => Object.entries(s.when ?? {}).every(([id, v]) => now.settings.find((x) => x.id === id).value === v));
+  const shown = now.settings.filter((s) => Object.entries(s.when ?? {}).every(([id, v]) => [v].flat().includes(now.settings.find((x) => x.id === id).value.split(':')[0])) && s.kind !== 'area');
   for (const section of now.sections) {
     const rows = shown.filter((s) => s.section === section.id);
     out.push('', section.title);

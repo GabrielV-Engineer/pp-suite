@@ -9,6 +9,7 @@ export const TABS = [{ id: 'overview', title: 'Overview' }, { id: 'work', title:
 const rowOf = (settings, id) => settings.settings.find((s) => s.id === id);
 const without = (set, id) => Object.fromEntries(Object.entries(set).filter(([k]) => k !== id));
 
+const isValue = (row, text) => row.kind !== 'text' || text.trim() !== '';
 /** What a setting has once the profile of the draft is counted, and before the person's own change. */
 function base(settings, draft, row) {
   const given = draft.profile && settings.profiles[draft.profile].values[row.id];
@@ -23,7 +24,8 @@ function wordsOf(row, value) {
   if (row.options && value.startsWith('custom:')) return { value, label: 'Your own rule', text: value.slice('custom:'.length) };
   const wait = row.later?.find((w) => `later:${w.value}` === value);
   if (wait) return { value, label: 'Later', text: `You are asked again when this happens: ${wait.label[0].toLowerCase()}${wait.label.slice(1)}.` };
-  return { value, label: value && row.unit ? `${value} ${row.unit}` : value || 'Empty', text: row.text };
+  if (row.kind === 'source' && value) return { value, label: plural(commandsIn(value).length, 'command'), text: row.text };
+  return { value, label: value && row.unit ? `${value} ${row.unit}` : value || (row.optional ? 'Not set' : 'Empty'), text: row.text };
 }
 
 /** A setting as the panel shows it: what it would be, whether that is not saved yet, and what it was. */
@@ -31,14 +33,14 @@ export function shown(settings, draft, id) {
   const row = rowOf(settings, id);
   if (row.kind === 'instructions') return shownInstructions(settings, draft, row);
   if (row.kind === 'tool') return shownTools(draft, row);
-  // a field that the person emptied keeps what was there: an empty text is not a value
-  const own = Object.hasOwn(draft.set, id) && !(row.kind === 'text' && !draft.set[id].trim());
+  // a field that the person emptied keeps what was there, unless it may be empty
+  const own = Object.hasOwn(draft.set, id) && (isValue(row, draft.set[id]) || row.optional);
   const now = own ? wordsOf(row, draft.set[id]) : base(settings, draft, row);
   return { ...row, ...now, changed: now.value !== row.value, was: row.label, yours: own || (row.source === 'you' && !now.fromProfile) };
 }
 
 /** Whether the panel shows a setting: not one that another setting, or who leads, turns off. What is not shown is neither counted nor saved. */
-const applies = (settings, draft, row) => Object.entries(row.when ?? {}).every(([id, value]) => shown(settings, draft, id).value === value)
+const applies = (settings, draft, row) => Object.entries(row.when ?? {}).every(([id, value]) => [value].flat().includes(shown(settings, draft, id).value.split(':')[0]))
   && !(row.id === 'small-debt' && leadsOf(settings, draft) !== 'auto') && !(row.id === 'offer' && leadsOf(settings, draft) !== 'you');
 /** The settings of a section that apply. */
 export const rowsOf = (settings, draft, section) => settings.settings.filter((s) => s.section === section && applies(settings, draft, s)).map((s) => shown(settings, draft, s.id));
@@ -51,6 +53,14 @@ export function startOf(settings, id, choice) {
   if (choice === choiceOf(row)) return row.value;
   return choice === 'custom' ? 'custom:' : choice === 'later' && row.later ? `later:${row.later[0].value}` : choice;
 }
+
+// ── where errors and alerts come from: one or several commands in one line, as `ppc` keeps them ──
+export const commandsIn = (text) => text.split(';;').map((x) => x.trim()).filter(Boolean);
+export const SOURCES_MOST = 6;
+/** Why a command cannot be tried or added yet, or null. */
+export const sourceProblem = (text) => (!text.trim() ? 'Write the command, or choose a tool.' : /<[a-z]+>/.test(text) ? `Write yours in place of ${/<[a-z]+>/.exec(text)[0]}.` : null);
+export const addSource = (settings, draft, id, text) => choose(settings, draft, id, [...new Set([...commandsIn(shown(settings, draft, id).value), ...commandsIn(text)])].join(' ;; '));
+export const removeSource = (settings, draft, id, command) => choose(settings, draft, id, commandsIn(shown(settings, draft, id).value).filter((c) => c !== command).join(' ;; '));
 
 // ── the tools of a role ──────────────────────────────────────────
 const ACCESS = { 'read-only': ' (read only)', 'read-write': ' (may change things)' };
@@ -149,7 +159,7 @@ export function changesOf(settings, draft) {
   const out = {};
   if (draft.profile || (draft.all && settings.profile)) Object.assign(out, { profile: draft.profile ?? settings.profile }, draft.all ? { all: true } : {}, draft.use.length ? { use: draft.use } : {});
   else if (draft.use.length && settings.profile) Object.assign(out, { profile: settings.profile, use: draft.use });
-  const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => rowOf(settings, id) && applies(settings, draft, rowOf(settings, id)) && (rowOf(settings, id).kind !== 'text' || value.trim())));
+  const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => rowOf(settings, id) && applies(settings, draft, rowOf(settings, id)) && (rowOf(settings, id).optional || isValue(rowOf(settings, id), value))));
   if (Object.keys(set).length) out.set = set;
   if (Object.keys(draft.texts).length) out.instructions = Object.fromEntries(Object.entries(draft.texts).map(([id, places]) => [id.slice('instructions:'.length), places]));
   if (Object.keys(draft.tools).length) out.tools = Object.fromEntries(Object.entries(draft.tools).map(([id, tools]) => [id.slice('tool:'.length), tools]));
@@ -187,7 +197,8 @@ export function areaLine(settings, draft, area) {
   const levels = rows.filter((r) => r.brief !== undefined).map((r) => (r.kind === 'text' && !r.value ? 'no command yet' : r.options?.find((o) => o.value === r.value)?.short ?? `${r.brief}${r.label}`));
   const own = rows.some((r) => r.kind === 'instructions' && r.value !== 'default') ? ['your instructions'] : [];
   const tools = [...new Set(rows.flatMap((r) => (r.kind === 'tool' ? r.tools.map((t) => t.name) : [])))];
-  const line = [...levels, ...own, ...(tools.length ? [tools.join(', ')] : [])].join(' · ');
+  const sources = rows.filter((r) => r.kind === 'source' && r.value).map((r) => `${r.id} from ${r.label}`);
+  const line = [...levels, ...sources, ...own, ...(tools.length ? [tools.join(', ')] : [])].join(' · ');
   return line ? line.replace(/^your/, 'Your') : rows.some((r) => r.hasDefault) ? "pp-suite's instructions" : 'Nothing chosen yet';
 }
 

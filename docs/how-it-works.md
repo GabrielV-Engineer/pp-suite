@@ -407,6 +407,8 @@ extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. 
   file that is written or deleted, and a file of the project is left for you to commit.
 - **A subject takes several tools.** *Add a tool* lists what you have, what the project already uses and the official catalog of Claude Code, each with what its author
   says of it. It is read on your computer and kept nowhere. Of an MCP server only the name is read, and you say whether it may change things.
+- **Deploying and monitoring are set up there too.** *Try it* runs a command that lists errors or alerts once, on your computer, and shows what it reads. The guard refuses it
+  to the agent (`ppc settings --try`).
 - **It installs a plugin only when you press *Install it***, after showing who made it ([tools](tools.md#installing-one)).
 
 **The limits of Auto** stay on your computer, not in the repository, because they say something about your plan. Claude Code tells the panel how much is used,
@@ -415,7 +417,7 @@ when no chat of the project is open, or when the panel cannot load; when pp-suit
 
 **What was tried.** On 2026-12-31, in Claude Code 2.1.358: a [trial panel](settings-spike.md) in VS Code and in the terminal, and then the real one in the terminal, where a
 weekly limit below the real use paused a list. On 2027-01-01 it was seen in VS Code, and then changed. The version with the
-design and the list of tools was used in the terminal: two design settings saved at once, with `ppc check-git` passing. On the same day the areas were used there too, and a plugin of the catalog was installed from one. The areas have not been seen in VS Code yet, nor with the API, macOS or Windows.
+design and the list of tools was used in the terminal: two design settings saved at once, with `ppc check-git` passing. On the same day the areas were used there too, and a plugin of the catalog was installed from one. Then deploying was set up, and a command that lists errors was tried and saved, with made-up errors. The areas have not been seen in VS Code yet, nor with the API, macOS or Windows.
 
 ## Two cycles: light and strict
 

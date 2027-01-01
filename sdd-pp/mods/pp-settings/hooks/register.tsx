@@ -3,11 +3,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Catalog, Data, Draft, Limits, Place, Plugin, Row, Settings, Tool, View, Watch } from '../types'
+import type { Catalog, Data, Draft, Limits, Place, Plugin, Row, Settings, Tool, Tried, View, Watch } from '../types'
 import type { Shown } from './logic.mjs'
 import {
-  addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, installsWords,
-  isHere, leadsOf, leaveAuto, limitProblem, limitsChanged, MANY_TOOLS, NO_LIMITS, notNeeded, plural, profileWords, reached, removeTool, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, titleOf,
+  addSource, addTool, areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, commandsIn, countChanges, draftProblem, EMPTY, foundFor, giveAllBack, giveBack, handProblem, haveFor, installsWords,
+  isHere, leadsOf, leaveAuto, limitProblem, limitsChanged, MANY_TOOLS, NO_LIMITS, notNeeded, plural, profileWords, reached, removeSource, removeTool, rowsOf, shown, SOURCES_MOST, sourceProblem, spentMore, startAuto, startOf, summary, TABS, titleOf,
   toggle, waiting, write, writtenOf,
 } from './logic.mjs'
 
@@ -18,19 +18,19 @@ const ORANGE = '#c6613f'
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
 const HAND: View['hand'] = { kind: 'skill', name: '', access: 'read-only', access_reason: '', isGiven: false }
-const VIEW: View = { tab: 'overview', screen: 'main', area: null, place: 'project', ours: null, choosing: null, find: '', scope: 'role', catalog: null, hand: HAND, installing: null, who: 'local', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
+const VIEW: View = { tab: 'overview', screen: 'main', area: null, place: 'project', ours: null, choosing: null, find: '', scope: 'role', catalog: null, hand: HAND, installing: null, who: 'local', typed: '', sign: '', tried: null, fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
 // A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
-const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-3' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-5' })
-const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-4' })
+const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-4' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-6' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-5' })
 const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
 type Ran = { code: number; out: string; err: string }
 
 /** Run ppc in the project. VS Code opened from the desktop may not have the folder where `ppc init --shim` puts it. */
-async function ppc($: EngineInterface, args: string[]): Promise<Ran | null> {
+async function ppc($: EngineInterface, args: string[], timeoutMs = 60000): Promise<Ran | null> {
   const { cwd } = await read($, watch)
-  const init = { timeoutMs: 60000, ...(cwd ? { cwd } : {}) }
+  const init = { timeoutMs, ...(cwd ? { cwd } : {}) }
   const ran = await $.process.run(['ppc', ...args], init)
     .catch(() => $.process.run(['sh', '-c', 'exec "$HOME/.local/bin/ppc" "$@"', 'ppc', ...args], init))
     .catch(() => null)
@@ -116,6 +116,21 @@ async function lookInCatalog($: EngineInterface) {
 async function search($: EngineInterface, part: { find?: string; scope?: View['scope'] }) {
   await update($, view, v => ({ ...v, ...part }))
   await lookInCatalog($)
+}
+
+/** Put the command of a tool in the field, for the person to fill in what is theirs. */
+async function writeSource($: EngineInterface, typed: string, sign: string) {
+  await update($, view, v => ({ ...v, typed, sign, tried: null, note: null }))
+  await typeIn($, 'field-source')
+}
+
+/** Run a command once, because the person pressed the button, and say what it reads. */
+async function trySource($: EngineInterface, command: string) {
+  if ((await read($, view)).busy) return
+  await update($, view, v => ({ ...v, busy: true, note: null, tried: null }))
+  const ran = await ppc($, ['settings', '--try', command, '--json'], 400000)
+  const said = ran?.code === 0 ? (JSON.parse(ran.out) as Omit<Tried, 'command'>) : { works: false, why: ran?.err || 'ppc could not be run.' }
+  await update($, view, v => ({ ...v, busy: false, tried: { command, ...said } }))
 }
 
 const installArgs = (plugin: Plugin, who: View['who']) => ['plugin', 'install', `${plugin.name}@claude-plugins-official`, '--scope', who]
@@ -355,8 +370,9 @@ export const register: Register = on => {
     const control = (row: Row) => {
       if (isFixed) return <Text>{row.label}</Text>
       if (row.locked) return <Text>{row.label}</Text>
-      if (row.kind === 'chat') {
-        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`chat-${row.id}`} onPress={() => toChat($, row.chat ?? '')}>{row.action ?? 'Open'}</Button></Box>
+      if (row.kind === 'area') return <Button key={`go-${row.id}`} onPress={go({ area: row.area ?? null })}>{`Open ${titleOf(s, row.area ?? '')}`}</Button>
+      if (row.kind === 'source') {
+        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`source-${row.id}`} onPress={go({ screen: 'source', choosing: row.id, typed: '', sign: '', tried: null })}>{row.value ? 'Change' : 'Set up'}</Button></Box>
       }
       if (row.kind === 'instructions') {
         const place = row.value === 'personal' ? 'personal' as const : 'project' as const
@@ -616,6 +632,57 @@ export const register: Register = on => {
           {notes}
           <Box flexDirection="row" justifyContent="space-between"><Button key="install-back" dimColor onPress={go({ screen: 'tool', installing: null })}>Back</Button>{onward('install', v.busy ? 'Installing...' : 'Install it', () => install($))}</Box>
           {!isCompact && <Text dimColor>It is installed now, and it is added to {role.title} when you save.</Text>}
+        </Box>
+      )
+    }
+
+    const from = v.screen === 'source' ? s.settings.find(x => x.id === v.choosing) : undefined
+    if (from) {
+      const commands = commandsIn(shown(s, d, from.id).value)
+      const back = { screen: 'main' as const, choosing: null }
+      const add = async () => {
+        const { typed } = await read($, view)
+        const problem = sourceProblem(typed)
+        if (problem) return void (await update($, view, now => ({ ...now, note: problem, isBad: true })))
+        await edit(now => addSource(s, now, from.id, typed))()
+        await update($, view, now => ({ ...now, typed: '', sign: '', note: null }))
+      }
+      const test = async (command: string) => {
+        const problem = sourceProblem(command)
+        await (problem ? update($, view, now => ({ ...now, note: problem, isBad: true })) : trySource($, command))
+      }
+      const t = v.tried
+      const result = (command: string) => (t?.command !== command ? null : t.works ? (
+        <Box flexDirection="column">
+          <Text color="success">It works: {t.total ? `${t.total} now.` : `no ${from.id} now.`}</Text>
+          {t.first?.map(x => <Text dimColor>{x}</Text>)}
+          {t.blind?.map(x => <Text color="warning">{x}</Text>)}
+        </Box>
+      ) : <Text color="error">{t.why}</Text>)
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          {roleHead(from.title, titleOf(s, from.section), back)}
+          {!isCompact && <Text dimColor>{from.text}</Text>}
+          {commands.map((c, i) => (
+            <Box flexDirection="column">
+              <Text>{c}</Text>
+              <Box flexDirection="row" gap={1}><Button key={`try-${i}`} onPress={() => test(c)}>{v.busy ? 'Trying...' : 'Try it'}</Button><Button key={`drop-${i}`} dimColor onPress={edit(now => removeSource(s, now, from.id, c))}>Remove</Button></Box>
+              {result(c)}
+            </Box>
+          ))}
+          {commands.length < SOURCES_MOST && (
+            <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+              {heading(commands.length ? 'Add another' : 'Choose your tool, or write a command')}
+              <Box flexDirection="row" gap={1} flexWrap="wrap">{from.recipes?.map(x => <Button key={`recipe-${x.name}`} onPress={() => writeSource($, x.command, x.sign)}>{x.used ? `${x.name}, used here` : x.name}</Button>)}</Box>
+              <Input key="field-source" value={v.typed} placeholder="such as npm run --silent errors" submitLabel="add" autoFocus onInput={async typed => void (await update($, view, now => ({ ...now, typed, tried: null, sign: typed.split(' ')[0] === now.typed.split(' ')[0] ? now.sign : '' })))} onSubmit={async typed => { await update($, view, now => ({ ...now, typed })); await add() }} />
+              {v.sign !== '' && <Box flexDirection="column"><Text dimColor>{v.sign}</Text><Text dimColor>You do that in a terminal: pp-suite keeps no key.</Text></Box>}
+              {result(v.typed)}
+              {notes}
+              <Box flexDirection="row" justifyContent="space-between"><Button key="try-typed" onPress={() => test(v.typed)}>{v.busy ? 'Trying...' : 'Try it'}</Button>{onward('source-add', 'Add', add)}</Box>
+            </Box>
+          )}
+          {!isCompact && <Text dimColor>Try it runs the command now, on this computer. It has to be one that only reads.</Text>}
+          {commands.length > 0 && <Box flexDirection="row" justifyContent="flex-end"><Button key="source-done" onPress={go(back)}>Done</Button></Box>}
         </Box>
       )
     }

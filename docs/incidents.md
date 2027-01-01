@@ -5,7 +5,9 @@ deploy, again when it has been in service five minutes, and once a day, says whi
 
 ## Turn it on
 
-Say it in the chat, or run `/pp-incidents`: it looks for a command in your project and proposes it. It is one or two more commands of the
+In `/pp-settings`, **Areas** > **Monitoring**: choose your tool, fill in what is yours, press *Try it* to see what it reads, and save. First say in **Deploy** how the project reaches people.
+
+Or say it in the chat, or run `/pp-incidents`: it looks for a command in your project and proposes it. It is one or two more commands of the
 [production standard](standards.md#production-the-optional-standard):
 
 ```bash
