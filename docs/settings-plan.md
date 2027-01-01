@@ -1,8 +1,8 @@
 # Plan: one place for the settings, `/pp-settings`
 
 **Status: planned, not built.** Written on 2026-12-30 and changed on 2026-12-31, when the owner chose the interface and approved the
-mockups below. Nothing here has run yet: that the panel loads, opens beside a working agent and receives clicks is read in the types of
-Claude Code 2.1.358. SET-10 is the trial that decides whether the rest is built.
+mockups below. A [trial](settings-spike.md) showed that a panel loads, opens beside a working agent and receives clicks, in VS Code and in the
+terminal of Claude Code 2.1.358. The settings panel itself does not exist yet.
 
 ## Why
 
@@ -111,7 +111,7 @@ Building several slices at once is a separate block inside Work, off in every pr
 | Id | What | Depends on | Status |
 |---|---|---|---|
 | SET-09 | The decisions and the mockups, in this document | — | done |
-| SET-10 | **The trial that decides**: a small panel in a throwaway project, opened by a person in VS Code and in the terminal. Does it load from the project, open while the agent works, keep the draft when the window changes, receive clicks, lists and text, find `ppc`, and read the use of the plan? Can the agent press *Save*? | — | pending |
+| SET-10 | **The trial that decides**: a small panel in a throwaway project, opened by a person in VS Code and in the terminal. Does it load from the project, open while the agent works, keep the draft when the window changes, receive clicks, lists and text, find `ppc`, and read the use of the plan? Can the agent press *Save*? | — | done: [it goes on](settings-spike.md) |
 | SET-01 | `ppc settings [--json]`: every setting, its value, where it came from and how it changes. Read only | SET-10 | pending |
 | SET-11 | The profiles, `from_profile` in the contract, and `ppc settings --apply`, which saves all or nothing | SET-01 | pending |
 | SET-12 | The guard refuses the agent's `--apply` and its writes to the panel | SET-11 | pending |
