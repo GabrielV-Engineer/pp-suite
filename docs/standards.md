@@ -114,6 +114,8 @@ A standard listed twice is `T12`, like any other duplicated id.
   "solo-deployed", "team") that filled in defaults. A profile guesses what the design already says (is there a backend,
   an infra component, a remote), and two sources of defaults would disagree. What a profile adds that the facts cannot
   tell (one person or a team) shows up in the git question. A reusable team profile stays possible later.
+- **2026-12-31: profiles come back for `/pp-settings`, on top of the recommendations** ([plan](settings-plan.md), not built). The owner chose
+  Light, Basic and Strict. Basic is what this document recommends, and the other two start from it, so there is still one source of defaults.
 - **2026-11-19: the constitution names a custom standard without quoting it.** The block is loaded into every session and
   a test keeps it under 2,000 characters; the longest choices of all the standards fill most of the margin. The person's
   words stay in the file, on the slice card and in `ppc standards`.
