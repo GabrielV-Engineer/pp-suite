@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { accessSync, constants, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import { parse } from 'yaml';
 
 // What the person already has: skills, plugins and MCP servers, read from where Claude Code keeps them. It is read-only
@@ -86,7 +86,25 @@ export const bareName = (name) => String(name).slice(String(name).lastIndexOf(':
  */
 export const BUILT_IN_SKILLS = ['security-review'];
 
-export function readInventory({ home = '', root, about = false }) {
+/** Programs of the terminal that people use with an agent, for the list of what a person has. Any other one is added by its name. */
+const KNOWN_CLI = {
+  gh: 'GitHub', glab: 'GitLab', aws: 'Amazon Web Services', az: 'Azure', gcloud: 'Google Cloud', oci: 'Oracle Cloud', terraform: 'Terraform', kubectl: 'Kubernetes', helm: 'Helm charts for Kubernetes', docker: 'Containers',
+  vercel: 'Vercel', netlify: 'Netlify', wrangler: 'Cloudflare', flyctl: 'Fly.io', supabase: 'Supabase', psql: 'PostgreSQL', sqlite3: 'SQLite', 'sentry-cli': 'Sentry', 'datadog-ci': 'Datadog', semgrep: 'Semgrep', k6: 'Load tests', 'playwright-cli': 'A browser for screenshots and tests',
+};
+/** Whether the machine has a program with this name, looked for where the shell does. It is never run. */
+function onPath(name, env) {
+  if (!/^[A-Za-z0-9][\w.+-]*$/.test(name)) return false;
+  return (env.PATH ?? '').split(delimiter).filter(isAbsolute).some((dir) => {
+    try {
+      accessSync(join(dir, name), constants.X_OK);
+      return statSync(join(dir, name)).isFile();
+    } catch {
+      return false;
+    }
+  });
+}
+
+export function readInventory({ home = '', root, about = false, env = process.env }) {
   const problems = [];
   const inHome = (...parts) => (home ? join(home, ...parts) : null);
   const skills = [];
@@ -123,13 +141,14 @@ export function readInventory({ home = '', root, about = false }) {
   const shared = readJson(join(root, '.mcp.json'), 'the project file .mcp.json', problems);
   Object.keys(isObject(shared.mcpServers) ? shared.mcpServers : {}).filter((name) => !disabled.has(name)).forEach((name) => mcp.push({ name, scope: 'project' }));
 
-  return { skills: skills.sort(byName), plugins: plugins.sort(byName), mcp: mcp.sort(byName), builtIn: BUILT_IN_SKILLS.map((name) => ({ name, from: 'built-in' })), problems };
+  return { skills: skills.sort(byName), plugins: plugins.sort(byName), mcp: mcp.sort(byName), builtIn: BUILT_IN_SKILLS.map((name) => ({ name, from: 'built-in' })), cli: Object.keys(KNOWN_CLI).filter((name) => onPath(name, env)).map((name) => ({ name, about: KNOWN_CLI[name] })), problems };
 }
 
 /** Whether the machine has a tool of this kind with this name; a skill is found by its full name (`plugin:skill`) or its bare one. */
 export function hasTool(inventory, kind, name) {
   if (kind === 'skill') return [...inventory.skills, ...(inventory.builtIn ?? [])].some((s) => s.name === name || bareName(s.name) === name);
   if (kind === 'plugin') return inventory.plugins.some((p) => p.name === name);
+  if (kind === 'cli') return (inventory.cli ?? []).some((c) => c.name === name) || onPath(name, process.env);
   if (kind === 'mcp') return inventory.mcp.some((m) => m.name === name);
   return false;
 }

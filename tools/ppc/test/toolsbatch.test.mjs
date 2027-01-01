@@ -24,7 +24,7 @@ const refuses = (fn, pattern, type = LifecycleError) => assert.throws(fn, (e) =>
 const ppc = (dir, env, ...args) => spawnSync('node', [CLI, ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env } });
 const options = (q) => q.questions[0].options;
 const commands = (q) => options(q).filter((o) => o.label.includes(' — ')).map((o) => o.label.split(' — ').at(-1));
-const all = ROLES.map((r) => r.id);
+const all = ROLES.filter((r) => r.asked !== false).map((r) => r.id);
 const fail = (message) => {
   throw new LifecycleError(message);
 };
@@ -45,7 +45,7 @@ test('parseUse refuses what it cannot take, and a server that may change things 
   bad('ui-design', /role=kind:name/);
   bad('ui-design=frontend-design', /role=kind:name/);
   bad('make-coffee=skill:frontend-design', /make-coffee.*ui-design/);
-  bad('ui-design=skill:a-skill,ui-design=skill:b-skill', /twice/);
+  bad('ui-design=skill:a-skill,ui-design=skill:a-skill', /twice/);
   bad('ui-design=extension:frontend-design', /kind/);
   bad('ui-design=skill:two words', /name/);
   bad('db-inspect=mcp:postgres', /needs its access/);

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { rolesFor, roleFacts } from './tools.mjs';
+import { rolesFor, roleFacts, toolsIn } from './tools.mjs';
 import { bareName } from './inventory.mjs';
 
 // Which skills and MCP servers were used, and in which slice, from `.sddpp/uses.jsonl`: written by the recorder hook (record_answer.py), local
@@ -31,18 +31,19 @@ function isUseOf(tool, entry) {
 }
 
 /**
- * For each role the slice calls for that has a tool adopted: `{ role, tool, kind, used }`. `used` is true or false by the record of this slice,
+ * For each tool of each role the slice calls for: `{ role, tool, kind, used }`. `used` is true or false by the record of this slice,
  * and null when nothing was recorded for the slice at all (the hook may not have been running, and "not used" would be a claim nobody checked),
- * or when the tool works only through hooks of its own, which the record does not see.
+ * or when the record does not see the tool: one that works only through hooks of its own, and a program of the terminal.
  */
 export function toolsAccount(model, slice, entries) {
   if (!model.tools || !Array.isArray(model.tools.data?.tools)) return [];
   const mine = entries.filter((e) => e.slice === slice.id);
   const account = [];
   for (const role of rolesFor(roleFacts(model, slice))) {
-    const chosen = model.tools.data.tools.find((e) => e.role === role.id && e.decision === 'adopt');
-    if (!chosen) continue;
-    account.push({ role: role.id, tool: chosen.tool.name, kind: chosen.tool.kind, used: mine.length && !(role.known?.hooksOnly && role.known.name === chosen.tool.name) ? mine.some((e) => isUseOf(chosen.tool, e)) : null });
+    for (const tool of toolsIn(model.tools.data.tools.find((e) => e.role === role.id))) {
+      const isSeen = tool.kind !== 'cli' && !(role.known?.hooksOnly && role.known.name === tool.name);
+      account.push({ role: role.id, tool: tool.name, kind: tool.kind, used: mine.length && isSeen ? mine.some((e) => isUseOf(tool, e)) : null });
+    }
   }
   return account;
 }

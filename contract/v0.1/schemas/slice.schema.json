@@ -125,7 +125,7 @@
             "properties": {
               "role": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
               "tool": { "type": "string", "minLength": 2 },
-              "kind": { "enum": ["skill", "plugin", "mcp"] },
+              "kind": { "enum": ["skill", "plugin", "mcp", "cli"] },
               "used": { "type": ["boolean", "null"] },
               "reason": { "type": "string", "minLength": 5, "pattern": "^[^\\r\\n]+$" }
             },

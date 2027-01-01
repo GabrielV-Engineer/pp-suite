@@ -15,7 +15,7 @@ import { overlapGroup, triage } from './additions.mjs';
 import { nextSteps } from './next.mjs';
 import { changedTestsFacts, gitSubjects } from './session.mjs';
 import { behindDesign, folderRecord, mainBranch, slicesElsewhere, whereabouts } from './worktrees.mjs';
-import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse } from './tools.mjs';
+import { ROLES, TRIGGERS as TOOL_TRIGGERS, toolFromFlags, parseUse, adoptAnswer, decisionWords, sameTool, toolsIn } from './tools.mjs';
 import { PACE_FILE, PACES, commandProblem, joinFrom, paceFolder, readPace, renderPace } from './pace.mjs';
 import { AUTONOMY_FILE, covers, situation, small, writesDown } from './autonomy.mjs';
 import { lock } from './lock.mjs';
@@ -812,13 +812,14 @@ function toolsOf(root, model, slice, input) {
   const reasons = new Map();
   for (const x of given ?? []) {
     if (!x || typeof x !== 'object' || typeof x.role !== 'string') fail('"tools_unused" needs "role" in each item');
-    const own = account.find((a) => a.role === x.role);
+    const its = account.filter((a) => a.role === x.role && (x.tool === undefined || a.tool === x.tool));
+    const own = its.find((a) => a.used === false) ?? its[0];
     if (!own || own.used !== false) fail(`"tools_unused": ${x.role} is not a role this slice called for with a tool that was not used (ppc records which were used; ${own ? `${own.tool} ${own.used ? 'was used' : 'has no record'}` : 'it has no tool adopted for this slice'})`);
     if (typeof x.reason !== 'string' || x.reason.trim().length < 5 || /[\r\n]/.test(x.reason)) fail(`"tools_unused": ${x.role} needs "reason", one line of at least 5 characters`);
-    reasons.set(x.role, x.reason.trim());
+    for (const a of its.filter((y) => y.used === false)) reasons.set(a, x.reason.trim());
   }
   if (!account.length) return undefined;
-  return account.map((a) => (reasons.has(a.role) ? { ...a, reason: reasons.get(a.role) } : a));
+  return account.map((a) => (reasons.has(a) ? { ...a, reason: reasons.get(a) } : a));
 }
 
 const testDebtIn = (model, input) => {
@@ -1335,7 +1336,7 @@ export function decideStandard(root, id, { acceptRecommended = false, by, today 
 
 // ── tools: the skill, plugin or MCP server a person chose for a role (docs/tools.md) ─────────────
 
-const TOOL_FIELDS = ['decision', 'tool', 'trigger', 'reason', 'decided_by', 'decided_on'];
+const TOOL_FIELDS = ['decision', 'tool', 'tools', 'trigger', 'reason', 'decided_by', 'decided_on'];
 const toolAnswerOf = (item) => Object.fromEntries(TOOL_FIELDS.filter((k) => item[k] !== undefined).map((k) => [k, item[k]]));
 
 /**
@@ -1343,16 +1344,24 @@ const toolAnswerOf = (item) => Object.fromEntries(TOOL_FIELDS.filter((k) => item
  * the guard lets the command through only when they picked it in the question panel. Nothing is written when the result would be
  * invalid, and an earlier decision of the same role goes to its `history`.
  */
-export function decideTool(root, role, { by, today = new Date().toISOString().slice(0, 10), adopt, kind, source, pinned, access, accessReason, check, later, trigger, notNeeded, reason } = {}) {
+export function decideTool(root, role, { by, today = new Date().toISOString().slice(0, 10), adopt, kind, source, pinned, access, accessReason, check, add = false, remove, later, trigger, notNeeded, reason } = {}) {
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides which tool a project uses');
   const roles = ROLES.map((r) => r.id);
   if (!role) fail(`name the role to decide (ppc decide-tool <role> ...); the roles are ${roles.join(', ')}`);
   if (!roles.includes(role)) fail(`unknown role ${role}; the roles are ${roles.join(', ')}`);
-  const asked = [adopt !== undefined, Boolean(later), Boolean(notNeeded)].filter(Boolean).length;
-  if (asked !== 1) fail(`say one answer for ${role}: --adopt <tool> --kind <skill|plugin|mcp>, --later --trigger <what>, or --not-needed --reason <why>`);
+  const asked = [adopt !== undefined, remove !== undefined, Boolean(later), Boolean(notNeeded)].filter(Boolean).length;
+  if (asked !== 1) fail(`say one answer for ${role}: --adopt <tool> --kind <skill|plugin|mcp|cli> (--add keeps the ones it has), --remove <tool>, --later --trigger <what>, or --not-needed --reason <why>`);
+  if (add && adopt === undefined) fail('--add goes with --adopt <tool>');
+  const has = add || remove !== undefined ? toolsIn(loadProject(root).tools?.data?.tools?.find((e) => e.role === role)) : [];
   let answer;
   if (adopt !== undefined) {
-    answer = { decision: 'adopt', tool: toolFromFlags({ adopt, kind, source, pinned, access, accessReason, check }, fail) };
+    const tool = toolFromFlags({ adopt, kind, source, pinned, access, accessReason, check }, fail);
+    answer = adoptAnswer([...has.filter((t) => !sameTool(t, tool)), tool]);
+  } else if (remove !== undefined) {
+    const left = has.filter((t) => t.name !== remove);
+    if (left.length === has.length) fail(`${role} has no tool named ${remove}${has.length ? `; it has ${has.map((t) => t.name).join(', ')}` : ''}`);
+    if (!left.length) fail(`${remove} is the only tool of ${role}: say --not-needed --reason <why>, or --adopt another`);
+    answer = adoptAnswer(left);
   } else if (later) {
     if (!Object.hasOwn(TOOL_TRIGGERS, trigger ?? '')) fail(`--later needs --trigger, one of ${Object.keys(TOOL_TRIGGERS).join(', ')}: what asks again`);
     answer = { decision: 'later', trigger };
@@ -1362,8 +1371,6 @@ export function decideTool(root, role, { by, today = new Date().toISOString().sl
   }
   return recordToolAnswers(root, [{ role, answer }], { by, today });
 }
-
-const toolWords = (answer) => (answer.decision === 'adopt' ? `${answer.tool.name} (${answer.tool.kind}${answer.tool.access ? `, ${answer.tool.access}` : ''})` : answer.decision === 'later' ? `later, when ${TOOL_TRIGGERS[answer.trigger]}` : `not needed: ${answer.reason}`);
 
 /** Write the answers of one or several roles in one step: all of them, or none (a file the contract rejects is put back as it was). */
 function recordToolAnswers(root, items, { by, today }) {
@@ -1390,7 +1397,7 @@ function recordToolAnswers(root, items, { by, today }) {
     writeFileSync(abs, stringify({ tools: list }, { lineWidth: 0 }));
     const problems = validateModel(loadProject(root)).filter((f) => f.file === file && f.severity === 'error');
     if (problems.length) fail(`the decision would leave ${file} invalid:\n${describe(problems)}`);
-    const lines = items.map(({ role, answer }) => `${role}: ${toolWords(answer)}`);
+    const lines = items.map(({ role, answer }) => `${role}: ${decisionWords(answer)}`);
     return { role: items[0].role, decision: items[0].answer.decision, decided: Object.fromEntries(items.map(({ role, answer }) => [role, answer.decision])), text: `${lines.join('\n')}\nRecorded in ${file}. Next: run \`ppc constitution\` so the project rules in CLAUDE.md name ${items.length === 1 ? 'it' : 'them'}.` };
   });
 }
@@ -1404,7 +1411,11 @@ export function decideTools(root, { by, today = new Date().toISOString().slice(0
   if (!by || !by.trim()) fail('--by <name> is required (or set git config user.name): a person decides which tool a project uses');
   const known = ROLES.map((r) => r.id);
   if ((use !== undefined) === Boolean(roles !== undefined || notNeeded)) fail('say one answer for several roles: either --use "<role>=<kind>:<name>,..." or --roles <a,b,...> --not-needed --reason <why>');
-  if (use !== undefined) return recordToolAnswers(root, parseUse(use, fail).map(({ role, tool }) => ({ role, answer: { decision: 'adopt', tool } })), { by, today });
+  if (use !== undefined) {
+    const given = new Map();
+    for (const { role, tool } of parseUse(use, fail)) given.set(role, [...(given.get(role) ?? []), tool]);
+    return recordToolAnswers(root, [...given].map(([role, tools]) => ({ role, answer: adoptAnswer(tools) })), { by, today });
+  }
   if (!roles?.length) fail(`--roles needs at least one role; the roles are ${known.join(', ')}`);
   for (const [i, role] of roles.entries()) {
     if (!known.includes(role)) fail(`unknown role ${role}; the roles are ${known.join(', ')}`);
