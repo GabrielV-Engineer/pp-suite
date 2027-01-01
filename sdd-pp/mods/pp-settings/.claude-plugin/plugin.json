@@ -1,0 +1,7 @@
+{
+  "name": "pp-settings",
+  "version": "0.1.0",
+  "description": "The settings of a pp-suite project in one panel, with /pp-settings",
+  "license": "MIT",
+  "types": "./types/index.d.ts"
+}

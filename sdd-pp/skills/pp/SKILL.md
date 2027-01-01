@@ -120,8 +120,8 @@ Never repair, join or remove the folder of a slice that stopped: it is kept for 
 ## Several slices without asking before each one
 
 A person may let you build a closed list of slices one after another. It is off, and you do not mention or propose it, not even when they answer the same
-question many times. It starts in one of two ways: they ask for it in their own words ("build these four on your own", "go on without asking me"), or they
-pick, in the question of a slice, the option that builds the next ones too.
+question many times. It starts in one of three ways: they ask for it in their own words ("build these four on your own", "go on without asking me"), or they
+pick, in the question of a slice, the option that builds the next ones too, or they choose the slices in `/pp-settings`: then `delegated` is already in `ppc next --json`, and you begin at 2.
 
 1. Run `ppc ask delegate <slices>` with the ones they named; without names, or for that option, with the slice alone or none, and it proposes them.
    Give them its `explain` in the chat, whole, in their language: what goes unasked, what does not and the risk are what they decide on. Then ask its
@@ -141,6 +141,11 @@ pick, in the question of a slice, the option that builds the next ones too.
 
 If they ask to be offered it from now on: `ppc ask delegate --offer`. To stop offering it: `ppc delegate --offer off`. If they want to be asked about small debt too:
 `ppc delegate --small-debt off`.
+
+## The settings
+
+When they ask how the project is set up, or want to change several settings or use a profile, tell them to type `/pp-settings`: you cannot open that panel nor save in it.
+`ppc settings` prints the same. For one rule or tool, ask it here as always.
 
 ## When the person decides
 

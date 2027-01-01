@@ -1,0 +1,139 @@
+// What the settings panel knows, apart from how it is drawn, so that it is tested without Claude Code (tools/ppc/test/panel.test.mjs).
+// `settings` is what `ppc settings --json` prints. The draft is what the person changed and has not saved:
+//   { profile, all, use: [ids], set: { id: value }, auto: null | { slices: [ids], stopAfter }, limits: null | { five_hour, seven_day, usd } }
+
+export const EMPTY = { profile: null, all: false, use: [], set: {}, auto: null, limits: null };
+export const NO_LIMITS = { five_hour: '', seven_day: '', usd: '' };
+export const TABS = [
+  { id: 'overview', title: 'Overview' }, { id: 'work', title: 'Work' }, { id: 'tests', title: 'Tests' },
+  { id: 'quality', title: 'Quality' }, { id: 'git', title: 'Git & CI' }, { id: 'tools', title: 'Tools' },
+];
+
+const rowOf = (settings, id) => settings.settings.find((s) => s.id === id);
+const without = (set, id) => Object.fromEntries(Object.entries(set).filter(([k]) => k !== id));
+
+/** What a setting has once the profile of the draft is counted, and before the person's own change. */
+function base(settings, draft, row) {
+  const given = draft.profile && settings.profiles[draft.profile].values[row.id];
+  const mine = row.source === 'you' && !draft.all && !draft.use.includes(row.id);
+  return given && !mine ? { ...given, fromProfile: true } : { value: row.value, label: row.label, text: row.text };
+}
+
+/** A setting as the panel shows it: what it would be, whether that is not saved yet, and what it was. */
+export function shown(settings, draft, id) {
+  const row = rowOf(settings, id);
+  // a field that the person emptied keeps what was there: an empty text is not a value
+  const own = Object.hasOwn(draft.set, id) && !(row.kind === 'text' && !draft.set[id].trim());
+  const now = own
+    ? row.options?.find((o) => o.value === draft.set[id]) ?? { value: draft.set[id], label: draft.set[id] || 'Empty', text: row.text }
+    : base(settings, draft, row);
+  return { ...row, ...now, changed: now.value !== row.value, was: row.label, yours: own || (row.source === 'you' && !now.fromProfile) };
+}
+
+/** The settings of a section, without the ones that another setting turns off. */
+export function rowsOf(settings, draft, section) {
+  const leads = leadsOf(settings, draft);
+  return settings.settings.filter((s) => s.section === section)
+    .filter((s) => Object.entries(s.when ?? {}).every(([id, value]) => shown(settings, draft, id).value === value))
+    .filter((s) => s.id !== 'small-debt' || leads === 'auto')
+    .filter((s) => s.id !== 'offer' || leads === 'you')
+    .map((s) => shown(settings, draft, s.id));
+}
+
+/** Choose a value. Back to what it was, it is no longer a change. */
+export function choose(settings, draft, id, value) {
+  const set = without(draft.set, id);
+  return { ...draft, set: value === base(settings, { ...draft, set }, rowOf(settings, id)).value ? set : { ...set, [id]: value } };
+}
+
+/** Choose a profile. What was chosen by hand in this draft stays; the profile that is saved already is no change. */
+export const chooseProfile = (settings, draft, profile) => ({ ...draft, all: false, use: [], profile: profile === settings.profile ? null : profile });
+/** Give a value that the person chose back to the profile, or every one. */
+export const giveBack = (draft, id) => ({ ...draft, use: [...new Set([...draft.use, id])], set: without(draft.set, id) });
+export const giveAllBack = (draft) => ({ ...draft, all: true, set: {} });
+
+export const leadsOf = (settings, draft) => (settings.leads.value === 'auto' || draft.auto ? 'auto' : 'you');
+export const startAuto = (settings, draft) => ({ ...draft, auto: { slices: settings.auto?.proposed ?? [], stopAfter: '2' } });
+export const leaveAuto = (draft) => ({ ...draft, auto: null });
+/** Take a slice in or out of the list, in the order in which they are built. */
+export function toggle(settings, draft, id) {
+  const has = draft.auto.slices.includes(id);
+  const next = has ? draft.auto.slices.filter((x) => x !== id) : [...draft.auto.slices, id];
+  return { ...draft, auto: { ...draft.auto, slices: settings.auto.slices.map((s) => s.id).filter((x) => next.includes(x)) } };
+}
+/** Why the list cannot be handed over yet, or null. */
+export function autoProblem(settings, draft) {
+  if (!draft.auto) return null;
+  if (settings.auto?.cannot) return settings.auto.cannot;
+  const n = draft.auto.slices.length;
+  return n < 2 ? 'Choose at least two slices.' : n > settings.auto.most ? `Choose ${settings.auto.most} slices at most.` : null;
+}
+
+const limitOf = (text) => String(text ?? '').trim();
+/** Why a limit cannot be kept, or null. */
+export function limitProblem(kind, text) {
+  const n = Number(limitOf(text));
+  if (limitOf(text) === '') return null;
+  return kind === 'usd' ? (n > 0 ? null : 'A figure in USD above 0.') : n > 0 && n <= 100 ? null : 'A share from 1 to 100.';
+}
+/** What keeps the draft from being reviewed, or null. */
+export const draftProblem = (settings, draft) => autoProblem(settings, draft) ?? Object.entries(draft.limits ?? {}).map(([kind, text]) => limitProblem(kind, text)).find(Boolean) ?? null;
+export const limitsChanged = (saved, draft) => Boolean(draft.limits) && Object.keys(NO_LIMITS).some((k) => limitOf(draft.limits[k]) !== limitOf(saved[k]));
+
+/** What `ppc settings` takes, or null when nothing of the project changes. */
+export function changesOf(settings, draft) {
+  const out = {};
+  if (draft.profile || (draft.all && settings.profile)) Object.assign(out, { profile: draft.profile ?? settings.profile }, draft.all ? { all: true } : {}, draft.use.length ? { use: draft.use } : {});
+  else if (draft.use.length && settings.profile) Object.assign(out, { profile: settings.profile, use: draft.use });
+  // one whose setting was turned off since is not sent
+  const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => (rowOf(settings, id)?.kind !== 'text' || value.trim()) && Object.entries(rowOf(settings, id)?.when ?? {}).every(([other, value]) => shown(settings, draft, other).value === value)));
+  if (Object.keys(set).length) out.set = set;
+  if (draft.auto) out.auto = { slices: draft.auto.slices.map((id) => ({ id, text: settings.auto.slices.find((s) => s.id === id).text })), stop_after: draft.auto.stopAfter === 'end' ? null : Number(draft.auto.stopAfter) };
+  return Object.keys(out).length ? out : null;
+}
+
+/** How many changes wait, as the bar at the bottom counts them. */
+export function countChanges(settings, draft, savedLimits) {
+  const own = changesOf(settings, draft)?.set ?? {};
+  const changed = settings.settings.filter((s) => Object.hasOwn(own, s.id) || (!s.when && shown(settings, draft, s.id).changed)).length;
+  return changed + (draft.auto ? 1 : 0) + (limitsChanged(savedLimits, draft) ? 1 : 0) || (draft.profile || draft.all || draft.use.length ? 1 : 0);
+}
+export const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** The lines under "Now": one for each section. */
+export function summary(settings, draft) {
+  const at = (id) => shown(settings, draft, id);
+  const tools = settings.settings.filter((s) => s.id.startsWith('tool:')).map((s) => at(s.id)).filter((s) => !['none', 'undecided', 'later'].includes(s.value)).length;
+  return [
+    { tab: 'work', title: 'Work', label: at('parallel').value === 'on' ? 'Several slices at once' : 'One slice at a time' },
+    { tab: 'tests', title: 'Tests', label: at('test').value || 'No command yet' },
+    { tab: 'quality', title: 'Quality', label: at('security').value === 'undecided' ? 'Not decided' : at('security').value === 'not_needed' ? 'No security rule needed' : `${at('security').label} security` },
+    { tab: 'git', title: 'Git & CI', label: `${at('git').label}, CI ${at('ci').label.toLowerCase().replace('github', 'GitHub').replace('gitlab', 'GitLab')}` },
+    { tab: 'tools', title: 'Tools', label: tools ? `${tools} chosen` : 'None chosen' },
+  ];
+}
+export function profileWords(settings, draft) {
+  const name = draft.profile ?? settings.profile;
+  if (!name) return 'No profile yet: each setting was chosen apart, or nobody has chosen it.';
+  const own = settings.settings.filter((s) => settings.profiles[name].values[s.id] && shown(settings, draft, s.id).yours).map((s) => s.title);
+  return `${settings.profiles[name].about}${own.length ? ` ${own.length === 1 ? 'One setting is' : `${own.length} settings are`} your own: ${own.join(', ')}.` : ''}`;
+}
+
+// ── the limits of Auto, which stay on the person's machine ───────
+const NAMES = { five_hour: '5-hour window', seven_day: 'week' };
+/**
+ * Which limit was reached, or null: `{ key, words }`. The key names the list and the window, so that a person who says to go on is not
+ * stopped again by the same window.
+ */
+export function reached(limits, { list, windows, spent }) {
+  for (const kind of ['five_hour', 'seven_day']) {
+    const most = Number(limitOf(limits[kind]));
+    const now = windows.find((w) => w.kind === kind);
+    if (most > 0 && now && now.percentUsed >= most) return { key: `${list}:${kind}:${now.resetsAt ?? ''}`, words: `${Math.round(now.percentUsed)}% of the ${NAMES[kind]} is used, and your limit is ${most}%` };
+  }
+  const usd = Number(limitOf(limits.usd));
+  if (usd > 0 && spent >= usd) return { key: `${list}:usd:${usd}`, words: `about $${spent.toFixed(2)} was spent since it began, and your limit is $${usd}` };
+  return null;
+}
+/** What was spent since the list began, counted across chats: a chat that starts again counts from zero. */
+export const spentMore = (before, last, now) => before + (last === null ? 0 : now >= last ? now - last : now);
