@@ -26,7 +26,7 @@ export type Preview = {
   auto?: { slices: { id: string; title: string }[]; stop_after: number | null }
   warnings: string[]
 }
-export type View = { tab: string; screen: 'main' | 'review' | 'slices' | 'tool'; choosing: string | null; find: string; fits: boolean; editing: string | null; busy: boolean; note: string | null; isBad: boolean; left: string[]; preview: Preview | null }
+export type View = { tab: string; screen: 'main' | 'review' | 'slices' | 'tool' | 'leave'; choosing: string | null; find: string; fits: boolean; editing: string | null; busy: boolean; note: string | null; isBad: boolean; left: string[]; preview: Preview | null }
 export type Data = { settings: Settings | null; problem: 'missing' | 'failed' | null; error: string; limits: Limits; windows: { kind: string; percentUsed: number; resetsAt?: string }[] }
 /** What the watch over the limits remembers of this chat: the cost when it last looked, and the list it was counting for. */
 export type Watch = { cwd: string; main: string | null; list: string | null; lastCost: number | null }

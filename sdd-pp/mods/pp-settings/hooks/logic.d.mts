@@ -24,6 +24,8 @@ export function draftProblem(settings: Settings, draft: Draft): string | null
 export function limitsChanged(settings: Settings, saved: Limits, draft: Draft): boolean
 export function changesOf(settings: Settings, draft: Draft): object | null
 export function countChanges(settings: Settings, draft: Draft, savedLimits: Limits): number
+export function waiting(settings: Settings, draft: Draft, savedLimits: Limits): { title: string; from: string; to: string }[]
+export function asksToClose(settings: Settings | null, draft: Draft, savedLimits: Limits, screen: string): boolean
 export function plural(n: number, one: string): string
 export function summary(settings: Settings, draft: Draft): { tab: string; title: string; label: string }[]
 export function profileWords(settings: Settings, draft: Draft): string

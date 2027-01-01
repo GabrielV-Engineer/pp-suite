@@ -113,11 +113,21 @@ export function changesOf(settings, draft) {
   return Object.keys(out).length ? out : null;
 }
 
-/** How many changes wait, as the bar at the bottom counts them. */
-export function countChanges(settings, draft, savedLimits) {
-  const changed = settings.settings.filter((s) => applies(settings, draft, s) && shown(settings, draft, s.id).changed).length;
-  return changed + (draft.auto ? 1 : 0) + (limitsChanged(settings, savedLimits, draft) ? 1 : 0) || (draft.profile || draft.all || draft.use.length ? 1 : 0);
+const limitWords = (l) => [l.five_hour && `${l.five_hour}% of 5 h`, l.seven_day && `${l.seven_day}% of the week`, l.usd && `$${l.usd}`].filter(Boolean).join(', ') || 'None';
+/** The changes that are not saved, each with what it was and what it would be. */
+export function waiting(settings, draft, savedLimits) {
+  const out = settings.settings.filter((s) => applies(settings, draft, s)).map((s) => shown(settings, draft, s.id)).filter((s) => s.changed).map((s) => ({ title: s.title, from: s.was, to: s.label }));
+  if (draft.auto) out.push({ title: 'Who leads', from: 'You', to: `Auto, ${plural(draft.auto.slices.length, 'slice')}` });
+  if (limitsChanged(settings, savedLimits, draft)) out.push({ title: 'Limits of Auto', from: limitWords(savedLimits), to: limitWords(draft.limits) });
+  // a profile that changes nothing by itself can still be looked at, and saved as the one that is followed
+  const name = (id) => settings.profiles[id]?.label ?? 'None';
+  if (!out.length && (draft.profile || draft.all || draft.use.length)) out.push({ title: 'Profile', from: name(settings.profile), to: name(draft.profile ?? settings.profile) });
+  return out;
 }
+/** How many changes wait, as the bar at the bottom counts them. */
+export const countChanges = (settings, draft, savedLimits) => waiting(settings, draft, savedLimits).length;
+/** Whether closing the panel asks first: with changes that are not saved, and once, so that closing again from the question goes. */
+export const asksToClose = (settings, draft, savedLimits, screen) => Boolean(settings && !settings.noDesign && screen !== 'leave' && countChanges(settings, draft, savedLimits));
 export const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 /** The lines under "Now": one for each section. */

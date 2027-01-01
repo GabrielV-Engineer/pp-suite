@@ -84,7 +84,10 @@ Decided by the owner on 2027-01-01, with the finished panel open in VS Code:
 - **A tool is chosen in a list of its own**, with its kind and one line of what it does, and a search when there are more than 8. Nothing is sorted or
   hidden by guessing what fits a role. The tool that pp-suite knows for the role is told apart when it is not installed, with its command.
 - **The standards have every answer that `ppc` takes**: also *Later*, with what it waits for, and *Your own rule*, with its text.
-- **What is chosen, and the button that goes on, have orange text.** A filled button takes the color of the editor's theme, which is blue in VS Code.
+- **What is chosen is orange.** VS Code drops the color of the words in a button, and fills a primary one with the color of the theme. So there, what is
+  chosen is an orange box and not a button, and the button that goes on has an orange frame.
+- **Closing with changes that are not saved asks first**, and names them. Closing again from that question goes, and the changes wait in the same chat.
+  Nothing can ask when VS Code or the chat itself is closed.
 - **What was changed for Auto and is hidden by going back to You is neither counted nor saved.**
 
 The [question panel](images/settings-question-panel.png), recommended here on 2026-12-30, was not chosen: the questions stop the work, and
@@ -92,7 +95,7 @@ setting up a whole project through them is tiring.
 
 ### Two choices first
 
-**How much checking** is a profile: a set of starting values.
+**Profile** (*How much checking* in the mockups) is a set of starting values.
 
 | Profile | Code review | Experience | Security | Observability | Git |
 |---|---|---|---|---|---|

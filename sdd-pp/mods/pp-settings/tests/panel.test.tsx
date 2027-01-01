@@ -260,7 +260,7 @@ test('a tool is chosen from a list with a search, and what is not installed is o
   await open($)
   for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await $.ui.mount(pane('dock', surface))
-    await ui.press({ key: 'tab-tools' })
+    if (await ui.find({ key: 'tab-tools' })) await ui.press({ key: 'tab-tools' })
     await ui.press({ key: 'choose-tool:lean-code' })
     expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(true)
     expect(Boolean(await ui.find({ text: /plugin install ponytail/ }))).toBe(true)
@@ -288,5 +288,16 @@ test('a standard takes the rule of the person, or waits for something', async ($
   await ui.input({ key: 'field-observability', text: 'Follow our guide' })
   await ui.press({ key: 'review' })
   expect(calls.filter(c => c.includes('--preview')).at(-1)?.[3]).toBe('{"set":{"observability":"custom:Follow our guide"}}')
+  await ui.unmount()
+})
+
+test('in VS Code what is chosen is an orange box, since a button there loses the color of its words', async ($, on) => {
+  engine(on)
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  expect(Boolean(await ui.find({ key: 'profile-basic' }))).toBe(false)
+  expect(Boolean(await ui.find({ text: /✓ Basic/ }))).toBe(true)
+  await ui.press({ key: 'profile-strict' })
+  expect(Boolean(await ui.find({ key: 'profile-basic' }))).toBe(true)
   await ui.unmount()
 })

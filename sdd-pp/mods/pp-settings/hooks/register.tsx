@@ -6,18 +6,20 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 import type { Data, Draft, Limits, Option, Row, Settings, View, Watch } from '../types'
 import type { Shown } from './logic.mjs'
 import {
-  autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
-  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, toggle, toolsOf,
+  asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
+  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, toggle, toolsOf, waiting,
 } from './logic.mjs'
 
 /** How wide a list is, in characters: the longest choice fits, and every list of a tab ends at the same place. */
 const SELECT = 26
+/** The orange of Claude Code's own buttons: white text reads on it in a dark and in a light theme. */
+const ORANGE = '#c6613f'
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
 const VIEW: View = { tab: 'overview', screen: 'main', choosing: null, find: '', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
 // A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
 const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-1' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-2' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-3' })
 const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-2' })
 const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
@@ -197,6 +199,18 @@ export const register: Register = on => {
     return done
   })
 
+  // closing with changes that are not saved asks first; closing again from that question goes, and the changes wait in the chat
+  on('ui.close', async ($, e, next) => {
+    if (e.id !== ID || e.origin.kind !== 'person') return next(e)
+    const [d, v, { settings, limits }] = [await read($, draft), await read($, view), await read($, data)]
+    if (!asksToClose(settings, d, limits, v.screen)) {
+      await update($, view, now => ({ ...VIEW, tab: now.tab }))
+      return next(e)
+    }
+    await update($, view, now => ({ ...now, screen: 'leave' as const, editing: null, note: null }))
+    return { value: undefined }
+  })
+
   on('ui.render', { component: 'Pane', requestId: ID }, async ($, e) => {
     const { Box, Text, Button, Select, Input, Progress } = $.ui.resolve(e)
     const [d, v, { settings: s, problem, error, limits, windows }] = [await read($, draft), await read($, view), await read($, data)]
@@ -226,10 +240,18 @@ export const register: Register = on => {
     const isRunning = s.leads.value === 'auto'
 
     // ── pieces ──
-    // the color of what is chosen, and of the button that goes on: a primary button takes the color of the theme, which is blue in VS Code
+    // VS Code draws the words of a button and drops their color, and gives a primary button the color of the theme. So there, what is chosen
+    // is an orange box (it does nothing when pressed anyway), and the button that goes on has an orange frame.
+    const isTerminal = e.surface === 'terminal'
     const strong = (text: string) => <Text color="claude" bold>{text}</Text>
+    const chosen = (key: string, text: string, onPress: () => unknown) => (isTerminal
+      ? <Button key={key} onPress={async () => void (await onPress())}>{strong(text)}</Button>
+      : <Box backgroundColor={ORANGE} paddingX={1}><Text color="#ffffff" bold>{text}</Text></Box>)
+    const onward = (key: string, text: string, onPress: () => unknown) => (isTerminal
+      ? <Button key={key} onPress={async () => void (await onPress())}>{strong(text)}</Button>
+      : <Box backgroundColor={ORANGE} paddingX={0.3}><Button key={key} onPress={async () => void (await onPress())}>{text}</Button></Box>)
     const pick = (key: string, label: string, isOn: boolean, onPress: () => unknown) => (
-      <Button key={key} onPress={async () => void (await onPress())}>{isOn ? strong(`✓ ${label}`) : label}</Button>
+      isOn ? chosen(key, `✓ ${label}`, onPress) : <Button key={key} onPress={async () => void (await onPress())}>{label}</Button>
     )
     const line = (title: RenderChildren, control: RenderChildren, about?: RenderChildren) => (
       <Box flexDirection="column">
@@ -305,7 +327,7 @@ export const register: Register = on => {
     }
 
     const profile = d.profile ?? s.profile
-    const profiles = stack('How much checking', isFixed ? <Text>{profile ? s.profiles[profile]?.label : 'No profile yet'}</Text> : (
+    const profiles = stack('Profile', isFixed ? <Text>{profile ? s.profiles[profile]?.label : 'No profile yet'}</Text> : (
       <Box flexDirection="row" gap={1} flexWrap="wrap">{Object.entries(s.profiles).map(([id, p]) => pick(`profile-${id}`, p.label, id === profile, edit(now => chooseProfile(s, now, id))))}</Box>
     ), <Text dimColor>{profileWords(s, d)}</Text>)
     const who = stack('Who leads', isFixed ? <Text>{leads === 'auto' ? 'Auto' : 'You'}</Text> : (
@@ -354,7 +376,7 @@ export const register: Register = on => {
         <Text bold>{plural(count, 'change')} not saved</Text>
         <Box flexDirection="row" gap={1}>
           <Button key="discard" dimColor onPress={async () => { await edit(() => EMPTY)(); await go({})() }}>Discard</Button>
-          <Button key="review" onPress={() => review($)}>{strong(v.busy ? 'Looking...' : 'Review and save')}</Button>
+          {onward('review', v.busy ? 'Looking...' : 'Review and save', () => review($))}
         </Box>
       </Box>
     ) : isCompact ? null : <Text dimColor>Everything is saved</Text>
@@ -367,16 +389,35 @@ export const register: Register = on => {
     ) : null
 
     if (v.screen === 'slices' && d.auto && s.auto) {
-      const chosen = d.auto.slices
+      const list = d.auto.slices
       const bad = autoProblem(s, d)
-      const done = <Button key="slices-done" onPress={go({ screen: 'main', tab: 'work' })}>{strong('Done')}</Button>
+      const done = onward('slices-done', 'Done', go({ screen: 'main', tab: 'work' }))
       return (
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
-          <Box flexDirection="row" justifyContent="space-between"><Text bold>{chosen.length} slices chosen</Text>{done}</Box>
+          <Box flexDirection="row" justifyContent="space-between"><Text bold>{list.length} slices chosen</Text>{done}</Box>
           {bad && <Text color="warning">{bad}</Text>}
-          <Box flexDirection="column">{s.auto.slices.map(x => x.why && !chosen.includes(x.id)
+          <Box flexDirection="column">{s.auto.slices.map(x => x.why && !list.includes(x.id)
             ? <Text dimColor>{x.id} {x.title}: {x.why}</Text>
-            : <Button key={`slice-${x.id}`} dimColor={!chosen.includes(x.id)} onPress={edit(now => toggle(s, now, x.id))}>{chosen.includes(x.id) ? strong(`✓ ${x.id} ${x.title}`) : `· ${x.id} ${x.title}`}</Button>)}</Box>
+            : <Box flexDirection="row" gap={1}><Text color="claude" bold>{list.includes(x.id) ? '✓' : ' '}</Text><Button key={`slice-${x.id}`} dimColor={!list.includes(x.id)} onPress={edit(now => toggle(s, now, x.id))}>{`${x.id} ${x.title}`}</Button></Box>)}</Box>
+        </Box>
+      )
+    }
+
+    if (v.screen === 'leave') {
+      const away = async () => { await edit(() => EMPTY)(); await update($, view, now => ({ ...VIEW, tab: now.tab })); await $.ui.close({ id: ID }) }
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          <Text bold>Close without saving?</Text>
+          <Text dimColor>{count === 1 ? 'One change is' : `${count} changes are`} not saved.</Text>
+          <Box flexDirection="column">{waiting(s, d, limits).map(x => line(<Text>{x.title}</Text>, <Text><Text dimColor strikethrough>{x.from}</Text> → <Text bold>{x.to}</Text></Text>))}</Box>
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center" flexWrap="wrap">
+            <Button key="leave-back" dimColor onPress={go({ screen: 'main' })}>Keep editing</Button>
+            <Box flexDirection="row" gap={1}>
+              <Button key="leave-away" onPress={away}>Close without saving</Button>
+              {onward('leave-review', v.busy ? 'Looking...' : 'Review and save', () => review($))}
+            </Box>
+          </Box>
+          {notes}
         </Box>
       )
     }
@@ -420,7 +461,7 @@ export const register: Register = on => {
       const actions = (
         <Box flexDirection="row" justifyContent="space-between">
           <Button key="back" dimColor onPress={go({ screen: 'main', preview: null, fits: false })}>Back</Button>
-          {!isNothing && <Button key="save" onPress={() => save($)}>{strong(v.busy ? 'Saving...' : n ? `Save ${plural(n, 'change')}` : 'Save the profile')}</Button>}
+          {!isNothing && onward('save', v.busy ? 'Saving...' : n ? `Save ${plural(n, 'change')}` : 'Save the profile', () => save($))}
         </Box>
       )
       const again = (change: (now: Draft) => unknown) => async () => { await edit(change)(); await review($) }
@@ -456,7 +497,7 @@ export const register: Register = on => {
     }
 
     const tabs = (
-      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => <Button key={`tab-${t.id}`} dimColor={t.id !== v.tab} onPress={go({ tab: t.id })}>{t.id === v.tab ? strong(t.title) : t.title}</Button>)}</Box>
+      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => t.id === v.tab ? chosen(`tab-${t.id}`, t.title, go({ tab: t.id })) : <Button key={`tab-${t.id}`} dimColor onPress={go({ tab: t.id })}>{t.title}</Button>)}</Box>
     )
     const overview = [
       profiles, who,

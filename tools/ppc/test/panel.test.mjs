@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
+import { asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf, waiting } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
 import { readSettings } from '../src/settings.mjs';
 import { repo } from './helpers.mjs';
 
@@ -154,4 +154,21 @@ test('panel: the tools are searched by name and description, and None is always 
   assert.deepEqual([toolsOf(row, 'nothing').none.value, toolsOf(row, 'nothing').tools.length], ['none', 0]);
   assert.equal(toolsOf(row, '').isLong, false);
   assert.equal(toolsOf({ options: [row.options[0], ...Array.from({ length: 9 }, (_, i) => tool(`t${i}`, ''))] }, '').isLong, true);
+});
+
+test('panel: what is not saved is named, with what it was', (t) => {
+  const s = real(t);
+  const d = choose(s, choose(s, EMPTY, 'security', 'strict'), 'size-limit', '320');
+  assert.deepEqual(waiting(s, d, NO_LIMITS).map((x) => `${x.title}: ${x.from} > ${x.to}`).sort(), ['Security: Basic > Strict', `Size limit: ${shown(s, EMPTY, 'size-limit').label} > 320 lines`]);
+  assert.deepEqual(waiting(s, EMPTY, NO_LIMITS), []);
+});
+
+test('panel: closing asks once, and only with something to lose', (t) => {
+  const s = real(t);
+  const d = choose(s, EMPTY, 'security', 'strict');
+  assert.equal(asksToClose(s, d, NO_LIMITS, 'main'), true);
+  assert.equal(asksToClose(s, d, NO_LIMITS, 'leave'), false);
+  assert.equal(asksToClose(s, EMPTY, NO_LIMITS, 'main'), false);
+  assert.equal(asksToClose(null, d, NO_LIMITS, 'main'), false);
+  assert.equal(asksToClose({ noDesign: true, settings: [] }, EMPTY, NO_LIMITS, 'main'), false);
 });
