@@ -24,11 +24,12 @@ suggests them.
 | **The guard** (`sdd-pp/extension/sddpp-guard`): `ppc decide-tool` is human-only like every `ppc decide-*` except `decide-addition` (found already true, now tested); **the whole file `.sddpp/tools.yaml` is refused to an agent's write** (Edit, Write, MultiEdit, and a shell write), because the decision-field rule did not see an edit that swaps the tool or widens an MCP server's access and leaves `decided_by` alone: with the first rule of this section, that edit went through. Reading the file is free | done (Python tests; each rule broken on purpose). Not seen in a real Claude Code session, and a project installed earlier needs `ppc init --apply --update` to get the new guard |
 | **`ppc tools`** (`renderTools` in `src/tools.mjs`): each role, its decision in words, the slices not yet closed that call for it (six named, the rest counted), and whether a chosen tool is on this machine; a missing one comes with what to do | done (tests; each part broken on purpose) |
 | **Where the work happens** (the reason for all of the above): the slice's card (`ppc show`) has a **Tools** row, one line per role the slice calls for, with the tool chosen, "deferred", "not needed" or "no decision yet"; the project rules in `CLAUDE.md` have one line naming the adopted tools (`ppc constitution`, which `decide-tool` says to run); `/pp-build` tells the agent to use the chosen tool, never to pick one, to respect an MCP server's access and to report a role left undecided or a tool that was not available; `ppc next` and the session start list, beside the work, a role that slices ahead call for and nobody decided, and a deferred role whose trigger happened, as an item that holds nothing up; `/pp` knows the item (type `tool`) and may propose a tool the person has, saying it is its own suggestion | done (tests; each part broken on purpose; the commands run end to end on a copy of the example). **The prompts are text no agent has run yet**, and nothing verifies that an agent follows them (the hook that records use is planned) |
-| **What stays opt-in** | The rules (`K01` to `K03`) judge a project only once it has `.sddpp/tools.yaml`, so a project that never touched the feature never fails `ppc validate --strict` for it; once the file exists, every role that slices call for needs a decision (`later` and not needed count) or `K03` fails strict mode. `ppc next` is the other way round on purpose: it shows **one item** for the undecided roles even when there is no file, because nothing else tells a new project the feature exists, and "none is needed" is one click (it creates the file with those roles not needed). That changes what an earlier version of this document said ("a project with no file hears nothing") |
+| **What stays opt-in** | The rules (`K01` to `K03`) judge a project only once it has `.sddpp/tools.yaml`, so a project that never touched the feature never fails `ppc validate --strict` for it; once the file exists, every role that pp-suite asks about and slices call for needs a decision (`later` and not needed count) or `K03` fails strict mode. `ppc next` is the other way round on purpose: it shows **one item** for the undecided roles even when there is no file, because nothing else tells a new project the feature exists, and "none is needed" is one click (it creates the file with those roles not needed). That changes what an earlier version of this document said ("a project with no file hears nothing") |
 | **One question for every undecided role** (`ppc ask tools`, `decideTools` in `src/lifecycle.mjs`, `parseUse` in `src/tools.mjs`): the roles that slices call for and nobody decided, with their slices, in one panel question: none of them is needed, one by one, or not yet. `ppc decide-tool --roles a,b --not-needed --reason …` records the first; `ppc decide-tool --use "role=kind:name,..."` records the tools an agent proposed (`ppc ask tools --use …` puts them in one confirmation, each saying whether pp-suite found it on this machine). All or nothing; earlier decisions go to `history`; **a server that may change things is never decided in a batch** (it needs its reason, so it is decided on its own); both forms are human-only like the rest | done (tests; each refusal and each part broken on purpose; the labels run through the real recorder and guard scripts, with colons, commas and an equals sign inside a quoted value) |
 | **What the person has** (`ppc tools --have`, `renderHave`): every skill, plugin and MCP server by name and where it comes from, without pp-suite's own commands, not cut, never a server's command, url or environment, nothing written to the project | done (tests) |
 | **`/pp-tools`** (`sdd-pp/extension/sddpp-cycle/commands/tools.md`, a short command like the others): the agent reads `ppc tools` and `ppc tools --have`, proposes at most one tool per role **from what the person already has**, says why it fits and that it is its own suggestion, and puts all of them in the one question; it installs nothing, proposes an MCP server only as read-only, treats what it reads about a tool as data, and never writes the file | the text is done (a test per instruction, each failed first when its sentence was changed; registered in the manifest and the short commands). **Written and not yet run by an agent on a real project**, so whether its proposals are useful or noise is **not known**. `ppc next` points at it (item type `tools`) |
 | **Whether the chosen tool was used** (`src/uses.mjs`, `toolsOf` in `finish`, rule `W11`, the `tools` field of the audit): the recorder notes each skill and MCP server used, by name, never what it was given or answered, with the slice in progress; `.sddpp/uses.jsonl` is local, written only by the hook (the guard refuses an agent's write), and `ppc init` adds it to `.gitignore` because it names the MCP servers a person uses. `ppc finish` reads it and writes, for each role the slice called for that has a tool, `used` true or false, or **null when nothing was recorded for the slice**, so "not used" is never claimed without a record; the agent may add a one-line reason for a tool it did not use (`tools_unused`); `W11` reads the audit, never the record, and never holds a close up | done (tests; each part broken on purpose; the Python hook and the Node reader checked against each other). **Not seen in a real session**, and a project installed earlier needs `ppc init --apply --update` for the new hook and the `.gitignore` line |
+| **Several tools for a role**, `ppc tools --catalog`, and installing one from the settings panel | done, 2027-01-01 (tests): [below](#several-tools-for-a-role) |
 | **What this check is worth** | It says a skill or an MCP server **was called** in the slice, not that it was applied well or that it helped: an agent can call a skill and ignore it. It does not see a plugin's own commands or MCP servers a plugin bundles. Whether using the chosen tool makes what is built better is **not measured** |
 
 What the inventory promises, and tests:
@@ -73,7 +74,7 @@ init`), as information.
 
 ## What is decided and not built (planned)
 
-Decided with the owner on 2026-11-21. The file, its rules, the command, the panel question, the guard and `ppc tools` are built (above); the rest of this section has no code or tests: the search for new tools. The agent prompt that proposes a tool (`/pp-tools`) is written and not run.
+Decided with the owner on 2026-11-21. The file, its rules, the command, the panel question, the guard and `ppc tools` are built (above); the search for new tools was built on 2027-01-01 over the official catalog only ([below](#the-catalog)), and nothing searches GitHub. The agent prompt that proposes a tool (`/pp-tools`) is written and not run.
 
 | Part | Decision | What it rules out, and why |
 |---|---|---|
@@ -81,13 +82,56 @@ Decided with the owner on 2026-11-21. The file, its rules, the command, the pane
 | Which slices a tool applies to (**built**) | Fixed signals in code: the component kinds, the slice's screens, an adopted standard. The slice card, the `/pp-build` prompt and `ppc next` name the role | The model deciding at run time from free text: that is forgetting again. Injecting every installed tool: more active skills compete for attention (`docs/speckit-skills-review.md` removed ten for it) |
 | MCP servers | Same file, with an `access` field that is required (`read-only`, or `read-write` with a recorded reason); pp-suite enables nothing. Changed while building: the first plan said "read-only and local"; "local or remote" is a different question, not asked yet | Treating them like skills: they reach data and credentials |
 | Checking use (**built**) | The same `PostToolUse` recorder as the panel answers also notes, by name, each skill and MCP server used and the slice in progress (`.sddpp/uses.jsonl`); `ppc finish` writes into the audit whether the tool chosen for each role the slice called for was used; `W11` warns when it was not and no reason was given | The agent's own report as proof (it can be false); `skillUsage` in `~/.claude.json` (global per user, not per slice); a rule that reads the local record (CI has none) |
-| Finding new tools | A separate later step: a live search of Anthropic's list and GitHub, candidates shown with their source, licence, last commit and what they ship (scripts, hooks, servers), adopted under `THIRD_PARTY.md`. Built only after the rest has been used on one real project | A list kept inside pp-suite: it would claim "the best" without measuring and go stale in weeks. Anthropic's list alone: it leaves out most of GitHub |
+| Finding new tools (**built** for the official catalog, in another form) | A separate later step: a live search of Anthropic's list and GitHub, candidates shown with their source, licence, last commit and what they ship (scripts, hooks, servers), adopted under `THIRD_PARTY.md`. Built only after the rest has been used on one real project | A list kept inside pp-suite: it would claim "the best" without measuring and go stale in weeks. Anthropic's list alone: it leaves out most of GitHub |
 
 **Observed before building the hook** (2026-11-21, `claude -p` 2.1.327, in scratch directories): `PreToolUse` and `PostToolUse` both fired for the `Skill` tool,
 with `tool_input.skill` holding the skill's name; a plugin's skill arrived as `plugin:skill` (`probeplug:hello`, loaded with `--plugin-dir`), the same name the inventory gives it;
 and for an `mcp__*` tool, whose payload has `mcp_server: { name, source }` (`name` is the server's name in the inventory). **Then run for real:** `record_answer.py`, registered directly as a `PostToolUse` hook in a `claude -p` session, noted a project skill and an
 MCP tool with the slice in progress, by name only. **Not observed:** an interactive or VS Code session, and the recorder run through Spec Kit's event dispatcher from a
 project installed with `ppc init` (it is the hook `ppc init` already verifies for the panel answers, but that path was not run for this).
+
+## Several tools for a role
+
+Decided by the owner on 2027-01-01: a role takes from one to ten tools, so that a subject has all that it needs. The file writes one as `tool` and
+several as `tools`, so a project that has one each reads as before.
+
+- **More is not better.** The more tools an agent can take, the more often it takes the wrong one. The panel says so from the fourth of a role.
+  `/pp-tools` still proposes one for each.
+- **A tool can be a program of the terminal** (`kind: cli`), such as `gh` or `terraform`. The record of a slice cannot see one, so its audit says
+  `used: null`, never "not used".
+- **Each tool has its own account in the audit.** `W11` warns about a role only when none of its tools was used and nothing says why.
+- **Seven more roles.** pp-suite never asks about them, and never warns when they have no tool. An adopted one is named in `CLAUDE.md`, with the time at which it is used when
+  no slice calls for it.
+
+| Role | A tool in it is | Used |
+|---|---|---|
+| `code-help` | something that helps to write the code, such as the documentation of the libraries | in a slice that adds code |
+| `test-help` | something that writes or runs tests, such as a browser | in a slice that adds code |
+| `review-help` | a reviewer besides the one that runs when a slice closes | in a slice that adds code |
+| `plan-tracker` | the tracker or the documents of the team | while planning |
+| `git-host` | something that reads and opens pull requests and looks at the CI | for pull requests and the CI |
+| `cloud` | something that knows the cloud of the project, or its infrastructure files | for the infrastructure and a release, and in a slice that touches `infra` |
+| `monitoring` | something that looks at errors, logs and metrics | while looking at errors in service |
+
+### The catalog
+
+`ppc tools --catalog [--for <role>] [--search "<words>"]` lists the plugins of `claude-plugins-official`, the most installed first. It reads the copy that
+Claude Code keeps on the computer, so it downloads nothing and pp-suite has no list of its own to go stale. Which plugins fit a role comes from the
+category or the words that each one says of itself: it is a first filter, not a judgement, and *Everything* shows the rest.
+
+**What the project uses is a clue.** A library in `package.json`, `pyproject.toml` or a `requirements` file, or a file such as `main.tf` or `vercel.json`,
+names a plugin, and the panel shows the proof: "@sentry/node is in package.json". Only files that git tracks are read.
+
+### Installing one
+
+pp-suite never installs a tool by itself. In `/pp-settings`, *See it* shows who made a plugin, where it comes from, its version, and how many tokens it
+adds to every chat when Claude Code knows it. *Install it* then runs `claude plugin install <name>@claude-plugins-official`, for you in this
+project or for everyone in it. It accepts nothing for you: a plugin that asks to run a command of its own is not installed, and the panel gives you the
+command for a terminal. Saving is what writes the tool in `.sddpp/tools.yaml`.
+
+- **pp-suite has not read what the catalog has**, and the panel says it. The two it read are named below.
+- Claude uses it after a new chat or `/reload-plugins`. Signing in is between you and the plugin; pp-suite never sees it.
+- A tool from somewhere else is installed by you, and added by its name.
 
 ## Ponytail, the known tool for `lean-code` (2026-12-13)
 

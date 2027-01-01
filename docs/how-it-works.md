@@ -405,8 +405,9 @@ extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. 
   Each one says what it must meet, how Claude does it and what it uses.
 - **Instructions are written there**, for this project or for you in every project. They are the [practices](practices.md), in the same files. The review names each
   file that is written or deleted, and a file of the project is left for you to commit.
-- **The list of tools is what you have.** Each one shows its kind and the description that its author wrote, read on your computer and kept nowhere. Of an MCP
-  server only the name is read.
+- **A subject takes several tools.** *Add a tool* lists what you have, what the project already uses and the official catalog of Claude Code, each with what its author
+  says of it. It is read on your computer and kept nowhere. Of an MCP server only the name is read, and you say whether it may change things.
+- **It installs a plugin only when you press *Install it***, after showing who made it ([tools](tools.md#installing-one)).
 
 **The limits of Auto** stay on your computer, not in the repository, because they say something about your plan. Claude Code tells the panel how much is used,
 after each answer and also when the panel is closed. At the limit it runs `ppc delegate --pause`. Dollars are an estimate at API prices. Nothing watches the limits
