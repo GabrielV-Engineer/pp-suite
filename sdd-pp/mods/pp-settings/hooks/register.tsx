@@ -612,7 +612,7 @@ export const register: Register = on => {
           <Box flexDirection="column">{fact('Made by', p.by || 'It does not say')}{fact('Comes from', p.from)}{fact('Version', p.version)}{fact('Popularity', installsWords(p.installs))}{fact('Adds to every chat', p.tokens === undefined ? '' : `about ${p.tokens} tokens`)}</Box>
           {stack('For', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('who-local', 'Me, in this project', v.who === 'local', () => update($, view, now => ({ ...now, who: 'local' as const })))}{pick('who-project', 'Everyone in this project', v.who === 'project', () => update($, view, now => ({ ...now, who: 'project' as const })))}</Box>,
             <Text dimColor>{v.who === 'local' ? 'On this computer. Nobody else gets it.' : 'It is written in the settings of the project, in git, and Claude Code offers it to the others.'}</Text>)}
-          <Text color="warning">It is a program written by others and it runs as you. pp-suite has not read it{p.from ? `: you can, at ${p.from}` : ''}.</Text>
+          <Text color="warning">It is a program written by others and it runs as you. {role.known?.name === p.name ? 'pp-suite read one version of it, and not this one for sure' : 'pp-suite has not read it'}{p.from ? `: you can, at ${p.from}` : ''}.</Text>
           {notes}
           <Box flexDirection="row" justifyContent="space-between"><Button key="install-back" dimColor onPress={go({ screen: 'tool', installing: null })}>Back</Button>{onward('install', v.busy ? 'Installing...' : 'Install it', () => install($))}</Box>
           {!isCompact && <Text dimColor>It is installed now, and it is added to {role.title} when you save.</Text>}

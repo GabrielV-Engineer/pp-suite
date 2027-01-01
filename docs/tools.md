@@ -119,6 +119,10 @@ several as `tools`, so a project that has one each reads as before.
 Claude Code keeps on the computer, so it downloads nothing and pp-suite has no list of its own to go stale. Which plugins fit a role comes from the
 category or the words that each one says of itself: it is a first filter, not a judgement, and *Everything* shows the rest.
 
+<p align="center">
+  <img src="images/settings/panel-tools.png" width="560" alt="Adding a tool to look at errors: what the project uses, what is on this computer, and the official catalog with its installs.">
+</p>
+
 **What the project uses is a clue.** A library in `package.json`, `pyproject.toml` or a `requirements` file, or a file such as `main.tf` or `vercel.json`,
 names a plugin, and the panel shows the proof: "@sentry/node is in package.json". Only files that git tracks are read.
 
@@ -128,6 +132,13 @@ pp-suite never installs a tool by itself. In `/pp-settings`, *See it* shows who 
 adds to every chat when Claude Code knows it. *Install it* then runs `claude plugin install <name>@claude-plugins-official`, for you in this
 project or for everyone in it. It accepts nothing for you: a plugin that asks to run a command of its own is not installed, and the panel gives you the
 command for a terminal. Saving is what writes the tool in `.sddpp/tools.yaml`.
+
+<p align="center">
+  <img src="images/settings/panel-install.png" width="560" alt="The panel before installing a plugin: where it comes from, its version, how many tokens it adds to every chat, and for whom it is installed.">
+</p>
+
+Tried on 2027-01-01 in the terminal of Claude Code 2.1.358: a plugin with no code of its own was searched, installed for one project, saved, and then uninstalled. Not
+seen in VS Code, and not tried with a plugin that asks a person to accept a command.
 
 - **pp-suite has not read what the catalog has**, and the panel says it. The two it read are named below.
 - Claude uses it after a new chat or `/reload-plugins`. Signing in is between you and the plugin; pp-suite never sees it.
