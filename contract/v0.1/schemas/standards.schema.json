@@ -35,6 +35,7 @@
         "alerts_command": { "type": "string", "minLength": 2, "maxLength": 1900, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Production only: the one-line command that lists the alerts of what is in service as JSON. It only reads. `ppc incidents` runs it. Several, one for each tool, go in the same line separated by ` ;; `." },
         "mutation_command": { "type": "string", "minLength": 2, "maxLength": 300, "pattern": "^[^\\r\\n\"$`\\\\!]+$", "description": "Mutation only: the project's own command that measures the files in PP_MUTATION_FILES and writes the report, in the common format, where PP_MUTATION_REPORT says. It takes the place of the tools ppc knows." },
         "after": { "type": "string", "pattern": "^SL-\\d{3,}$", "description": "Mutation left for later: the last high-risk slice there was. A newer one asks again." },
+        "from_profile": { "enum": ["light", "basic", "strict"], "description": "The profile of `/pp-settings` this value came from. Absent: a person chose the value itself, so another profile does not replace it. Written by `ppc settings --apply`." },
         "decided_by": { "type": "string", "minLength": 1 },
         "decided_on": { "type": "string", "format": "date" }
       },
@@ -70,6 +71,7 @@
         "alerts_command": true,
         "mutation_command": true,
         "after": true,
+        "from_profile": true,
         "decided_by": true,
         "decided_on": true,
         "history": {

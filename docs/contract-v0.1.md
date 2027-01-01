@@ -132,7 +132,8 @@ and, only if a person brings it up, `production`
 deferred (`later`) until a `trigger` happens, or `not_needed` with a `reason` (only the product standards and `production`). `production` also carries
 the project's commands, one line each and with no secret: `deploy_command` (required with `on-approval`, refused with `platform`),
 `verify_command`, `rollback_command`, `ready_command`, `errors_command` and `alerts_command`. Only
-`ppc decide-standard` writes the file, and the guard keeps it from an agent: a person decides in the panel. A standard decided
+`ppc decide-standard` writes the file, and the guard keeps it from an agent: a person decides in the panel. `from_profile` (`light`, `basic` or `strict`)
+says that the value came from a profile of `/pp-settings`; without it, the person chose it, and a profile does not change it. A standard decided
 again keeps the earlier decision in `history`. Undecided standards are only warnings (`S01`): deciding them never holds the
 work up, and "later" is always an answer.
 
@@ -140,7 +141,7 @@ work up, and "later" is always an answer.
 
 Optional: without the file every slice is asked. It holds the closed lists of slices that a person let start without being asked before each one, and whether they
 want it offered (`autonomy.schema.json`, [plan](autonomy-plan.md)). A list (`DEL-001`) has its slices, each with a hash of the text the person approved; `stop_after`, how many may wait
-for them to look before it stops (without it, it does not stop); and `until`, its last day. `ppc delegate` writes it, and the guard refuses any other write.
+for them to look before it stops (without it, it does not stop); `until`, its last day; and `paused_on`, when a limit of use that the person set was reached. `ppc delegate` writes it, or `ppc settings --apply` with the other settings, and the guard refuses any other write.
 
 `ppc start` starts a planned slice of the list in force without another approval, while its text is the approved one and nothing about it became the person's to decide. It writes
 `approved_by`, the person who handed the list over, and `approved_under`, the list (`L07`). At its close, `audit.look_first` says what makes the list stop whatever the person chose: new

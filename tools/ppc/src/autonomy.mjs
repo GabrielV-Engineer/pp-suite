@@ -123,6 +123,7 @@ const building = ({ all }) => all.filter((e) => e.data.status === 'in_progress')
 /** Why nothing of the list may start now, or null. */
 function stopped(at) {
   if (at.list.held_on) return 'the person said that something is wrong';
+  if (at.list.paused_on) return 'the limit of use that the person set was reached';
   const waiting = unseen(at);
   const serious = waiting.flatMap(({ data: s }) => (s.audit?.look_first ?? []).map((why) => `"${s.title}" was built and ${why}`));
   if (serious.length) return serious.join('; ');
@@ -209,7 +210,7 @@ export function situation(model, today = todayOf()) {
 }
 
 /** The slices that can go together, in the order they are built, and the rest of the ones named with the reason. */
-export function choose(model, ids = []) {
+export function choose(model, ids = [], most = ids.length > 1 ? MOST : PROPOSED) {
   const taken = slicesElsewhere(model.root);
   const problem = (e, among) => (taken.has(e.data.id) ? `it has a folder of its own (${taken.get(e.data.id).folder})` : notAlone(model, e, among));
   const named = ids.length > 1;
@@ -217,7 +218,7 @@ export function choose(model, ids = []) {
   const first = ids.length === 1 ? all.filter((e) => e.data.id === ids[0]) : [];
   let left = named ? ids.map((id) => entryOf(model, id)) : [...first, ...all.filter((e) => e.data.id !== ids[0])];
   const go = [];
-  for (let moved = true; moved && go.length < (named ? MOST : PROPOSED);) {
+  for (let moved = true; moved && go.length < most;) {
     const e = left.find((x) => !problem(x, go.map((g) => g.data.id)));
     moved = Boolean(e);
     if (e) {
@@ -308,7 +309,9 @@ export function askStop(model) {
     questions: [{
       question: list.held_on
         ? `You said that something is wrong, so nothing more is built.${what ? ` Not looked at yet: ${what}.` : ''} Go on with the rest?`
-        : `I stopped so that you can look at ${count(shown.length, 'slice')}: ${what}.${shown.some((s) => s.audit?.look_first?.length) ? ` Look at this first: ${now.why}.` : ''} Go on?`,
+        : list.paused_on
+          ? `I stopped because the limit of use that you set was reached.${what ? ` Not looked at yet: ${what}.` : ''} Go on with the rest?`
+          : `I stopped so that you can look at ${count(shown.length, 'slice')}: ${what}.${shown.some((s) => s.audit?.look_first?.length) ? ` Look at this first: ${now.why}.` : ''} Go on?`,
       header: 'Look',
       multiSelect: false,
       options: [

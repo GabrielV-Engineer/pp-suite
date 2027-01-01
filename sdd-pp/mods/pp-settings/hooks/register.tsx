@@ -1,0 +1,401 @@
+// The settings panel of pp-suite, opened with /pp-settings (docs/settings-plan.md in pp-suite). It draws what `ppc settings --json` says and
+// saves with `ppc settings --apply`: no rule about a setting lives here. `ppc init` copies this folder into a project; do not edit it there.
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register, RenderChildren } from 'claude-code'
+
+import type { Data, Draft, Limits, Row, Settings, View, Watch } from '../types'
+import type { Shown } from './logic.mjs'
+import {
+  autoProblem, changesOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
+  NO_LIMITS, plural, profileWords, reached, rowsOf, spentMore, startAuto, summary, TABS, toggle,
+} from './logic.mjs'
+
+const ID = 'pp-settings'
+const TITLE = 'pp-suite settings'
+const VIEW: View = { tab: 'overview', screen: 'main', editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
+const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'draft-1' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'view-1' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'data-1' })
+const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'watch-1' })
+
+type Ran = { code: number; out: string; err: string }
+
+/** Run ppc in the project. VS Code opened from the desktop may not have the folder where `ppc init --shim` puts it. */
+async function ppc($: EngineInterface, args: string[]): Promise<Ran | null> {
+  const { cwd } = await read($, watch)
+  const init = { timeoutMs: 60000, ...(cwd ? { cwd } : {}) }
+  const ran = await $.process.run(['ppc', ...args], init)
+    .catch(() => $.process.run(['sh', '-c', 'exec "$HOME/.local/bin/ppc" "$@"', 'ppc', ...args], init))
+    .catch(() => null)
+  return !ran || ran.exitCode === 127 ? null : { code: ran.exitCode, out: ran.stdout, err: ran.stderr.trim() }
+}
+
+/** The main folder of the project: the folder of a slice has the same list, so it has the same limits. */
+async function mainOf($: EngineInterface): Promise<string> {
+  const known = await read($, watch)
+  if (known.main) return known.main
+  const ran = await ppc($, ['delegate', '--json'])
+  if (ran?.code !== 0) return known.cwd
+  const { folder } = JSON.parse(ran.out) as { folder?: string }
+  await update($, watch, w => ({ ...w, main: folder ?? w.cwd }))
+  return folder ?? known.cwd
+}
+
+const keyOf = (kind: string, folder: string) => `${kind}:${folder}`
+
+async function limitsOf($: EngineInterface): Promise<Limits> {
+  const kept = (await $.store.get(keyOf('limits', await mainOf($)))) as Partial<Limits> | undefined
+  return { ...NO_LIMITS, ...(kept ?? {}) }
+}
+
+/** Read everything again. The draft stays. */
+async function load($: EngineInterface) {
+  const ran = await ppc($, ['settings', '--json'])
+  const limits = await limitsOf($)
+  const windows = await $.session.usage().then(u => [...u.rateLimits], () => [])
+  let settings: Settings | null = null
+  let error = ran?.err ?? ''
+  if (ran?.code === 0) {
+    try {
+      settings = JSON.parse(ran.out) as Settings
+    } catch {
+      error = 'ppc answered something that is not the settings. Update pp-suite: ppc init --apply --update'
+    }
+  }
+  await update($, data, () => ({ settings, problem: settings ? null : ran ? 'failed' : 'missing', error, limits, windows }))
+}
+
+/** Leave a command in the prompt for the person to send. What they were writing is never replaced. */
+async function toChat($: EngineInterface, text: string, before = '') {
+  const box = await $.prompt.read().catch(() => ({ text: '', cursor: 0 }))
+  const isFree = !box.text.trim()
+  const done = isFree ? await $.prompt.fill({ text }).catch(() => null) : null
+  const note = done?.isFilled ? `${before}${text} is in your prompt. Press Enter there to send it.` : `${before}Send this in the chat: ${text}`
+  await update($, view, v => ({ ...v, note, isBad: false }))
+}
+
+/** Show the field of a setting and give it the keyboard: in a terminal, what a person types next would go to the chat otherwise. */
+async function startEditing($: EngineInterface, id: string) {
+  await update($, view, v => ({ ...v, editing: id }))
+  await $.ui.open({ id: ID, title: TITLE, focus: true }).catch(() => null)
+  await $.ui.focus({ requestId: ID, key: `field-${id}` }).catch(() => null)
+}
+
+async function review($: EngineInterface) {
+  const [d, { settings }] = [await read($, draft), await read($, data)]
+  if (!settings) return
+  const problem = draftProblem(settings, d)
+  if (problem) return void (await update($, view, v => ({ ...v, note: problem, isBad: true })))
+  const changes = changesOf(settings, d)
+  await update($, view, v => ({ ...v, busy: true, note: null, left: [] }))
+  const ran = changes ? await ppc($, ['settings', '--preview', JSON.stringify(changes), '--json']) : null
+  const isGood = !changes || ran?.code === 0
+  await update($, view, v => ({
+    ...v,
+    busy: false,
+    editing: null,
+    ...(isGood
+      ? { screen: 'review' as const, preview: ran ? JSON.parse(ran.out) : { changes: [], kept: [], relabelled: [], warnings: [] } }
+      : { note: ran?.err || 'ppc could not be run.', isBad: true }),
+  }))
+}
+
+async function save($: EngineInterface) {
+  const [d, { settings, limits }, v] = [await read($, draft), await read($, data), await read($, view)]
+  if (!settings || v.busy) return
+  const changes = changesOf(settings, d)
+  await update($, view, now => ({ ...now, busy: true, note: null }))
+  const ran = changes ? await ppc($, ['settings', '--apply', JSON.stringify(changes), '--seen', settings.seen, '--json']) : null
+  if (changes && ran?.code !== 0) {
+    const isOld = ran?.code === 3
+    if (isOld) await load($)
+    const note = isOld ? 'Something changed in another chat, so nothing was saved. Your changes are still here: review them again.' : ran?.err || 'ppc could not be run. Nothing was saved.'
+    await update($, view, now => ({ ...now, busy: false, note, isBad: true, ...(isOld ? { screen: 'main' as const } : {}) }))
+    return
+  }
+  if (d.limits && limitsChanged(limits, d)) await $.store.set(keyOf('limits', await mainOf($)), d.limits)
+  const done = ran ? (JSON.parse(ran.out) as { changes: unknown[]; left?: string[] }) : { changes: [] }
+  const count = done.changes.length + (d.auto ? 1 : 0) + (limitsChanged(limits, d) ? 1 : 0)
+  // read first: what was saved stays on the screen while the draft is emptied
+  await load($)
+  await update($, draft, () => EMPTY as Draft)
+  await update($, view, now => ({ ...now, busy: false, screen: 'main' as const, preview: null, note: count ? `Saved ${plural(count, 'change')}.` : 'The profile is saved.', isBad: false, left: done.left ?? [] }))
+  if (d.auto) await toChat($, '/pp', `Saved ${plural(count, 'change')}. `)
+}
+
+async function stopAuto($: EngineInterface) {
+  const ran = await ppc($, ['delegate', '--off'])
+  await load($)
+  const isGood = ran?.code === 0
+  await update($, view, v => ({ ...v, note: isGood ? 'Stopped. You are asked before each slice again.' : ran?.err || 'ppc could not be run.', isBad: !isGood }))
+}
+
+/** Pause the list when a limit of the person is reached: the slice under way is finished, and no other starts. */
+async function guardLimits($: EngineInterface, windows: Data['windows'], cost: number | null) {
+  const limits = await limitsOf($)
+  if (!Object.values(limits).some(Boolean)) return
+  const ran = await ppc($, ['delegate', '--json'])
+  if (ran?.code !== 0) return
+  const now = JSON.parse(ran.out) as { state: string; id?: string }
+  const before = await read($, watch)
+  const main = await mainOf($)
+  const list = now.id && now.state !== 'off' && now.state !== 'ended' ? now.id : null
+  if (!list) return void (await update($, watch, w => ({ ...w, list: null, lastCost: cost })))
+  const key = keyOf('spent', main)
+  const kept = (await $.store.get(key)) as { list: string; spent: number } | undefined
+  const spent = spentMore(kept?.list === list ? kept.spent : 0, before.list === list || kept?.list === list ? before.lastCost : cost, cost ?? before.lastCost ?? 0)
+  await $.store.set(key, { list, spent })
+  await update($, watch, w => ({ ...w, list, lastCost: cost ?? w.lastCost }))
+  const hit = now.state === 'building' ? reached(limits, { list, windows, spent }) : null
+  // a person who said to go on is not stopped again by the same window
+  if (!hit || (await $.store.get(keyOf('paused', main))) === hit.key) return
+  const done = await ppc($, ['delegate', '--pause'])
+  if (done?.code !== 0) return
+  await $.store.set(keyOf('paused', main), hit.key)
+  $.ui.toast(`pp-suite: Auto pauses after this slice. ${hit.words}.`)
+  if ((await read($, data)).settings) await load($)
+}
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await update($, watch, w => ({ ...w, cwd: e.cwd, main: null }))
+    await $.command.register({ name: 'pp-settings', description: 'See and change every setting of pp-suite in this project', immediate: true })
+    return next(e)
+  })
+
+  on('command.run', { command: 'pp-settings' }, async $ => {
+    await update($, view, v => ({ ...VIEW, tab: v.tab }))
+    const opened = await $.ui.open({ id: ID, title: TITLE })
+    await load($)
+    return { text: opened.isPlaced ? 'Settings opened.' : 'The panel cannot be shown here. In a terminal: ppc settings' }
+  })
+
+  // another chat, or this one, may have changed a setting
+  on('turn.complete', async ($, e, next) => {
+    const done = await next(e)
+    if ((await read($, data)).settings) await load($)
+    return done
+  })
+
+  on('session.measure', async ($, e, next) => {
+    const done = await next(e)
+    await guardLimits($, [...e.rateLimits], e.cost?.usd ?? null)
+    return done
+  })
+
+  on('ui.render', { component: 'Pane', requestId: ID }, async ($, e) => {
+    const { Box, Text, Button, Select, Input, Progress } = $.ui.resolve(e)
+    const [d, v, { settings: s, problem, error, limits, windows }] = [await read($, draft), await read($, view), await read($, data)]
+    const isCompact = e.props.placement === 'inline'
+    const go = (part: Partial<View>) => () => update($, view, now => ({ ...now, note: null, left: [], editing: null, ...part }))
+    const edit = (change: (now: Draft) => unknown) => () => update($, draft, now => change(now) as Draft)
+
+    if (!s || s.noDesign) {
+      return (
+        <Box flexDirection="column" gap={1}>
+          {s?.noDesign ? <Text>This project has no design yet. The settings are decided after it.</Text>
+            : problem === 'missing' ? <Text>ppc was not found. Install it from the project with: node {'<pp-suite>'}/tools/ppc/bin/ppc.mjs init --shim --apply</Text>
+            : problem === 'failed' ? <Text color="error">{error || 'ppc could not read the settings.'}</Text>
+            : <Text dimColor>Reading the settings...</Text>}
+          <Box flexDirection="row" gap={1}>
+            {s?.noDesign && <Button key="design" onPress={() => toChat($, '/pp-design')}>Start the design</Button>}
+            {(s || problem) && <Button key="again" onPress={() => load($)}>Look again</Button>}
+          </Box>
+          {v.note && <Text>{v.note}</Text>}
+        </Box>
+      )
+    }
+
+    const isFixed = Boolean(s.readOnly)
+    const count = countChanges(s, d, limits)
+    const leads = leadsOf(s, d)
+    const isRunning = s.leads.value === 'auto'
+
+    // ── pieces ──
+    const pick = (key: string, label: string, isOn: boolean, onPress: () => unknown) => (
+      <Button key={key} {...(isOn ? { variant: 'primary' as const } : {})} onPress={async () => void (await onPress())}>{isOn ? `✓ ${label}` : label}</Button>
+    )
+    const line = (title: RenderChildren, control: RenderChildren, about?: RenderChildren) => (
+      <Box flexDirection="column">
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" columnGap={2}>{title}{control}</Box>
+        {!isCompact && about}
+      </Box>
+    )
+    const stack = (title: string, buttons: RenderChildren, about: RenderChildren) => (isCompact ? line(<Text>{title}</Text>, buttons) : (
+      <Box flexDirection="column"><Text bold>{title}</Text>{buttons}{about}</Box>
+    ))
+    const heading = (text: string) => <Text bold dimColor>{text}</Text>
+    const about = (row: Shown) => (
+      <Box flexDirection="column">
+        {row.text !== '' && <Text dimColor>{row.text}</Text>}
+        {row.changed && <Text color="claude">Was {row.was}</Text>}
+        {row.suggested && !row.changed && <Text color="suggestion">Suggested: {row.suggested.label}. {row.suggested.why}.</Text>}
+      </Box>
+    )
+    const name = (row: Shown) => (
+      <Text bold={!isCompact}>{row.changed ? '● ' : ''}{row.title}{row.yours && s.profile && s.profiles[s.profile]?.values[row.id] ? <Text color="suggestion"> yours</Text> : ''}</Text>
+    )
+    const field = (id: string, value: string, placeholder: string, set: (text: string) => unknown) => (
+      <Input key={`field-${id}`} value={value} placeholder={`such as ${placeholder}`} submitLabel="keep" autoFocus
+        onInput={async text => void (await set(text))}
+        onSubmit={async text => { await set(text); await update($, view, now => ({ ...now, editing: null })) }} />
+    )
+    const changeButton = (id: string, label: string) => (
+      <Box flexDirection="row" gap={1} alignItems="center"><Text>{label}</Text><Button key={`change-${id}`} onPress={() => startEditing($, id)}>Change</Button></Box>
+    )
+    const control = (row: Row) => {
+      if (isFixed) return <Text>{row.label}</Text>
+      if (row.kind === 'design' || row.kind === 'chat') {
+        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`chat-${row.id}`} onPress={() => toChat($, row.chat ?? '')}>{row.action ?? 'Propose a change'}</Button></Box>
+      }
+      if (row.kind === 'text') return v.editing === row.id ? field(row.id, d.set[row.id] ?? row.value, row.placeholder ?? '', text => edit(now => choose(s, now, row.id, text))()) : changeButton(row.id, row.label)
+      const options = row.options ?? []
+      if (['parallel', 'opens'].includes(row.id)) return <Box flexDirection="row" gap={1}>{options.map(o => pick(`${row.id}-${o.value}`, o.label, o.value === row.value, edit(now => choose(s, now, row.id, o.value))))}</Box>
+      return <Select key={`set-${row.id}`} value={row.value} options={options.map(o => ({ value: o.value, label: o.label }))} onSelect={async value => void (await edit(now => choose(s, now, row.id, value))())} />
+    }
+    const rows = (section: string) => {
+      let group: string | undefined
+      return rowsOf(s, d, section).flatMap(row => {
+        const head = row.group !== group && row.group && !isCompact ? [heading(row.group)] : []
+        group = row.group
+        const drawn = ['parallel', 'opens'].includes(row.id) ? stack(row.title, control(row), about(row)) : line(name(row), control(row), row.id === 'cycle' ? cycle(row) : about(row))
+        return [...head, drawn]
+      })
+    }
+    const cycle = (row: Row) => <Box flexDirection="column">{(row.options ?? []).map(o => <Text><Text>{o.label}. </Text><Text dimColor>{o.text}</Text></Text>)}</Box>
+
+    const profile = d.profile ?? s.profile
+    const profiles = stack('How much checking', isFixed ? <Text>{profile ? s.profiles[profile]?.label : 'No profile yet'}</Text> : (
+      <Box flexDirection="row" gap={1} flexWrap="wrap">{Object.entries(s.profiles).map(([id, p]) => pick(`profile-${id}`, p.label, id === profile, edit(now => chooseProfile(s, now, id))))}</Box>
+    ), <Text dimColor>{profileWords(s, d)}</Text>)
+    const who = stack('Who leads', isFixed ? <Text>{leads === 'auto' ? 'Auto' : 'You'}</Text> : (
+      <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center">
+        {pick('leads-you', 'You', leads === 'you', async () => (isRunning ? stopAuto($) : edit(leaveAuto)()))}
+        {pick('leads-auto', 'Auto', leads === 'auto', async () => {
+          if (leads === 'auto') return
+          await edit(now => startAuto(s, now))()
+          await update($, view, now => ({ ...now, tab: 'work', note: null }))
+        })}
+        <Text dimColor>Software Factory</Text>
+      </Box>
+    ), <Text dimColor>{leads === 'auto' ? 'Builds the slices you choose, one after another. It still asks about design changes, and never deploys.' : 'You approve each slice before it is built. Software Factory is not available yet.'}</Text>)
+
+    const limitRow = (kind: keyof Limits, title: string, text: string) => {
+      const value = (d.limits ?? limits)[kind]
+      const set = (next: string) => edit(now => ({ ...now, limits: { ...(now.limits ?? limits), [kind]: next } }))()
+      const label = value === '' ? 'Off' : kind === 'usd' ? `$${value}` : `${value}%`
+      const bad = limitProblem(kind, value)
+      return line(<Text bold={!isCompact}>{title}</Text>, v.editing === kind ? field(kind, value, kind === 'usd' ? '10' : '80', set) : changeButton(kind, label),
+        <Box flexDirection="column"><Text dimColor>{text}</Text>{bad && <Text color="error">{bad}</Text>}</Box>)
+    }
+    const windowWords = (kind: string) => {
+      const now = windows.find(w => w.kind === kind)
+      return now ? `Your plan: ${Math.round(now.percentUsed)}% used.` : 'Your plan shows here after Claude answers once.'
+    }
+    const auto = leads === 'auto' && !isFixed ? [
+      isRunning
+        ? line(<Text bold={!isCompact}>{s.leads.done} of {s.leads.total} slices built</Text>, <Button key="stop-auto" onPress={() => stopAuto($)}>Stop</Button>, (
+          <Box flexDirection="column"><Progress label="Slices built" value={s.leads.done ?? 0} max={s.leads.total ?? 1} /><Text dimColor>{s.leads.line}</Text>{s.leads.why && <Text color="warning">Stopped: {s.leads.why}. /pp asks you whether to go on.</Text>}</Box>
+        ))
+        : line(<Text bold={!isCompact}>Slices</Text>, (
+          <Box flexDirection="row" gap={1} alignItems="center"><Text>{d.auto?.slices.length ? `${d.auto.slices.length} chosen` : 'None yet'}</Text><Button key="choose-slices" onPress={go({ screen: 'slices' })}>Choose slices</Button></Box>
+        ), <Text dimColor>{autoProblem(s, d) ?? 'They start after you save.'}</Text>),
+      ...(d.auto ? [line(<Text bold={!isCompact}>Pause for me to look</Text>, <Select key="stop-after" value={d.auto.stopAfter} options={[['1', 'After each one'], ['2', 'After every 2'], ['3', 'After every 3'], ['5', 'After every 5'], ['end', 'Only at the end']].map(([value, label]) => ({ value: value as string, label: label as string }))} onSelect={async value => void (await edit(now => ({ ...now, auto: now.auto && { ...now.auto, stopAfter: value } }))())} />)] : []),
+      ...(isCompact ? [] : [heading('Limits, kept on this computer')]),
+      ...(windows.length || d.limits?.five_hour || limits.five_hour ? [limitRow('five_hour', 'Stop at, 5-hour window', windowWords('five_hour'))] : []),
+      ...(windows.length || d.limits?.seven_day || limits.seven_day ? [limitRow('seven_day', 'Stop at, week', windowWords('seven_day'))] : []),
+      limitRow('usd', 'Most it may spend, in USD', windows.length ? 'With a subscription it is what the use would cost through the API.' : 'If you pay by use. With a subscription, the limits of your plan show here after Claude answers once.'),
+      ...(isCompact ? [] : [<Text dimColor>At a limit it finishes the slice and starts no other. It is watched while a chat of this project is open.</Text>]),
+    ] : []
+
+    // ── screens ──
+    const bar = isFixed ? <Text color="warning">Only shown here. They are changed in the main folder: {s.readOnly}</Text> : count ? (
+      <Box flexDirection="row" justifyContent="space-between" alignItems="center" flexWrap="wrap">
+        <Text bold>{plural(count, 'change')} not saved</Text>
+        <Box flexDirection="row" gap={1}>
+          <Button key="discard" dimColor onPress={async () => { await edit(() => EMPTY)(); await go({})() }}>Discard</Button>
+          <Button key="review" variant="primary" onPress={() => review($)}>{v.busy ? 'Looking...' : 'Review and save'}</Button>
+        </Box>
+      </Box>
+    ) : isCompact ? null : <Text dimColor>Everything is saved</Text>
+    const notes = v.note || s.problem ? (
+      <Box flexDirection="column">
+        {v.note && <Text color={v.isBad ? 'error' : 'success'}>{v.note}</Text>}
+        {v.left.map(text => <Text dimColor>Left to do: {text}</Text>)}
+        {s.problem && <Text color="error">A file cannot be read: {s.problem}</Text>}
+      </Box>
+    ) : null
+
+    if (v.screen === 'slices' && d.auto && s.auto) {
+      const chosen = d.auto.slices
+      const bad = autoProblem(s, d)
+      const done = <Button key="slices-done" variant="primary" onPress={go({ screen: 'main', tab: 'work' })}>Done</Button>
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          <Box flexDirection="row" justifyContent="space-between"><Text bold>{chosen.length} slices chosen</Text>{done}</Box>
+          {bad && <Text color="warning">{bad}</Text>}
+          <Box flexDirection="column">{s.auto.slices.map(x => x.why && !chosen.includes(x.id)
+            ? <Text dimColor>{x.id} {x.title}: {x.why}</Text>
+            : <Button key={`slice-${x.id}`} dimColor={!chosen.includes(x.id)} onPress={edit(now => toggle(s, now, x.id))}>{chosen.includes(x.id) ? '✓' : '·'} {x.id} {x.title}</Button>)}</Box>
+        </Box>
+      )
+    }
+
+    if (v.screen === 'review' && v.preview) {
+      const p = v.preview
+      const n = p.changes.length + (d.auto ? 1 : 0) + (limitsChanged(limits, d) ? 1 : 0)
+      const isNothing = !n && !p.relabelled.length
+      const actions = (
+        <Box flexDirection="row" justifyContent="space-between">
+          <Button key="back" dimColor onPress={go({ screen: 'main', preview: null })}>Back</Button>
+          {!isNothing && <Button key="save" variant="primary" onPress={() => save($)}>{v.busy ? 'Saving...' : n ? `Save ${plural(n, 'change')}` : 'Save the profile'}</Button>}
+        </Box>
+      )
+      const again = (change: (now: Draft) => unknown) => async () => { await edit(change)(); await review($) }
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          {isCompact && actions}
+          <Box flexDirection="column"><Text bold>{d.profile ? `Change to ${s.profiles[d.profile]?.label}?` : 'Save these changes?'}</Text><Text dimColor>{isNothing ? 'It would change nothing: you chose each of these yourself. Use the profile\'s where you want it.' : 'Nothing changes until you save.'}</Text></Box>
+          {notes}
+          {p.changes.map(c => line(<Text bold={!isCompact}>{c.title}</Text>, <Text><Text dimColor strikethrough>{c.fromLabel}</Text> → <Text bold>{c.toLabel}</Text></Text>, c.text ? <Text dimColor>{c.text}</Text> : undefined))}
+          {d.auto && line(<Text bold={!isCompact}>Auto</Text>, <Text bold>{d.auto.slices.length} slices</Text>, (
+            <Box flexDirection="column">{d.auto.slices.map((id, i) => <Text dimColor>{i + 1}. {s.auto?.slices.find(x => x.id === id)?.title} ({id})</Text>)}<Text dimColor>They start without another approval. It still asks about design changes, and never deploys.</Text></Box>
+          ))}
+          {limitsChanged(limits, d) && d.limits && line(<Text bold={!isCompact}>Limits of Auto</Text>, <Text bold>{[d.limits.five_hour && `${d.limits.five_hour}% of 5 h`, d.limits.seven_day && `${d.limits.seven_day}% of the week`, d.limits.usd && `$${d.limits.usd}`].filter(Boolean).join(', ') || 'None'}</Text>)}
+          {p.kept.length > 0 && heading('Kept, you chose it')}
+          {p.kept.map(k => line(<Text>{k.title}</Text>, k.value === k.profileValue ? <Text>{k.label}</Text> : (
+            <Box flexDirection="row" gap={1} alignItems="center"><Text>{k.label}</Text><Button key={`use-${k.id}`} onPress={again(now => giveBack(now, k.id))}>{`Use ${k.profileLabel}`}</Button></Box>
+          )))}
+          {p.kept.length > 1 && <Button key="use-all" onPress={again(giveAllBack)}>{"Use the profile's for all"}</Button>}
+          {p.suggested && !isCompact && heading('Also suggested')}
+          {p.suggested && line(<Text>{p.suggested.title}</Text>, <Box flexDirection="row" gap={1} alignItems="center"><Text>{p.suggested.label}</Text><Button key="suggested" onPress={() => toChat($, p.suggested?.chat ?? '')}>Propose a change</Button></Box>, <Text dimColor>{p.suggested.toLabel}. {p.suggested.text}</Text>)}
+          {p.warnings.map(w => <Text color="warning">{w}</Text>)}
+          {d.profile && !isCompact && <Text dimColor>Not part of a profile: tools, commands, limits, CI and mutation testing.</Text>}
+          {!isCompact && actions}
+        </Box>
+      )
+    }
+
+    const tabs = (
+      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => <Button key={`tab-${t.id}`} {...(t.id === v.tab ? { variant: 'primary' as const } : { dimColor: true })} onPress={go({ tab: t.id })}>{t.title}</Button>)}</Box>
+    )
+    const overview = [
+      profiles, who,
+      ...(s.needs.length && !isCompact ? [heading('Needs you')] : []),
+      ...s.needs.map(x => line(<Text>{isCompact ? `Needs you: ${x.title}` : x.title}</Text>, <Button key={`open-${x.id}`} onPress={go({ tab: x.section })}>Open</Button>, <Text dimColor>{x.text}</Text>)),
+      ...(isCompact ? [] : [heading('Now')]),
+      <Box flexDirection="column">{summary(s, d).map(x => line(<Text dimColor={!isCompact}>{x.title}</Text>, <Text>{x.label}</Text>))}</Box>,
+    ]
+    const body = v.tab === 'overview' ? overview : v.tab === 'work' ? [who, ...auto, ...rows('work')]
+      : v.tab === 'tools' && !isCompact ? [<Text dimColor>You choose every tool. None is required, and pp-suite never installs one.</Text>, ...rows('tools')] : rows(v.tab)
+    return (
+      <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+        {tabs}
+        {isCompact && bar}
+        {notes}
+        {body}
+        {!isCompact && bar}
+      </Box>
+    )
+  })
+}

@@ -1,12 +1,13 @@
 # Plan: one place for the settings, `/pp-settings`
 
-**Status: planned, not built.** Written on 2026-12-30. The owner has not chosen the interface yet. The work starts after
-[parallel work](parallel-plan.md) is finished, because the first setting, the pace, comes from there.
+**Status: built**, on 2026-12-31, after a [trial](settings-spike.md) in VS Code and in the terminal of Claude Code 2.1.358. What it does is in
+[how it works](how-it-works.md#the-settings-panel), and how to use it in [the tutorial](how-to-use.md#step-5-choose-the-rules-and-the-tools). The finished panel was
+used in the terminal. **It has not been seen in VS Code yet**: there, only the trial panel was.
 
 ## Why
 
 The settings of a project already exist, and each one has its own door. To know how a project is set up, a person has to ask several
-commands. `/pp-settings` would show them together and let the person change one.
+commands. `/pp-settings` shows them together and lets the person change them.
 
 **It keeps no copy.** It reads and changes the files that hold each setting today:
 
@@ -21,7 +22,7 @@ commands. `/pp-settings` would show them together and let the person change one.
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
 | Practices | `.sddpp/practices/`, or the person's own folder | `/pp-practices` |
 | Map | `.sddpp/map/settings.json` | `ppc map --on` or `--off` |
-| Building several slices without asking ([planned](autonomy-plan.md), not built) | `.sddpp/autonomy.yaml` | `ppc delegate` |
+| Building several slices without asking ([plan](autonomy-plan.md)) | `.sddpp/autonomy.yaml` | `ppc delegate` |
 
 ### The three paces
 
@@ -33,46 +34,104 @@ commands. `/pp-settings` would show them together and let the person change one.
 
 **No setting approves anything.** In all three, a person approves each slice, design change and debt.
 
-## Two interfaces
+## The panel
 
-Both pictures are mockups with the same settings, so that only the interface differs.
-
-**A. The question panel.** You type `/pp-settings`, the chat lists the settings, and the panel asks about the one you name.
-
-<p align="center">
-  <img src="images/settings-question-panel.png" width="760" alt="Mockup, not built: the chat lists twelve settings, and a question panel offers the manual, assisted and automatic pace.">
-</p>
-
-**B. A fixed panel beside the chat.** The settings stay in view, with buttons and lists.
+`/pp-settings` opens a panel of pp-suite inside Claude Code, in VS Code and in the terminal. **Nothing changes until you press *Review and
+save***: you see what was and what will be, and save it all once.
 
 <p align="center">
-  <img src="images/settings-side-panel.png" width="860" alt="Mockup, not built: the chat on the left, and on the right a fixed panel with the same twelve settings as buttons and lists.">
+  <img src="images/settings/in-vscode-wide.png" width="860" alt="Mockup: VS Code with the chat on the left and the settings panel on the right.">
 </p>
 
-| | A. Question panel | B. Fixed panel |
-|---|---|---|
-| **When you see it** | When you ask for it | All the time, beside the chat |
-| **What it shows** | The list in the chat, then up to 4 options for each question | Every setting at once |
-| **Proof that a person decided** | Solved and in use: the answer is recorded, and the guard lets that command through once | To be designed: a command the panel runs is not a tool call of the agent, so the guard does not see it |
-| **What it adds** | One skill | A Claude Code mod, installed and kept up to date apart |
-| **Where it works** | Where `/pp` works today | Terminal, desktop app and VS Code, by the types of Claude Code 2.1.358. **Read, not tried** |
-| **Cost** | Small | Larger, on a newer interface |
+Claude Code places it. With room it sits beside the chat (VS Code from 800 px; a full-screen terminal from 110 columns). Without room it sits
+above the prompt, about 12 rows high in VS Code, in a compact form with one line per setting.
 
-**Recommended: start with A.** Both would read the same `ppc settings --json`, so B can be added later without redoing A. B is worth it if
-the person looks at the settings often; a project's settings change a few times in its life. **Decision: pending.**
+<p align="center">
+  <img src="images/settings/in-vscode-narrow.png" width="860" alt="Mockup: a narrow chat, with the compact panel above the prompt.">
+</p>
+
+The mockups of every section, in both places:
+[Overview](images/settings/1-overview.png) ·
+[Work, you lead](images/settings/2-work-you-lead.png) ·
+[Work, Auto with a subscription](images/settings/3-work-auto-subscription.png) ·
+[Work, Auto with the API and parallel](images/settings/4-work-auto-api-parallel.png) ·
+[Tests](images/settings/5-tests.png) ·
+[Quality](images/settings/6-quality.png) ·
+[Git & CI](images/settings/7-git-and-ci.png) ·
+[Tools](images/settings/8-tools.png) ·
+[Review and save](images/settings/9-review-and-save.png) ·
+[the terminal](images/settings/in-cli.png) ·
+compact [Overview](images/settings/compact-overview.png) and [Work](images/settings/compact-work.png)
+
+The finished panel in a terminal: [Overview](images/settings/panel-overview.png) and [Work, Auto](images/settings/panel-auto.png).
+
+**Where it differs from the mockups:**
+
+- **Production is a button that goes to the chat.** Adopting it needs the project's own commands, and each one is asked there.
+- **A limit is not required to start Auto.** The use of a plan may not be known yet, so the panel shows the limits and does not hold the list for them.
+- **After saving Auto, `/pp` is left in the prompt** for the person to send. The panel starts nothing by itself.
+- **The dollars of Auto are counted from when the list began**, and not for each run.
+
+The [question panel](images/settings-question-panel.png), recommended here on 2026-12-30, was not chosen: the questions stop the work, and
+setting up a whole project through them is tiring.
+
+### Two choices first
+
+**How much checking** is a profile: a set of starting values.
+
+| Profile | Code review | Experience | Security | Observability | Git |
+|---|---|---|---|---|---|
+| Light | none | glance | basic | errors | trunk |
+| **Basic** (the default) | what pp-suite recommends for this project | same | same | same | same |
+| Strict | full | review | strict | logs and metrics | a branch and a pull request per slice |
+
+- Basic **is** the recommendation of `ppc standards`, so there are not two sources of values. Light and Strict start from it: what the project
+  does not need stays out, and without a remote there is no pull request.
+- A profile never touches tools, skills, MCP servers, plugins, commands, limits, CI, mutation testing or production.
+- What you chose yourself stays when you change the profile, and the review shows it apart.
+- The cycle is part of the design. Strict suggests *Strict testing*, and does not turn it on.
+
+**Who leads** is You, Auto or Software Factory.
+
+- **You**: you approve each slice before it is built.
+- **Auto**: it builds the slices you choose, one after another ([plan](autonomy-plan.md)). It pauses for you to look after every few. It also takes a
+  limit: a share of the 5-hour or weekly window with a subscription, or dollars with the API. At the limit it finishes the slice and starts no other.
+- **Software Factory**: shown, and off. It needs the independent verifier and the unattended runner, which are not designed yet.
+
+Building several slices at once is a separate block inside Work, off in every profile. Auto does not need it.
+
+## What the research found
+
+| Gap | Answer |
+|---|---|
+| The guard sees the agent's tool calls, and not what a mod runs. A mod in the project reloads when its file changes, so an agent that edits it could save settings | The guard always refuses the agent's writes to the panel's folder, and `ppc settings --apply` counts as an approval. **This is a barrier, not a security boundary** |
+| Nothing says whether a value came from a profile or from a person | An optional `from_profile` on each standard. Without it, the value is the person's |
+| In a project that exists already, every value would count as the person's and a profile would change nothing | The panel says "No profile yet", and the review offers "Use the profile's for all" |
+| Saving touches several files and can stop half way | One command that writes all or nothing, with the snapshot that `ppc` already uses |
+| Another chat changes something while the panel is open | The panel sends the mark of what it read. If it is old, nothing is saved, the values are read again and the draft stays |
+| `ppc` cannot see how much of the plan is used | The mod watches it, also with the panel closed, and runs a new `ppc delegate --pause`. Without the mod there is no limit, and the panel says so |
+| The use of a plan is personal, and the repository is shared | The limit stays on the person's machine, never in `.sddpp/` |
+| Some changes need another step: the CI workflow, a quality attribute (`S03`) | The panel lists what is left after saving |
+| The pace changes only from the project's main folder | From the folder of a slice the panel only shows |
+| VS Code may not find `ppc`, and the panel may not load (folder not trusted, hooks off, a company policy) | The panel explains the first. For the second, `ppc settings` shows the same in the terminal, and today's commands stay |
 
 ## Tasks
 
 | Id | What | Depends on | Status |
 |---|---|---|---|
-| SET-01 | `ppc settings [--json]`: every setting, its value and how it changes. Read only | — | pending |
-| SET-02 | The `/pp-settings` skill with the question panel: shows the list and hands each change to the command that owns it | SET-01 | pending |
-| SET-03 | The pace among the settings | PAR-10, PAR-11 and the coordinator, all built (#68, #71, #78) | pending |
-| SET-04 | Try a fixed panel in VS Code in a throwaway project: that it opens, that a click arrives, and how to record that a person made it | — | pending, only if B is wanted |
-| SET-05 | The fixed panel | SET-01, SET-04 | pending, only if B is chosen |
-| SET-06 | The tutorial, how it works and the commands | The interface that is built | pending |
-| SET-07 | The switch of [building several slices without asking](autonomy-plan.md), as in [the note below](#the-switch-for-building-without-asking) or better | SET-02, AUT-01 | pending |
-| SET-08 | A section **Tests** with the three rows above, together and by that name, not under "advanced": what is hidden there is not found | SET-01 | pending |
+| SET-09 | The decisions and the mockups, in this document | — | done |
+| SET-10 | **The trial that decides**: a small panel in a throwaway project, opened by a person in VS Code and in the terminal. Does it load from the project, open while the agent works, keep the draft when the window changes, receive clicks, lists and text, find `ppc`, and read the use of the plan? Can the agent press *Save*? | — | done: [it goes on](settings-spike.md) |
+| SET-01 | `ppc settings [--json]`: every setting, its value, where it came from and how it changes. Read only | SET-10 | done |
+| SET-11 | The profiles, `from_profile` in the contract, and `ppc settings --apply`, which saves all or nothing | SET-01 | done |
+| SET-12 | The guard refuses the agent's `--apply` and its writes to the panel | SET-11 | done |
+| SET-05 | The panel, with its six sections, the review and both forms. `ppc init` puts it in the project | SET-11, SET-12 | done |
+| SET-07 | Auto in the panel: the slices, the pause and the limits, with `ppc delegate --pause` ([the note below](#the-switch-for-building-without-asking)) | SET-05 | done |
+| SET-06 | The tutorial, how it works and the commands | SET-05 | done |
+
+SET-02 (the question panel) is dropped. SET-03 (the pace), SET-04 (the trial) and SET-08 (a section named Tests) are inside SET-05 and SET-10.
+
+If the trial shows that the panel does not open, stops the work or loses the clicks, the work stops and the owner decides again. If only the
+use of the plan is missing, the limits are left out. If the agent can press *Save*, the proof goes back to a question in the chat.
 
 ### The switch for building without asking
 
@@ -88,9 +147,15 @@ Asked for by the owner on 2026-12-31. When this screen is built, it includes the
 The form can change. These cannot: the switch starts nothing by itself, stopping needs no question, and the screen keeps no copy of
 `.sddpp/autonomy.yaml`.
 
+### Left for later
+
+Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the finished panel
+in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
+
 ## What must hold
 
 - The agent cannot change a setting without the person's answer, as with the standards today. Test: the guard refuses it.
 - The cycle and the size limit never change from here: the person is offered a change request.
 - A project that never opens `/pp-settings` works as before.
+- A profile never changes what the person chose, nor anything outside its table.
 - `ppc settings` shows the same values as the command that owns each one. Test: change each setting through its own command and read it here.

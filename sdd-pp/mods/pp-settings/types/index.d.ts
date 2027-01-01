@@ -1,0 +1,36 @@
+export type Option = { value: string; label: string; text: string }
+export type Row = {
+  id: string; section: string; group?: string; kind: 'choice' | 'text' | 'design' | 'chat'; title: string
+  value: string; label: string; text: string; options?: Option[]; source: 'you' | 'profile' | null
+  action?: string; chat?: string; placeholder?: string; needs?: string
+  suggested?: { value: string; label: string; why: string }; when?: Record<string, string>
+}
+/** What `ppc settings --json` prints (tools/ppc/src/settings.mjs). */
+export type Settings = {
+  noDesign?: true; project: string; readOnly?: string; problem?: string; seen: string; profile: string | null; own: string[]
+  profiles: Record<string, { label: string; about: string; values: Record<string, Option> }>
+  leads: { value: 'you' | 'auto'; id?: string; state?: string; done?: number; total?: number; line?: string; why?: string }
+  auto?: { cannot: string | null; most: number; proposed: string[]; slices: { id: string; title: string; text: string; why?: string }[] }
+  needs: { id: string; title: string; section: string; text: string }[]
+  settings: Row[]
+}
+export type Limits = { five_hour: string; seven_day: string; usd: string }
+export type Draft = { profile: string | null; all: boolean; use: string[]; set: Record<string, string>; auto: { slices: string[]; stopAfter: string } | null; limits: Limits | null }
+export type Preview = {
+  changes: { id: string; title: string; fromLabel: string; toLabel: string; text: string }[]
+  relabelled: string[]
+  kept: { id: string; title: string; label: string; value: string; profileValue: string; profileLabel: string }[]
+  suggested?: { title: string; label: string; toLabel: string; text: string; chat: string }
+  auto?: { slices: { id: string; title: string }[]; stop_after: number | null }
+  warnings: string[]
+}
+export type View = { tab: string; screen: 'main' | 'review' | 'slices'; editing: string | null; busy: boolean; note: string | null; isBad: boolean; left: string[]; preview: Preview | null }
+export type Data = { settings: Settings | null; problem: 'missing' | 'failed' | null; error: string; limits: Limits; windows: { kind: string; percentUsed: number; resetsAt?: string }[] }
+/** What the watch over the limits remembers of this chat: the cost when it last looked, and the list it was counting for. */
+export type Watch = { cwd: string; main: string | null; list: string | null; lastCost: number | null }
+
+declare module 'claude-code' {
+  interface PluginState {
+    'pp-settings': { draft: Shaped<Draft>; view: Shaped<View>; data: Shaped<Data>; watch: Shaped<Watch> }
+  }
+}

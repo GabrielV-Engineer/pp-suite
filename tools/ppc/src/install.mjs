@@ -128,6 +128,9 @@ const ANSWER_SCRIPTS =['.specify/extensions/sddpp-guard/scripts/python/record_an
 const ANSWER_HOOK_NAME = 'speckit.sddpp-guard.record-answer';
 // `/pp`: the one command a person types. It is not a Spec Kit command, so it is written into the project directly.
 const PP_SKILL_TARGET = '.claude/skills/pp/SKILL.md';
+const PANEL_SOURCE = 'sdd-pp/mods/pp-settings';
+const PANEL_TARGET = '.claude/skills/pp-settings';
+export const PANEL_FILES = ['.claude-plugin/plugin.json', 'hooks/hooks.json', 'hooks/register.tsx', 'hooks/logic.mjs', 'hooks/logic.d.mts', 'types/index.d.ts'];
 
 const manifestVersion = (suite, file, key) => String(parseYaml(readFileSync(join(suite, file), 'utf8'))[key].version);
 const shimText = (suite) => `#!/bin/sh\nexec node "${join(suite, 'tools/ppc/bin/ppc.mjs')}" "$@"\n`;
@@ -297,6 +300,11 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
   const ppThere = existsSync(ppTarget);
   const ppStatus = !ppThere ? 'missing' : readFileSync(ppTarget, 'utf8') === ppSource ? 'ok' : 'differs';
   add({ id: 'pp-skill', label: 'the /pp skill is installed (the one command a person types)', status: ppStatus, fix: ppStatus === 'differs' ? 'ppc init --apply --update' : 'ppc init --apply' });
+  // the settings panel, a mod of Claude Code in several files: any of them edited here is rewritten only with --update, as for /pp
+  const panel = PANEL_FILES.map((file) => ({ file, target: join(root, PANEL_TARGET, file), content: readFileSync(join(suite, PANEL_SOURCE, file), 'utf8') }));
+  const panelEach = panel.map((f) => (!existsSync(f.target) ? 'missing' : readFileSync(f.target, 'utf8') === f.content ? 'ok' : 'differs'));
+  const panelStatus = panelEach.includes('missing') ? 'missing' : panelEach.includes('differs') ? 'differs' : 'ok';
+  add({ id: 'settings-panel', label: 'the settings panel is installed (/pp-settings)', status: panelStatus, fix: panelStatus === 'differs' ? 'ppc init --apply --update' : 'ppc init --apply' });
   // The short commands (/pp-build, /pp-audit, ...): written from the extension command files; a person may edit them, so a file
   // that differs is rewritten only with --update, as for /pp.
   const shorts = shortSkills(suite);
@@ -330,6 +338,7 @@ export function plan(root, env, { shim = false, allowUntested = false, update = 
     ...longSkillNames(suite).map((name) => ({ id: `drop-long-${name}`, title: `Remove the long-named skill ${name}: a short command replaces it, or a hook runs it from extension.yml`, remove: join(root, '.claude/skills', name), done: !extensionsPending && !existsSync(join(root, '.claude/skills', name)) })),
     // missing: written; different: left alone unless --update, since a person may have edited it
     { id: 'pp-skill', title: 'Install the /pp skill', target: ppTarget, content: ppSource, mode: 0o644, done: ppStatus === 'ok' || (ppStatus === 'differs' && !update) },
+    ...panel.map((f, i) => ({ id: `panel-${f.file}`, title: `Install the settings panel: ${f.file}`, target: f.target, content: f.content, mode: 0o644, done: panelEach[i] === 'ok' || (panelEach[i] === 'differs' && !update) })),
     ...shorts.map((sk, i) => ({ id: `short-${sk.name}`, title: `Install /${sk.name}`, target: shortTarget(sk.name), content: sk.content, mode: 0o644, done: shortStatus[i] === 'ok' || (shortStatus[i] === 'differs' && !update) })),
     // merged when it runs, not when planned: the extension steps above write Spec Kit's hooks into the same file
     { id: 'compact-hook', title: 'Register the compaction hook in .claude/settings.json (Spec Kit cannot: it has no compaction event)', target: settingsPath, merge: withCompactHook, mode: 0o644, done: compactHook },

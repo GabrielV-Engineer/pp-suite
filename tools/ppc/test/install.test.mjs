@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, withoutAttribution, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
+import { readPins, plan, apply, renderPlan, InstallError, DROPPED_SKILLS, compareVersions, withCompactHook, withPortableHooks, withoutAttribution, COMPACT_HOOK_COMMAND, CAPTURES_BLOCK, COLLAPSE_BLOCK, PANEL_FILES, ciWorkflow, gitlabPipeline } from '../src/install.mjs';
 import { PRE_PUSH } from '../src/scan.mjs';
 import { parse as parseYaml } from 'yaml';
 import { shortSkills, longSkillNames } from '../src/skills.mjs';
@@ -28,6 +28,7 @@ function project(t, { git = true, specify = false, pp = specify } = {}) {
         mkdirSync(join(dir, '.claude/skills', skill.name), { recursive: true });
         writeFileSync(join(dir, '.claude/skills', skill.name, 'SKILL.md'), skill.content);
       }
+      for (const f of PANEL_FILES) cpSync(join(SUITE, 'sdd-pp/mods/pp-settings', f), join(dir, '.claude/skills/pp-settings', f));
       writeFileSync(join(dir, '.gitignore'), `node_modules/\n.sddpp/uses.jsonl\n.sddpp/answers.jsonl\n${CAPTURES_BLOCK}.specify/**/__pycache__/\n`);
       writeFileSync(join(dir, '.gitattributes'), COLLAPSE_BLOCK);
       writeFileSync(join(dir, '.claude/settings.json'), withoutAttribution(withCompactHook('')));
@@ -155,7 +156,7 @@ test('plan: a directory that is not a git repository blocks, since ppc reads git
 test('plan: a fresh project gets specify init, the three extensions and the removal of the Spec Kit skills this flow does not use, in that order, none done', (t) => {
   const p = plan(project(t), env(machine()));
   const ids = p.steps.filter((s) => !s.done).map((s) => s.id);
-  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
+  assert.deepEqual(ids.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...PANEL_FILES.map((f) => `panel-${f}`), ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
   const init = p.steps.find((s) => s.id === 'specify-init');
   assert.deepEqual(init.command.slice(0, 2), ['specify', 'init']);
   for (const flag of ['--here', '--force', '--non-interactive']) assert.ok(init.command.includes(flag), flag);
@@ -350,7 +351,7 @@ test('apply: runs the steps that are not done, in order, inside the project', (t
   const fresh = project(t);
   const log2 = [];
   const r2 = apply(fresh, env(machine()), { run: runner(log2) });
-  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
+  assert.deepEqual(r2.ran.filter((id) => id !== 'npm-ci'), ['specify-init', 'extension-architect-pp', 'extension-sddpp-guard', 'extension-sddpp-cycle', 'python-caches', ...DROPPED_SKILLS.map((n) => `drop-${n}`), ...longSkillNames(SUITE).map((n) => `drop-long-${n}`), 'pp-skill', ...PANEL_FILES.map((f) => `panel-${f}`), ...shortSkills(SUITE).map((x) => `short-${x.name}`), 'compact-hook', 'no-attribution', 'ignore-uses', 'ignore-answers', 'ignore-captures', 'ignore-caches', 'collapse-generated', 'secrets-hook']);
   assert.ok(log2.every((l) => l.cwd === fresh || l.command[0] === 'npm'));
 });
 
@@ -530,6 +531,23 @@ test('apply: writes the /pp skill as a plain file, and a second run does nothing
   spawnSync('git', ['add', '-A'], { cwd: dir });
   spawnSync('git', ['commit', '-q', '-m', 'pp'], { cwd: dir });
   assert.deepEqual(apply(dir, env(machine(installed)), { run: () => ({ status: 0 }) }).ran.filter((id) => id === 'pp-skill'), []);
+});
+
+test('the settings panel: every file it needs is installed, and one edited here is rewritten only with --update', (t) => {
+  const source = join(SUITE, 'sdd-pp/mods/pp-settings');
+  const there = readdirSync(source, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => relative(source, join(e.parentPath, e.name)));
+  assert.deepEqual(there.filter((f) => !f.startsWith('tests/') && !f.startsWith('.claude-plugin/types/')).sort(), [...PANEL_FILES].sort());
+  const dir = project(t, { specify: true, pp: false });
+  assert.equal(check(plan(dir, env(machine(installed))), 'settings-panel').status, 'missing');
+  apply(dir, env(machine(installed)), { run: () => ({ status: 0 }) });
+  for (const f of PANEL_FILES) assert.equal(readFileSync(join(dir, '.claude/skills/pp-settings', f), 'utf8'), readFileSync(join(source, f), 'utf8'), f);
+  const now = () => plan(dir, env(machine(installed)));
+  assert.equal(check(now(), 'settings-panel').status, 'ok');
+  writeFileSync(join(dir, '.claude/skills/pp-settings/hooks/register.tsx'), 'mine');
+  assert.equal(check(now(), 'settings-panel').status, 'differs');
+  assert.match(check(now(), 'settings-panel').fix, /--update/);
+  assert.equal(now().steps.find((s) => s.id === 'panel-hooks/register.tsx').done, true);
+  assert.equal(plan(dir, env(machine(installed)), { update: true }).steps.find((s) => s.id === 'panel-hooks/register.tsx').done, false);
 });
 
 test('plan: the answer recorder and its hook are verified, because without them no panel answer lets an approval through', (t) => {

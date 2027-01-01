@@ -1,0 +1,206 @@
+// Run with: claude plugin test sdd-pp/mods/pp-settings (it needs Claude Code, so the CI of pp-suite does not run it)
+import { expect, test } from 'claude-code/testing'
+
+const option = (value: string, label: string) => ({ value, label, text: `${label} text` })
+const row = (id: string, section: string, title: string, value: string, options = [option('basic', 'Basic'), option('strict', 'Strict')]) => ({
+  id, section, title, kind: 'choice', source: 'you', options, ...options.find(o => o.value === value),
+})
+const yes = [option('off', 'Off'), option('on', 'On')]
+const SETTINGS = {
+  project: 'Shop', seen: 'abc', profile: 'basic', own: ['security'],
+  profiles: {
+    basic: { label: 'Basic', about: 'Recommended.', values: { security: option('basic', 'Basic') } },
+    strict: { label: 'Strict', about: 'More checks.', values: { security: option('strict', 'Strict') } },
+  },
+  leads: { value: 'you' },
+  auto: { cannot: null, most: 10, proposed: ['SL-001', 'SL-002'], slices: ['SL-001', 'SL-002'].map(id => ({ id, title: `Slice ${id}`, text: id })) },
+  sections: ['work', 'tests', 'quality', 'git', 'tools'].map(id => ({ id, title: id })), needs: [],
+  settings: [
+    row('parallel', 'work', 'Build several slices at once', 'off', yes),
+    { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: 'npm test', label: 'npm test', text: '', source: null },
+    row('security', 'quality', 'Security', 'basic'), row('git', 'git', 'Git', 'trunk', [option('trunk', 'Main branch')]), row('ci', 'git', 'CI', 'local', [option('local', 'Local')]),
+    { id: 'size-limit', section: 'work', kind: 'design', title: 'Size limit', value: '150 lines', label: '150 lines', text: '', chat: '/pp-change the size limit', source: null },
+  ],
+}
+const pane = (placement: 'dock' | 'inline', surface: 'terminal' | 'vscode') => ({
+  plugin: 'pp-settings', component: 'Pane', requestId: 'pp-settings', surface,
+  props: { title: 'pp-suite settings', isFocused: false, bodyColumns: 44, placement, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+}) as const
+
+type Body = Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>
+type Call = string[]
+/** Stand for the engine: what ppc answers, the prompt and the store. */
+function engine(on: Parameters<Body>[1], answers: Record<string, { code: number; out?: unknown; err?: string }> = {}, prompt = '') {
+  const calls: Call[] = []
+  const store = new Map<string, unknown>()
+  const filled: string[] = []
+  const toasts: string[] = []
+  on('command.register', () => ({ value: { command: 'pp-settings' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.focus', () => ({}) as never)
+  on('ui.toast', (_, e) => { toasts.push(JSON.stringify(e)); return { value: undefined } })
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.measure', (_, e) => ({ changed: e.changed }))
+  on('session.usage', () => ({ value: { rateLimits: [{ kind: 'five_hour', percentUsed: 20, resetsAt: 'noon' }] } }) as never)
+  on('store.get', (_, e) => ({ value: store.get(e.key) }) as never)
+  on('store.set', (_, e) => { store.set(e.key, e.value); return { value: undefined } as never })
+  on('prompt.read', () => ({ value: { text: prompt, cursor: 0 } }) as never)
+  on('prompt.fill', (_, e) => { filled.push(e.text); return { isFilled: true } as never })
+  on('process.run', (_, e) => {
+    const argv = [...e.argv] as string[]
+    calls.push(argv)
+    const a = answers[argv.slice(1, 3).join(' ')] ?? (argv[1] === 'delegate' ? { code: 0, out: { state: 'off', folder: '/shop' } } : { code: 0, out: SETTINGS })
+    return { value: { exitCode: a.code, stdout: a.out ? JSON.stringify(a.out) : '', stderr: a.err ?? '' } } as never
+  })
+  return { calls, store, filled, toasts }
+}
+const open = async ($: Parameters<Body>[0]) => {
+  await $.session.start({ cwd: '/shop', surface: 'vscode', isInteractive: true })
+  await $.command.run({ command: 'pp-settings', args: '' } as never)
+}
+
+test('it draws every tab in both shapes and on both surfaces', async ($, on) => {
+  engine(on)
+  await open($)
+  for (const placement of ['dock', 'inline'] as const) for (const surface of ['terminal', 'vscode'] as const) {
+    const ui = await $.ui.mount(pane(placement, surface))
+    for (const [tab, text] of [['work', /Size limit/], ['tests', /Command that runs/], ['quality', /Security/], ['git', /Main branch|Git/], ['tools', /Tools/], ['overview', /Who leads/]] as const) {
+      await ui.press({ key: `tab-${tab}` })
+      expect(Boolean(await ui.find({ text }))).toBe(true)
+    }
+    await ui.unmount()
+  }
+})
+
+test('a change waits for the review, is saved with the mark that was seen, and the draft is empty after', async ($, on) => {
+  const { calls } = engine(on, {
+    'settings --preview': { code: 0, out: { changes: [{ id: 'security', title: 'Security', fromLabel: 'Basic', toLabel: 'Strict', text: '' }], kept: [], relabelled: [], warnings: [] } },
+    'settings --apply': { code: 0, out: { changes: [{}], left: ['Write the workflow'] } },
+  })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-quality' })
+  await ui.select({ key: 'set-security', value: 'strict' })
+  expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+  expect(calls.some(c => c.includes('--apply'))).toBe(false)
+  await ui.press({ key: 'review' })
+  expect(Boolean(await ui.find({ text: /Nothing changes until you save/ }))).toBe(true)
+  await ui.press({ key: 'save' })
+  const saved = calls.find(c => c.includes('--apply'))
+  expect(saved?.slice(1)).toEqual(['settings', '--apply', '{"set":{"security":"strict"}}', '--seen', 'abc', '--json'])
+  expect(Boolean(await ui.find({ text: /Saved 1 change\./ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Write the workflow/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Everything is saved/ }))).toBe(true)
+  await ui.unmount()
+})
+
+test('a profile that would change nothing says so and has nothing to save', async ($, on) => {
+  engine(on, { 'settings --preview': { code: 0, out: { changes: [], kept: [{ id: 'security', title: 'Security', label: 'Basic', value: 'basic', profileValue: 'strict', profileLabel: 'Strict' }], relabelled: [], warnings: [] } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'profile-strict' })
+  await ui.press({ key: 'review' })
+  expect(Boolean(await ui.find({ text: /It would change nothing/ }))).toBe(true)
+  expect(Boolean(await ui.find({ key: 'save' }))).toBe(false)
+  expect(Boolean(await ui.find({ key: 'use-security' }))).toBe(true)
+  await ui.unmount()
+})
+
+test('something that changed in another chat is not overwritten, and the draft stays', async ($, on) => {
+  engine(on, { 'settings --preview': { code: 0, out: { changes: [{ id: 'security', title: 'Security', fromLabel: 'Basic', toLabel: 'Strict', text: '' }], kept: [], relabelled: [], warnings: [] } }, 'settings --apply': { code: 3, err: 'old' } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-quality' })
+  await ui.select({ key: 'set-security', value: 'strict' })
+  await ui.press({ key: 'review' })
+  await ui.press({ key: 'save' })
+  expect(Boolean(await ui.find({ text: /nothing was saved/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+  await ui.unmount()
+})
+
+test('a part of the design goes to the chat, and never over what the person writes', async ($, on) => {
+  const { filled } = engine(on)
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-work' })
+  await ui.press({ key: 'chat-size-limit' })
+  expect(filled).toEqual(['/pp-change the size limit'])
+  await ui.unmount()
+})
+
+test('a prompt with text in it is left alone', async ($, on) => {
+  const { filled } = engine(on, {}, 'half a sentence')
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-work' })
+  await ui.press({ key: 'chat-size-limit' })
+  expect(filled).toEqual([])
+  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-change/ }))).toBe(true)
+  await ui.unmount()
+})
+
+test('Auto: the slices are chosen, reviewed and saved', async ($, on) => {
+  const { calls, filled } = engine(on, {
+    'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [], auto: { slices: [], stop_after: 2 } } },
+    'settings --apply': { code: 0, out: { changes: [], left: [] } },
+  })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'leads-auto' })
+  await ui.press({ key: 'choose-slices' })
+  await ui.press({ key: 'slice-SL-002' })
+  expect(Boolean(await ui.find({ text: /at least two/ }))).toBe(true)
+  await ui.press({ key: 'slice-SL-002' })
+  await ui.press({ key: 'slices-done' })
+  await ui.press({ key: 'review' })
+  await ui.press({ key: 'save' })
+  expect(calls.find(c => c.includes('--apply'))?.[3]).toBe('{"auto":{"slices":[{"id":"SL-001","text":"SL-001"},{"id":"SL-002","text":"SL-002"}],"stop_after":2}}')
+  expect(filled).toEqual(['/pp'])
+  await ui.unmount()
+})
+
+const measure = (percentUsed: number, usd: number) => ({ context: {}, rateLimits: [{ kind: 'five_hour', percentUsed, resetsAt: 'noon' }], cost: { usd }, changed: ['rateLimits'] }) as never
+
+test('a limit pauses the list once for each window, with the panel closed', async ($, on) => {
+  const { calls, store, toasts } = engine(on, { 'delegate --json': { code: 0, out: { state: 'building', id: 'DEL-001', folder: '/shop' } }, 'delegate --pause': { code: 0, out: {} } })
+  store.set('limits:/shop', { five_hour: '80', seven_day: '', usd: '' })
+  await $.session.start({ cwd: '/shop/.worktrees/SL-001', surface: 'terminal', isInteractive: true })
+  const pauses = () => calls.filter(c => c.includes('--pause')).length
+  await $.session.measure(measure(79, 1))
+  expect(pauses()).toBe(0)
+  await $.session.measure(measure(80, 1))
+  expect(pauses()).toBe(1)
+  expect(toasts.length).toBe(1)
+  await $.session.measure(measure(85, 1))
+  expect(pauses()).toBe(1)
+})
+
+test('dollars count from the start of the list', async ($, on) => {
+  const { calls, store } = engine(on, { 'delegate --json': { code: 0, out: { state: 'building', id: 'DEL-001', folder: '/shop' } }, 'delegate --pause': { code: 0, out: {} } })
+  store.set('limits:/shop', { five_hour: '', seven_day: '', usd: '2' })
+  await $.session.start({ cwd: '/shop', surface: 'terminal', isInteractive: true })
+  const pauses = () => calls.filter(c => c.includes('--pause')).length
+  await $.session.measure(measure(1, 10))
+  await $.session.measure(measure(1, 11))
+  expect(pauses()).toBe(0)
+  await $.session.measure(measure(1, 12.5))
+  expect(pauses()).toBe(1)
+})
+
+test('without limits nothing is watched', async ($, on) => {
+  const { calls } = engine(on)
+  await $.session.start({ cwd: '/shop', surface: 'terminal', isInteractive: true })
+  await $.session.measure(measure(99, 99))
+  expect(calls.some(c => c.includes('--pause'))).toBe(false)
+})
+
+test('without ppc, without a design and in the folder of a slice it says so', async ($, on) => {
+  engine(on, { 'settings --json': { code: 0, out: { ...SETTINGS, readOnly: '/shop' } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  expect(Boolean(await ui.find({ text: /main folder: \/shop/ }))).toBe(true)
+  await ui.press({ key: 'tab-quality' })
+  expect(Boolean(await ui.find({ type: 'Select' }))).toBe(false)
+  await ui.unmount()
+})

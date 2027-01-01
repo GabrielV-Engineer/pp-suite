@@ -37,6 +37,7 @@
           "decided_by": { "type": "string", "minLength": 1 },
           "decided_on": { "type": "string", "format": "date" },
           "held_on": { "type": "string", "format": "date", "description": "The person said that something is wrong: nothing starts until they say to go on." },
+          "paused_on": { "type": "string", "format": "date", "description": "A limit of use that the person set was reached: the slice under way is finished, and no other starts until they say to go on." },
           "stopped_on": { "type": "string", "format": "date", "description": "Turned off before its end." }
         }
       }

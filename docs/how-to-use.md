@@ -198,6 +198,16 @@ you. "Not needed" is a good answer for a small project.
 **How you know it went well.** The decisions are written in `.sddpp/standards.yaml`. Before you go on, ask for `commit and merge`, so
 that the design is saved in git.
 
+**All in one place.** Type `/pp-settings` to see every rule, tool and limit in a panel beside the chat. You can open it while Claude works.
+
+<p align="center">
+  <img src="images/settings/panel-overview.png" width="560" alt="The settings panel in a terminal: the three profiles, who leads, and the state of each section.">
+</p>
+
+Choose **Light**, **Basic** or **Strict** to set the rules together. Basic is what pp-suite recommends for your design. What you chose yourself
+stays as it is, unless you say otherwise. Nothing changes until you press *Review and save*, which shows what each value was and what it will be.
+If the panel does not open, `ppc settings` prints the same in a terminal.
+
 **By name.** `/pp-standards` decides the rules, and `/pp-standards security` only that one. `/pp-tools` does the same with the tools, and
 `/pp-tools ui-design` with one of them. To read what was decided: `ppc standards` and `ppc tools`.
 
@@ -526,6 +536,15 @@ The shop built SL-008 (messages in the form) and SL-011 (the door list) together
 in the code, and **two tests still broke**: one slice had changed a function the other one used. The agent fixed its test setup and showed
 it to the owner.
 
+**Or let it go on alone, one after another.** In `/pp-settings`, *Work*, choose **Auto**, then the slices, from 2 to 10. Say how often it pauses for you to
+look. You can also give it a limit: a share of your plan's 5-hour window or week, or dollars. At the limit it finishes the slice, starts no
+other, and `/pp` asks you whether to go on. *Stop* in the panel, or "stop" in the chat, ends it at any time. Auto never deploys, and it still asks you
+about design changes.
+
+<p align="center">
+  <img src="images/settings/panel-auto.png" width="560" alt="The Work section with Auto chosen: three slices, a pause after every two, and limits of 90% and 80% of the plan.">
+</p>
+
 **What the folders share.** The ports, a local database, the clipboard and the screen are the same for all of them. So is `git stash`: a chat
 can see and drop what another one saved.
 
@@ -692,6 +711,7 @@ You do not need to say whether it is a bug, a design change or a new slice. That
 | Command | What it does | Example | Step |
 |---|---|---|---|
 | `/pp` | The next step, whatever it is | `/pp` · `/pp SL-008` | All |
+| `/pp-settings` | Shows every setting in a panel, and saves the ones you change | `/pp-settings` | 5, 13 |
 | `/architect` | The design interview (from The Architect) | `/architect I want a small website to…` | 2 |
 | `/pp-design` | Makes the design, applies the cuts or designs the screens | `/pp-design ui` | 3, 4 |
 | `/pp-standards` | Decides the project's rules | `/pp-standards security` | 5 |
@@ -723,6 +743,7 @@ You can run these at any time: they decide nothing. Only `ppc map` writes a file
 | `ppc inbox` | What waits for your look |
 | `ppc show SL-008` | One slice, debt, change or capability in plain words |
 | `ppc additions` | What the agent added, and what you decided |
+| `ppc settings` | Every setting, as in the panel |
 | `ppc standards` | The rules, and why each was chosen |
 | `ppc tools` | The tools the project uses |
 | `ppc practices` | How each kind of work is done, and which file says so |

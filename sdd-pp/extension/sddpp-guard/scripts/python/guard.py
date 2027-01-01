@@ -45,7 +45,9 @@ APPROVAL = re.compile(
     # `ppc pace` reads the pace of the parallel work, and with anything after it but `--json` and a redirection, it changes it
     r"|\bppc(\.mjs)?\s+pace\b(?!(\s+--(json|help))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
     # `ppc delegate` hands slices over to start without being asked. Reading it, and what only takes permission away, are free
-    r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|(offer|small-debt)\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
+    r"|\bppc(\.mjs)?\s+delegate\b(?!(\s+--(json|help|off|hold|pause|(offer|small-debt)\s+off))?(\s*\d?>(&\d|\s*[\w./-]+))*[ \t]*($|[;&|\n)`]))"
+    # `ppc settings --apply` saves what a person chose in the panel of `/pp-settings`; reading the settings and previewing a change are free
+    r"""|\bppc(\.mjs)?\s+settings\b(?:[^;&|\n'"\\]|\\\s*\n|\\.|'[^']*'|"(?:[^"\\]|\\.)*")*?\s--apply\b"""
     r"|\bppc(\.mjs)?\s+finish\b[^\n]*--(budget|mutation|tests)-reason",
     re.IGNORECASE,
 )
@@ -61,6 +63,11 @@ ONLY_TEXT = "(If the command only writes text that names one, the agent writes t
 HOOK_SETTINGS = re.compile(r"(^|/)\.claude/settings(\.local)?\.json$")
 HOOK_SCRIPTS = re.compile(r"(^|/)\.specify/extensions/sddpp-[\w-]+/")
 HOOK_SETTINGS_IN_COMMAND = re.compile(r"\.claude/settings(\.local)?\.json|\.specify/extensions/sddpp-")
+
+# The panel of `/pp-settings`, which `ppc init` puts in the project. What it runs is not a tool call, so this guard does not see it, and Claude Code
+# loads it again when its files change: an agent that edits it could save settings as if a person had. So it is never the agent's to write, with a
+# slice in progress or without one. It is a barrier and not a security boundary (docs/settings-plan.md).
+PANEL = re.compile(r"\.claude/skills/pp-settings(?![\w.-])")
 
 # The design (`.architect/`) is read-only for a build (docs/enforcement.md, R1). While a slice is in progress the agent may write it only
 # to carry out a change request a person accepted (`status: accepted` with its `decided_by`; R2 keeps the agent from writing either), or,
@@ -84,7 +91,7 @@ READS_A_PAGE = re.compile(
 LOADS_CODE = re.compile(r"\bimport\s*\(|\bimport\s+[{*\w]|\brequire\s*\(|\bfrom\s+['\"]")
 
 # Fields that record a human decision. An agent never writes them: a person does, or `ppc` on a person's behalf.
-DECISION_FIELD = re.compile(r"(approved_by|approved_under|settled_by_rule|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|suite_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|code_scanner|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|mutation_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
+DECISION_FIELD = re.compile(r"(approved_by|approved_under|settled_by_rule|red_approved_by|decided_by|accepted_reason|dropped_reason|budget_override_reason|mutation_override_reason|suite_override_reason|glanced_by|glance_skipped|mode_chosen_by|outside_by|outside_skipped|measure_command|measure_declined|code_scanner|from_profile|deploy_command|verify_command|rollback_command|ready_command|errors_command|alerts_command|mutation_command|allowed_tools|reread_by|tests_changes|tests_changed_by)[\"']?\s*:")
 CONTRACT_DIR = re.compile(r"(^|/)(\.sddpp/|\.architect/additions\.yaml$|\.architect/ui\.md$)")
 
 # `.sddpp/tools.yaml` records which tool a person chose for each role. Every line of it is a decision: swapping the tool an entry names, or
@@ -467,6 +474,19 @@ def _switches_hooks_off(payload) -> bool:
     return False
 
 
+def _writes_the_panel(payload) -> bool:
+    """True when a tool call would write the settings panel (see PANEL); reading it, or adding it to git, is fine."""
+    if not isinstance(payload, dict):
+        return False
+    tool, args = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool in FILE_TOOLS:
+        return bool(PANEL.search(_target(args)))
+    if tool == "Bash":
+        command = without_inert_text(args.get("command", ""))
+        return bool(PANEL.search(command)) and writes(command)
+    return False
+
+
 def _a_change_was_accepted(root: Path) -> bool:
     """True when a change request a person accepted is waiting to be carried out into the design."""
     for request in sorted((root / ".sddpp" / "change-requests").glob("CR-*.md")):
@@ -757,6 +777,12 @@ def decide(payload, root: Path, approvals: bool = True):
         return 2, (
             "SDD.PP guard: .sddpp/autonomy.yaml says which slices start without the person being asked, and only a person changes it. Do not edit "
             "it; put the choice to them in the question panel: ppc ask delegate."
+        )
+
+    if _writes_the_panel(payload):
+        return 2, (
+            "SDD.PP guard: .claude/skills/pp-settings/ is the settings panel, which saves what a person chooses. Only `ppc init` writes it: to "
+            "update it, the person runs `ppc init --apply --update`."
         )
 
     if _writes_a_choice(payload, PACE_FILE, "parallel.yaml"):

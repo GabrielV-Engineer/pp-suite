@@ -118,7 +118,9 @@ test('skill warning: the commands of a next step are read from its actions, what
 });
 
 test('every /pp-… command that ppc prints is one of the short commands it installs', () => {
-  const names = new Set(SHORT_SKILLS.map((k) => k.name));
+  // /pp-settings is not a skill: the settings panel registers it
+  const panel = JSON.parse(readFileSync(new URL('../../../sdd-pp/mods/pp-settings/.claude-plugin/plugin.json', import.meta.url), 'utf8'));
+  const names = new Set([...SHORT_SKILLS.map((k) => k.name), panel.name]);
   const src = fileURLToPath(new URL('../src/', import.meta.url));
   const texts = [...readdirSync(src).map((f) => join(src, f)), fileURLToPath(new URL('../bin/ppc.mjs', import.meta.url))].filter((f) => f.endsWith('.mjs'));
   for (const file of texts) for (const [, name] of readFileSync(file, 'utf8').matchAll(/(?<!\w)\/(pp-[a-z]+)\b(?!\.yml)/g)) assert.ok(names.has(name), `${file} names /${name}, which no short command installs`);

@@ -20,7 +20,8 @@
       "plugin_eval": { "version": "2.1.269", "what": "claude plugin eval, which measures whether the agent calls the right skill", "source": "changelog 2.1.269: Added `claude plugin eval`" },
       "prompt_audit": { "version": "2.1.283", "what": "/doctor prompt-audit, which finds outdated or conflicting instructions", "source": "changelog 2.1.283: Added `/doctor prompt-audit`" },
       "skill_effort": { "version": "2.1.295", "what": "a skill's effort level kept when the model invokes it with the Skill tool", "source": "changelog 2.1.295: Fixed a skill's `allowed-tools` and `effort` being dropped when the Skill tool finished before the response stream ended" },
-      "precompact_instructions": { "version": "2.1.314", "what": "the compaction hook, whose output tells the summary what to keep", "source": "changelog 2.1.314: each PreCompact hook's output is now cut at 10,000 characters, where a very large output could make compaction fail or repeat" }
+      "precompact_instructions": { "version": "2.1.314", "what": "the compaction hook, whose output tells the summary what to keep", "source": "changelog 2.1.314: each PreCompact hook's output is now cut at 10,000 characters, where a very large output could make compaction fail or repeat" },
+      "settings_panel": { "version": "2.1.287", "what": "the settings panel, /pp-settings; without it, ppc settings shows the same in a terminal", "source": "changelog 2.1.287: Added Claude Mods: plugins may now modify deeper behavior" }
     }
   },
   "the_architect": {
