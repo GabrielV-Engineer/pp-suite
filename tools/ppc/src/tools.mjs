@@ -120,7 +120,7 @@ export const ROLES = [
   },
   {
     id: 'monitoring',
-    title: 'What is in service',
+    title: 'Look at errors and metrics',
     for: 'something that looks at errors, logs and metrics while a problem in service is studied',
     why: 'there is an error in service',
     asked: false,

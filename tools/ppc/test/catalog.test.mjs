@@ -30,6 +30,8 @@ test('the catalog is read from the copy of Claude Code, and a name that is not o
   assert.deepEqual(list.map((x) => x.name), ['wall', 'gate', 'sentry', 'terraform', 'recipes']);
   const gate = list[1];
   assert.deepEqual([gate.from, gate.version, gate.installs, gate.tokens], ['github.com/someone/gate', 'abcdef123456', 900, 120]);
+  put(p, '.claude/plugins/marketplaces/claude-plugins-official/.claude-plugin/marketplace.json', { plugins: [{ name: 'own', source: './plugins/own', homepage: 'https://example.invalid' }, plugin('gate', '', '')] });
+  assert.equal(readCatalog({ home: p.dir })[0].from, 'github.com/anthropics/claude-plugins-official/tree/main/plugins/own', 'where its files are, and not its web page');
   rmSync(join(p.dir, '.claude/plugins/plugin-catalog-cache.json'));
   assert.equal(readCatalog({ home: p.dir })[1].installs, undefined, 'without the numbers it still lists them');
   put(p, MARKET, 'broken');

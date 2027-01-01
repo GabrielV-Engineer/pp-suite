@@ -545,7 +545,10 @@ export const register: Register = on => {
           {roleHead(`Add a tool: ${role.title}`, titleOf(s, role.section), { screen: 'main', choosing: null })}
           {!isCompact && <Text dimColor>{role.text}</Text>}
           <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async find => search($, { find, ...(find.trim() ? { scope: 'all' as const } : {}) })} onSubmit={async find => search($, { find })} />
-          <Box flexDirection="row" gap={1}>{pick('scope-role', 'For this', !isAll, () => search($, { scope: 'role' }))}{pick('scope-all', 'Everything', isAll, () => search($, { scope: 'all' }))}</Box>
+          <Box flexDirection="row" justifyContent="space-between" flexWrap="wrap">
+            <Box flexDirection="row" gap={1}>{pick('scope-role', 'For this', !isAll, () => search($, { scope: 'role' }))}{pick('scope-all', 'Everything', isAll, () => search($, { scope: 'all' }))}</Box>
+            <Button key="by-hand" dimColor onPress={go({ screen: 'hand', hand: HAND })}>Write its name</Button>
+          </Box>
           {found.length > 0 && heading('For what this project uses')}
           {found.map(f => one(`found-${f.plugin.name}`, f.plugin.name, installsWords(f.plugin.installs), `${f.proof}.`, isHere(s, { kind: 'plugin', name: f.plugin.name }) ? 'Add' : 'See it', () => offer(role.id, f.plugin)))}
           {heading('On this computer')}
@@ -567,7 +570,6 @@ export const register: Register = on => {
               {known.install.map(x => <Text>{x}</Text>)}
             </Box>
           )}
-          <Box flexDirection="row"><Button key="by-hand" dimColor onPress={go({ screen: 'hand', hand: HAND })}>Write its name</Button></Box>
         </Box>
       )
     }
@@ -601,7 +603,7 @@ export const register: Register = on => {
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
           {roleHead(`Install ${p.name}?`, 'Tools', { screen: 'tool', installing: null })}
           <Text>{p.text}</Text>
-          <Box flexDirection="column">{fact('Made by', p.by || 'It does not say')}{fact('Comes from', p.from)}{fact('Version', p.version)}{fact('Used by', installsWords(p.installs))}{fact('Adds to every chat', p.tokens === undefined ? '' : `about ${p.tokens} tokens`)}</Box>
+          <Box flexDirection="column">{fact('Made by', p.by || 'It does not say')}{fact('Comes from', p.from)}{fact('Version', p.version)}{fact('Popularity', installsWords(p.installs))}{fact('Adds to every chat', p.tokens === undefined ? '' : `about ${p.tokens} tokens`)}</Box>
           {stack('For', <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('who-local', 'Me, in this project', v.who === 'local', () => update($, view, now => ({ ...now, who: 'local' as const })))}{pick('who-project', 'Everyone in this project', v.who === 'project', () => update($, view, now => ({ ...now, who: 'project' as const })))}</Box>,
             <Text dimColor>{v.who === 'local' ? 'On this computer. Nobody else gets it.' : 'It is written in the settings of the project, in git, and Claude Code offers it to the others.'}</Text>)}
           <Text color="warning">It is a program written by others and it runs as you. pp-suite has not read it{p.from ? `: you can, at ${p.from}` : ''}.</Text>

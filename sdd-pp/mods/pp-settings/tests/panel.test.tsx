@@ -24,7 +24,7 @@ const SETTINGS = {
     { ...row('observability', 'monitoring', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
     { id: 'tool:lean-code', section: 'code', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: 'Small changes.', tools: [], asked: true, source: null,
       known: { name: 'ponytail', kind: 'plugin', text: '', install: ['/plugin install ponytail'] } },
-    { id: 'tool:monitoring', section: 'monitoring', kind: 'tool', title: 'What is in service', value: 'skill:s1', label: 's1', text: 'Errors.', tools: [{ kind: 'skill', name: 's1' }], asked: false, source: 'you' },
+    { id: 'tool:monitoring', section: 'monitoring', kind: 'tool', title: 'Look at errors and metrics', value: 'skill:s1', label: 's1', text: 'Errors.', tools: [{ kind: 'skill', name: 's1' }], asked: false, source: 'you' },
     { id: 'production', section: 'git', kind: 'chat', action: 'Set up', title: 'Production', value: 'undecided', label: 'Not set', text: '', chat: '/pp-standards production', source: null },
     { id: 'instructions:tests', section: 'tests', kind: 'instructions', title: 'Instructions', value: 'default', label: "pp-suite's", text: 'Which tests.', placeholder: 'Integration first.', texts: { project: '', personal: '' }, hasDefault: true, source: null },
     row('map', 'work', 'Keep a map', 'on', yes),

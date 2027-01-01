@@ -49,7 +49,8 @@ export function readCatalog({ home }) {
     const more = isObject(kept) ? kept[`${p.name}@${CATALOG}`] : undefined;
     const always = Object.values(isObject(more?.tokens) ? more.tokens : {}).map((t) => t?.always_on).filter(Number.isFinite);
     const about = text(p.description);
-    const url = typeof p.source === 'string' ? p.homepage : p.source?.url ?? (p.source?.repo && `https://github.com/${p.source.repo}`) ?? p.homepage;
+    // one that the catalog carries itself is read there
+    const url = typeof p.source === 'string' ? `https://github.com/anthropics/${CATALOG}/tree/main/${p.source.replace(/^\.\//, '')}` : p.source?.url ?? (p.source?.repo && `https://github.com/${p.source.repo}`) ?? p.homepage;
     const item = {
       name: p.name, category: text(p.category), text: about.length > ABOUT_MOST ? `${about.slice(0, ABOUT_MOST).replace(/\s+\S*$/, '')}…` : about, by: text(p.author?.name),
       from: text(url).replace(/^https?:\/\//, '').replace(/\.git$/, ''), version: text(p.source?.sha).slice(0, 12) || text(more?.version ?? p.version),
