@@ -19,25 +19,46 @@ function base(settings, draft, row) {
   return given && !mine ? { ...given, fromProfile: true } : { value: row.value, label: row.label, text: row.text };
 }
 
+/** The words of a value that is not one of the choices: the person's own rule, what a standard waits for, or a text. */
+function wordsOf(row, value) {
+  const option = row.options?.find((o) => o.value === value);
+  if (option) return option;
+  if (row.options && value.startsWith('custom:')) return { value, label: 'Your own rule', text: value.slice('custom:'.length) };
+  const wait = row.later?.find((w) => `later:${w.value}` === value);
+  if (wait) return { value, label: 'Later', text: `You are asked again when this happens: ${wait.label[0].toLowerCase()}${wait.label.slice(1)}.` };
+  return { value, label: value && row.unit ? `${value} ${row.unit}` : value || 'Empty', text: row.text };
+}
+
 /** A setting as the panel shows it: what it would be, whether that is not saved yet, and what it was. */
 export function shown(settings, draft, id) {
   const row = rowOf(settings, id);
   // a field that the person emptied keeps what was there: an empty text is not a value
   const own = Object.hasOwn(draft.set, id) && !(row.kind === 'text' && !draft.set[id].trim());
-  const now = own
-    ? row.options?.find((o) => o.value === draft.set[id]) ?? { value: draft.set[id], label: draft.set[id] || 'Empty', text: row.text }
-    : base(settings, draft, row);
+  const now = own ? wordsOf(row, draft.set[id]) : base(settings, draft, row);
   return { ...row, ...now, changed: now.value !== row.value, was: row.label, yours: own || (row.source === 'you' && !now.fromProfile) };
 }
 
-/** The settings of a section, without the ones that another setting turns off. */
-export function rowsOf(settings, draft, section) {
-  const leads = leadsOf(settings, draft);
-  return settings.settings.filter((s) => s.section === section)
-    .filter((s) => Object.entries(s.when ?? {}).every(([id, value]) => shown(settings, draft, id).value === value))
-    .filter((s) => s.id !== 'small-debt' || leads === 'auto')
-    .filter((s) => s.id !== 'offer' || leads === 'you')
-    .map((s) => shown(settings, draft, s.id));
+/** Whether the panel shows a setting: not one that another setting, or who leads, turns off. What is not shown is neither counted nor saved. */
+const applies = (settings, draft, row) => Object.entries(row.when ?? {}).every(([id, value]) => shown(settings, draft, id).value === value)
+  && !(row.id === 'small-debt' && leadsOf(settings, draft) !== 'auto') && !(row.id === 'offer' && leadsOf(settings, draft) !== 'you');
+/** The settings of a section that apply. */
+export const rowsOf = (settings, draft, section) => settings.settings.filter((s) => s.section === section && applies(settings, draft, s)).map((s) => shown(settings, draft, s.id));
+
+/** Which choice of the list a value is: `custom:<rule>` is `custom`, and `later:<what>` is `later`. */
+export const choiceOf = (row) => (row.options?.some((o) => o.value === row.value) ? row.value : row.value.split(':')[0]);
+/** The value that a choice of the list starts as: what the person had written, or the first thing a standard can wait for. */
+export function startOf(settings, id, choice) {
+  const row = rowOf(settings, id);
+  if (choice === choiceOf(row)) return row.value;
+  return choice === 'custom' ? 'custom:' : choice === 'later' && row.later ? `later:${row.later[0].value}` : choice;
+}
+
+const SEARCH_FROM = 9;
+/** The tools of a role that hold every word of `text` in their name or description. None comes first and is always there; nothing is left out without being asked. */
+export function toolsOf(row, text) {
+  const [none, ...rest] = row.options;
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return { none, tools: rest.filter((o) => words.every((w) => `${o.label} ${o.text}`.toLowerCase().includes(w))), total: rest.length, isLong: rest.length >= SEARCH_FROM };
 }
 
 /** Choose a value. Back to what it was, it is no longer a change. */
@@ -77,16 +98,16 @@ export function limitProblem(kind, text) {
   return kind === 'usd' ? (n > 0 ? null : 'A figure in USD above 0.') : n > 0 && n <= 100 ? null : 'A share from 1 to 100.';
 }
 /** What keeps the draft from being reviewed, or null. */
-export const draftProblem = (settings, draft) => autoProblem(settings, draft) ?? Object.entries(draft.limits ?? {}).map(([kind, text]) => limitProblem(kind, text)).find(Boolean) ?? null;
-export const limitsChanged = (saved, draft) => Boolean(draft.limits) && Object.keys(NO_LIMITS).some((k) => limitOf(draft.limits[k]) !== limitOf(saved[k]));
+export const draftProblem = (settings, draft) => autoProblem(settings, draft) ?? Object.entries((leadsOf(settings, draft) === 'auto' && draft.limits) || {}).map(([kind, text]) => limitProblem(kind, text)).find(Boolean) ?? null;
+/** Limits are only for Auto: what was typed and then hidden by going back to You waits, and is not saved. */
+export const limitsChanged = (settings, saved, draft) => Boolean(draft.limits) && leadsOf(settings, draft) === 'auto' && Object.keys(NO_LIMITS).some((k) => limitOf(draft.limits[k]) !== limitOf(saved[k]));
 
 /** What `ppc settings` takes, or null when nothing of the project changes. */
 export function changesOf(settings, draft) {
   const out = {};
   if (draft.profile || (draft.all && settings.profile)) Object.assign(out, { profile: draft.profile ?? settings.profile }, draft.all ? { all: true } : {}, draft.use.length ? { use: draft.use } : {});
   else if (draft.use.length && settings.profile) Object.assign(out, { profile: settings.profile, use: draft.use });
-  // one whose setting was turned off since is not sent
-  const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => (rowOf(settings, id)?.kind !== 'text' || value.trim()) && Object.entries(rowOf(settings, id)?.when ?? {}).every(([other, value]) => shown(settings, draft, other).value === value)));
+  const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => rowOf(settings, id) && applies(settings, draft, rowOf(settings, id)) && (rowOf(settings, id).kind !== 'text' || value.trim())));
   if (Object.keys(set).length) out.set = set;
   if (draft.auto) out.auto = { slices: draft.auto.slices.map((id) => ({ id, text: settings.auto.slices.find((s) => s.id === id).text })), stop_after: draft.auto.stopAfter === 'end' ? null : Number(draft.auto.stopAfter) };
   return Object.keys(out).length ? out : null;
@@ -94,9 +115,8 @@ export function changesOf(settings, draft) {
 
 /** How many changes wait, as the bar at the bottom counts them. */
 export function countChanges(settings, draft, savedLimits) {
-  const own = changesOf(settings, draft)?.set ?? {};
-  const changed = settings.settings.filter((s) => Object.hasOwn(own, s.id) || (!s.when && shown(settings, draft, s.id).changed)).length;
-  return changed + (draft.auto ? 1 : 0) + (limitsChanged(savedLimits, draft) ? 1 : 0) || (draft.profile || draft.all || draft.use.length ? 1 : 0);
+  const changed = settings.settings.filter((s) => applies(settings, draft, s) && shown(settings, draft, s.id).changed).length;
+  return changed + (draft.auto ? 1 : 0) + (limitsChanged(settings, savedLimits, draft) ? 1 : 0) || (draft.profile || draft.all || draft.use.length ? 1 : 0);
 }
 export const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 

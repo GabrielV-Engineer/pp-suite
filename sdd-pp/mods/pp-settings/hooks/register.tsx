@@ -3,20 +3,22 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Data, Draft, Limits, Row, Settings, View, Watch } from '../types'
+import type { Data, Draft, Limits, Option, Row, Settings, View, Watch } from '../types'
 import type { Shown } from './logic.mjs'
 import {
-  autoProblem, changesOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
-  NO_LIMITS, plural, profileWords, reached, rowsOf, spentMore, startAuto, summary, TABS, toggle,
+  autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
+  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, toggle, toolsOf,
 } from './logic.mjs'
 
+/** How wide a list is, in characters: the longest choice fits, and every list of a tab ends at the same place. */
+const SELECT = 26
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
-const VIEW: View = { tab: 'overview', screen: 'main', editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
+const VIEW: View = { tab: 'overview', screen: 'main', choosing: null, find: '', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
 // A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
 const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-1' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-1' })
-const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-1' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-2' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-2' })
 const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
 type Ran = { code: number; out: string; err: string }
@@ -82,6 +84,12 @@ async function startEditing($: EngineInterface, id: string) {
   await $.ui.focus({ requestId: ID, key: `field-${id}` }).catch(() => null)
 }
 
+/** Open the list of tools of a role, with the keyboard in its search where it has one. */
+async function chooseTool($: EngineInterface, id: string, hasSearch: boolean) {
+  await update($, view, v => ({ ...v, screen: 'tool' as const, choosing: id, find: '', editing: null, note: null, left: [] }))
+  if (hasSearch) await startEditing($, 'find')
+}
+
 async function review($: EngineInterface) {
   const [d, { settings }] = [await read($, draft), await read($, data)]
   if (!settings) return
@@ -104,7 +112,12 @@ async function review($: EngineInterface) {
 async function save($: EngineInterface) {
   const [d, { settings, limits }, v] = [await read($, draft), await read($, data), await read($, view)]
   if (!settings || v.busy) return
-  const changes = changesOf(settings, d)
+  const planned = v.preview?.design?.planned.map(x => x.id) ?? []
+  if (d.auto && planned.length && !v.fits) {
+    return void (await update($, view, now => ({ ...now, note: 'Auto starts only slices that fit the design. Say that they still fit, or take the change to the design out.', isBad: true })))
+  }
+  const asked = changesOf(settings, d)
+  const changes = asked && { ...asked, ...(planned.length && v.fits ? { reread: planned } : {}) }
   await update($, view, now => ({ ...now, busy: true, note: null }))
   const ran = changes ? await ppc($, ['settings', '--apply', JSON.stringify(changes), '--seen', settings.seen, '--json']) : null
   if (changes && ran?.code !== 0) {
@@ -114,13 +127,13 @@ async function save($: EngineInterface) {
     await update($, view, now => ({ ...now, busy: false, note, isBad: true, ...(isOld ? { screen: 'main' as const } : {}) }))
     return
   }
-  if (d.limits && limitsChanged(limits, d)) await $.store.set(keyOf('limits', await mainOf($)), d.limits)
+  if (d.limits && limitsChanged(settings, limits, d)) await $.store.set(keyOf('limits', await mainOf($)), d.limits)
   const done = ran ? (JSON.parse(ran.out) as { changes: unknown[]; left?: string[] }) : { changes: [] }
-  const count = done.changes.length + (d.auto ? 1 : 0) + (limitsChanged(limits, d) ? 1 : 0)
+  const count = done.changes.length + (d.auto ? 1 : 0) + (limitsChanged(settings, limits, d) ? 1 : 0)
   // read first: what was saved stays on the screen while the draft is emptied
   await load($)
   await update($, draft, () => EMPTY as Draft)
-  await update($, view, now => ({ ...now, busy: false, screen: 'main' as const, preview: null, note: count ? `Saved ${plural(count, 'change')}.` : 'The profile is saved.', isBad: false, left: done.left ?? [] }))
+  await update($, view, now => ({ ...now, busy: false, screen: 'main' as const, preview: null, fits: false, note: count ? `Saved ${plural(count, 'change')}.` : 'The profile is saved.', isBad: false, left: done.left ?? [] }))
   if (d.auto) await toChat($, '/pp', `Saved ${plural(count, 'change')}. `)
 }
 
@@ -213,8 +226,10 @@ export const register: Register = on => {
     const isRunning = s.leads.value === 'auto'
 
     // ── pieces ──
+    // the color of what is chosen, and of the button that goes on: a primary button takes the color of the theme, which is blue in VS Code
+    const strong = (text: string) => <Text color="claude" bold>{text}</Text>
     const pick = (key: string, label: string, isOn: boolean, onPress: () => unknown) => (
-      <Button key={key} {...(isOn ? { variant: 'primary' as const } : {})} onPress={async () => void (await onPress())}>{isOn ? `✓ ${label}` : label}</Button>
+      <Button key={key} onPress={async () => void (await onPress())}>{isOn ? strong(`✓ ${label}`) : label}</Button>
     )
     const line = (title: RenderChildren, control: RenderChildren, about?: RenderChildren) => (
       <Box flexDirection="column">
@@ -228,7 +243,8 @@ export const register: Register = on => {
     const heading = (text: string) => <Text bold dimColor>{text}</Text>
     const about = (row: Shown) => (
       <Box flexDirection="column">
-        {row.text !== '' && <Text dimColor>{row.text}</Text>}
+        {(row.about ?? row.text) !== '' && <Text dimColor>{row.about ?? row.text}</Text>}
+        {row.locked && <Text dimColor>{row.locked}</Text>}
         {row.changed && <Text color="claude">Was {row.was}</Text>}
         {row.suggested && !row.changed && <Text color="suggestion">Suggested: {row.suggested.label}. {row.suggested.why}.</Text>}
       </Box>
@@ -246,24 +262,47 @@ export const register: Register = on => {
     )
     const control = (row: Row) => {
       if (isFixed) return <Text>{row.label}</Text>
-      if (row.kind === 'design' || row.kind === 'chat') {
-        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`chat-${row.id}`} onPress={() => toChat($, row.chat ?? '')}>{row.action ?? 'Propose a change'}</Button></Box>
+      if (row.locked) return <Text>{row.label}</Text>
+      if (row.kind === 'chat') {
+        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`chat-${row.id}`} onPress={() => toChat($, row.chat ?? '')}>{row.action ?? 'Open'}</Button></Box>
+      }
+      if (row.kind === 'tool') {
+        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`choose-${row.id}`} onPress={() => chooseTool($, row.id, toolsOf(row, '').isLong)}>{['none', 'undecided', 'later'].includes(row.value) ? 'Choose' : 'Change'}</Button></Box>
       }
       if (row.kind === 'text') return v.editing === row.id ? field(row.id, d.set[row.id] ?? row.value, row.placeholder ?? '', text => edit(now => choose(s, now, row.id, text))()) : changeButton(row.id, row.label)
       const options = row.options ?? []
       if (['parallel', 'opens'].includes(row.id)) return <Box flexDirection="row" gap={1}>{options.map(o => pick(`${row.id}-${o.value}`, o.label, o.value === row.value, edit(now => choose(s, now, row.id, o.value))))}</Box>
-      return <Select key={`set-${row.id}`} value={row.value} options={options.map(o => ({ value: o.value, label: o.label }))} onSelect={async value => void (await edit(now => choose(s, now, row.id, value))())} />
+      return (
+        <Box width={SELECT} flexShrink={0}>
+          <Select key={`set-${row.id}`} value={choiceOf(row)} options={options.map(o => ({ value: o.value, label: o.label }))} onSelect={async value => {
+            await edit(now => choose(s, now, row.id, startOf(s, row.id, value)))()
+            if (value === 'custom') await startEditing($, row.id)
+          }} />
+        </Box>
+      )
+    }
+    /** What a choice asks besides itself: the person's own rule, or what a standard waits for. */
+    const more = (row: Shown) => {
+      if (isFixed || row.kind !== 'choice') return []
+      if (choiceOf(row) === 'custom' && row.options?.some(o => o.value === 'custom')) {
+        const rule = row.value.slice('custom:'.length)
+        return [v.editing === row.id || !rule ? field(row.id, rule, 'Follow the guide of our team', text => edit(now => choose(s, now, row.id, `custom:${text}`))())
+          : <Box flexDirection="row" justifyContent="flex-end"><Button key={`change-${row.id}`} onPress={() => startEditing($, row.id)}>Change the rule</Button></Box>]
+      }
+      if (row.later && row.value.startsWith('later:')) {
+        return [<Select key={`wait-${row.id}`} value={row.value} options={row.later.map(w => ({ value: `later:${w.value}`, label: w.label }))} onSelect={async value => void (await edit(now => choose(s, now, row.id, value))())} />]
+      }
+      return []
     }
     const rows = (section: string) => {
       let group: string | undefined
       return rowsOf(s, d, section).flatMap(row => {
         const head = row.group !== group && row.group && !isCompact ? [heading(row.group)] : []
         group = row.group
-        const drawn = ['parallel', 'opens'].includes(row.id) ? stack(row.title, control(row), about(row)) : line(name(row), control(row), row.id === 'cycle' ? cycle(row) : about(row))
-        return [...head, drawn]
+        const drawn = ['parallel', 'opens'].includes(row.id) ? stack(row.title, control(row), about(row)) : line(name(row), control(row), about(row))
+        return [...head, drawn, ...more(row)]
       })
     }
-    const cycle = (row: Row) => <Box flexDirection="column">{(row.options ?? []).map(o => <Text><Text>{o.label}. </Text><Text dimColor>{o.text}</Text></Text>)}</Box>
 
     const profile = d.profile ?? s.profile
     const profiles = stack('How much checking', isFixed ? <Text>{profile ? s.profiles[profile]?.label : 'No profile yet'}</Text> : (
@@ -301,7 +340,7 @@ export const register: Register = on => {
         : line(<Text bold={!isCompact}>Slices</Text>, (
           <Box flexDirection="row" gap={1} alignItems="center"><Text>{d.auto?.slices.length ? `${d.auto.slices.length} chosen` : 'None yet'}</Text><Button key="choose-slices" onPress={go({ screen: 'slices' })}>Choose slices</Button></Box>
         ), <Text dimColor>{autoProblem(s, d) ?? 'They start after you save.'}</Text>),
-      ...(d.auto ? [line(<Text bold={!isCompact}>Pause for me to look</Text>, <Select key="stop-after" value={d.auto.stopAfter} options={[['1', 'After each one'], ['2', 'After every 2'], ['3', 'After every 3'], ['5', 'After every 5'], ['end', 'Only at the end']].map(([value, label]) => ({ value: value as string, label: label as string }))} onSelect={async value => void (await edit(now => ({ ...now, auto: now.auto && { ...now.auto, stopAfter: value } }))())} />)] : []),
+      ...(d.auto ? [line(<Text bold={!isCompact}>Pause for me to look</Text>, <Box width={SELECT} flexShrink={0}><Select key="stop-after" value={d.auto.stopAfter} options={[['1', 'After each one'], ['2', 'After every 2'], ['3', 'After every 3'], ['5', 'After every 5'], ['end', 'Only at the end']].map(([value, label]) => ({ value: value as string, label: label as string }))} onSelect={async value => void (await edit(now => ({ ...now, auto: now.auto && { ...now.auto, stopAfter: value } }))())} /></Box>)] : []),
       ...(isCompact ? [] : [heading('Limits, kept on this computer')]),
       ...(windows.length || d.limits?.five_hour || limits.five_hour ? [limitRow('five_hour', 'Stop at, 5-hour window', windowWords('five_hour'))] : []),
       ...(windows.length || d.limits?.seven_day || limits.seven_day ? [limitRow('seven_day', 'Stop at, week', windowWords('seven_day'))] : []),
@@ -315,7 +354,7 @@ export const register: Register = on => {
         <Text bold>{plural(count, 'change')} not saved</Text>
         <Box flexDirection="row" gap={1}>
           <Button key="discard" dimColor onPress={async () => { await edit(() => EMPTY)(); await go({})() }}>Discard</Button>
-          <Button key="review" variant="primary" onPress={() => review($)}>{v.busy ? 'Looking...' : 'Review and save'}</Button>
+          <Button key="review" onPress={() => review($)}>{strong(v.busy ? 'Looking...' : 'Review and save')}</Button>
         </Box>
       </Box>
     ) : isCompact ? null : <Text dimColor>Everything is saved</Text>
@@ -330,26 +369,58 @@ export const register: Register = on => {
     if (v.screen === 'slices' && d.auto && s.auto) {
       const chosen = d.auto.slices
       const bad = autoProblem(s, d)
-      const done = <Button key="slices-done" variant="primary" onPress={go({ screen: 'main', tab: 'work' })}>Done</Button>
+      const done = <Button key="slices-done" onPress={go({ screen: 'main', tab: 'work' })}>{strong('Done')}</Button>
       return (
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
           <Box flexDirection="row" justifyContent="space-between"><Text bold>{chosen.length} slices chosen</Text>{done}</Box>
           {bad && <Text color="warning">{bad}</Text>}
           <Box flexDirection="column">{s.auto.slices.map(x => x.why && !chosen.includes(x.id)
             ? <Text dimColor>{x.id} {x.title}: {x.why}</Text>
-            : <Button key={`slice-${x.id}`} dimColor={!chosen.includes(x.id)} onPress={edit(now => toggle(s, now, x.id))}>{chosen.includes(x.id) ? '✓' : '·'} {x.id} {x.title}</Button>)}</Box>
+            : <Button key={`slice-${x.id}`} dimColor={!chosen.includes(x.id)} onPress={edit(now => toggle(s, now, x.id))}>{chosen.includes(x.id) ? strong(`✓ ${x.id} ${x.title}`) : `· ${x.id} ${x.title}`}</Button>)}</Box>
+        </Box>
+      )
+    }
+
+    const role = v.screen === 'tool' ? s.settings.find(x => x.id === v.choosing) : undefined
+    if (role) {
+      const now = shown(s, d, role.id)
+      const { none, tools, total, isLong } = toolsOf(role, v.find)
+      const take = (value: string) => async () => { await edit(x => choose(s, x, role.id, value))(); await go({ screen: 'main', tab: 'tools', choosing: null })() }
+      const tool = (o: Option) => (
+        <Box flexDirection="column">
+          <Box flexDirection="row" gap={1} alignItems="center">{pick(`tool-${o.value}`, o.label, o.value === now.value, take(o.value))}{o.type && <Text dimColor>{o.type}</Text>}</Box>
+          {!isCompact && o.text !== '' && o !== none && <Text dimColor>{o.text}</Text>}
+        </Box>
+      )
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center"><Text bold>{role.title}</Text><Button key="tool-back" dimColor onPress={go({ screen: 'main', tab: 'tools', choosing: null })}>Back</Button></Box>
+          {!isCompact && <Text dimColor>{role.about}</Text>}
+          {isLong && <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async text => void (await update($, view, x => ({ ...x, find: text })))} onSubmit={async text => void (await update($, view, x => ({ ...x, find: text })))} />}
+          {isLong && v.find.trim() !== '' && <Text dimColor>{tools.length} of {total}</Text>}
+          {tool(none)}
+          {tools.map(tool)}
+          {role.known && heading('Not installed')}
+          {role.known && (
+            <Box flexDirection="column">
+              <Box flexDirection="row" gap={1}><Text>{role.known.name}</Text><Text dimColor>{role.known.type}</Text></Box>
+              {role.known.text !== '' && !isCompact && <Text dimColor>{role.known.text}</Text>}
+              <Text dimColor>pp-suite knows it and does not install it. In Claude Code:</Text>
+              {role.known.install.map(x => <Text>{x}</Text>)}
+            </Box>
+          )}
         </Box>
       )
     }
 
     if (v.screen === 'review' && v.preview) {
       const p = v.preview
-      const n = p.changes.length + (d.auto ? 1 : 0) + (limitsChanged(limits, d) ? 1 : 0)
+      const n = p.changes.length + (d.auto ? 1 : 0) + (limitsChanged(s, limits, d) ? 1 : 0)
       const isNothing = !n && !p.relabelled.length
       const actions = (
         <Box flexDirection="row" justifyContent="space-between">
-          <Button key="back" dimColor onPress={go({ screen: 'main', preview: null })}>Back</Button>
-          {!isNothing && <Button key="save" variant="primary" onPress={() => save($)}>{v.busy ? 'Saving...' : n ? `Save ${plural(n, 'change')}` : 'Save the profile'}</Button>}
+          <Button key="back" dimColor onPress={go({ screen: 'main', preview: null, fits: false })}>Back</Button>
+          {!isNothing && <Button key="save" onPress={() => save($)}>{strong(v.busy ? 'Saving...' : n ? `Save ${plural(n, 'change')}` : 'Save the profile')}</Button>}
         </Box>
       )
       const again = (change: (now: Draft) => unknown) => async () => { await edit(change)(); await review($) }
@@ -362,14 +433,21 @@ export const register: Register = on => {
           {d.auto && line(<Text bold={!isCompact}>Auto</Text>, <Text bold>{d.auto.slices.length} slices</Text>, (
             <Box flexDirection="column">{d.auto.slices.map((id, i) => <Text dimColor>{i + 1}. {s.auto?.slices.find(x => x.id === id)?.title} ({id})</Text>)}<Text dimColor>They start without another approval. It still asks about design changes, and never deploys.</Text></Box>
           ))}
-          {limitsChanged(limits, d) && d.limits && line(<Text bold={!isCompact}>Limits of Auto</Text>, <Text bold>{[d.limits.five_hour && `${d.limits.five_hour}% of 5 h`, d.limits.seven_day && `${d.limits.seven_day}% of the week`, d.limits.usd && `$${d.limits.usd}`].filter(Boolean).join(', ') || 'None'}</Text>)}
+          {limitsChanged(s, limits, d) && d.limits && line(<Text bold={!isCompact}>Limits of Auto</Text>, <Text bold>{[d.limits.five_hour && `${d.limits.five_hour}% of 5 h`, d.limits.seven_day && `${d.limits.seven_day}% of the week`, d.limits.usd && `$${d.limits.usd}`].filter(Boolean).join(', ') || 'None'}</Text>)}
+          {p.design && !isCompact && heading('Part of the design')}
+          {p.design && <Text dimColor>Saving accepts it. It is recorded as a change request, in a commit of its own.</Text>}
+          {p.design && p.design.planned.length > 0 && line(<Text bold={!isCompact}>{plural(p.design.planned.length, 'planned slice')}</Text>, (
+            <Box flexDirection="row" gap={1} flexWrap="wrap">{pick('fits', 'They still fit', v.fits, () => update($, view, now => ({ ...now, fits: true, note: null })))}{pick('fits-later', 'Ask me later', !v.fits, () => update($, view, now => ({ ...now, fits: false, note: null })))}</Box>
+          ), (
+            <Box flexDirection="column">{p.design.planned.map(x => <Text dimColor>{x.id} {x.title}</Text>)}<Text dimColor>{v.fits ? 'You say that their plan is still right with this change.' : 'You are asked whether their plan is still right before they start.'}</Text></Box>
+          ))}
           {p.kept.length > 0 && heading('Kept, you chose it')}
           {p.kept.map(k => line(<Text>{k.title}</Text>, k.value === k.profileValue ? <Text>{k.label}</Text> : (
             <Box flexDirection="row" gap={1} alignItems="center"><Text>{k.label}</Text><Button key={`use-${k.id}`} onPress={again(now => giveBack(now, k.id))}>{`Use ${k.profileLabel}`}</Button></Box>
           )))}
           {p.kept.length > 1 && <Button key="use-all" onPress={again(giveAllBack)}>{"Use the profile's for all"}</Button>}
           {p.suggested && !isCompact && heading('Also suggested')}
-          {p.suggested && line(<Text>{p.suggested.title}</Text>, <Box flexDirection="row" gap={1} alignItems="center"><Text>{p.suggested.label}</Text><Button key="suggested" onPress={() => toChat($, p.suggested?.chat ?? '')}>Propose a change</Button></Box>, <Text dimColor>{p.suggested.toLabel}. {p.suggested.text}</Text>)}
+          {p.suggested && line(<Text>{p.suggested.title}</Text>, <Box flexDirection="row" gap={1} alignItems="center"><Text>{p.suggested.label}</Text><Button key="suggested" onPress={again(now => p.suggested && choose(s, now, p.suggested.id, p.suggested.value))}>Add it</Button></Box>, <Text dimColor>{p.suggested.toLabel}. {p.suggested.text}</Text>)}
           {p.warnings.map(w => <Text color="warning">{w}</Text>)}
           {d.profile && !isCompact && <Text dimColor>Not part of a profile: tools, commands, limits, CI and mutation testing.</Text>}
           {!isCompact && actions}
@@ -378,7 +456,7 @@ export const register: Register = on => {
     }
 
     const tabs = (
-      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => <Button key={`tab-${t.id}`} {...(t.id === v.tab ? { variant: 'primary' as const } : { dimColor: true })} onPress={go({ tab: t.id })}>{t.title}</Button>)}</Box>
+      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => <Button key={`tab-${t.id}`} dimColor={t.id !== v.tab} onPress={go({ tab: t.id })}>{t.id === v.tab ? strong(t.title) : t.title}</Button>)}</Box>
     )
     const overview = [
       profiles, who,

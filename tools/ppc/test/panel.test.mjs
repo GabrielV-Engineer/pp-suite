@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoProblem, changesOf, choose, chooseProfile, countChanges, EMPTY, giveAllBack, giveBack, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, summary, toggle } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
+import { autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
 import { readSettings } from '../src/settings.mjs';
 import { repo } from './helpers.mjs';
 
@@ -85,8 +85,8 @@ test('panel: a limit is a share or dollars, and empty means none', () => {
   for (const bad of ['0', '101', '-3', 'many']) assert.ok(limitProblem('seven_day', bad), bad);
   assert.equal(limitProblem('usd', '12.5'), null);
   assert.ok(limitProblem('usd', '0'));
-  assert.equal(limitsChanged(NO_LIMITS, { ...EMPTY, limits: { ...NO_LIMITS } }), false);
-  assert.equal(limitsChanged(NO_LIMITS, { ...EMPTY, limits: { ...NO_LIMITS, usd: '5' } }), true);
+  assert.equal(limitsChanged({ leads: { value: 'auto' } }, NO_LIMITS, { ...EMPTY, limits: { ...NO_LIMITS } }), false);
+  assert.equal(limitsChanged({ leads: { value: 'auto' } }, NO_LIMITS, { ...EMPTY, limits: { ...NO_LIMITS, usd: '5' } }), true);
 });
 
 test('panel: a limit is reached once for each window', () => {
@@ -107,4 +107,51 @@ test('panel: what was spent counts from the start of the list, across chats', ()
   spent = spentMore(spent, 7, 9);
   assert.equal(spent, 2);
   assert.equal(spentMore(spent, 9, 1), 3, 'a new chat starts from zero');
+});
+
+test('panel: what was changed for Auto and is hidden by going back to You is neither counted nor saved', (t) => {
+  const s = { ...real(t), leads: { value: 'you' }, auto: { cannot: null, most: 10, proposed: ['SL-1', 'SL-2'], slices: [] } };
+  let d = choose(s, startAuto(s, EMPTY), 'small-debt', 'off');
+  d = { ...d, limits: { ...NO_LIMITS, usd: 'many' } };
+  assert.equal(countChanges(s, d, NO_LIMITS), 3);
+  d = leaveAuto(d);
+  assert.equal(countChanges(s, d, NO_LIMITS), 0);
+  assert.equal(changesOf(s, d), null);
+  assert.equal(draftProblem(s, d), null);
+});
+
+test('panel: every row that is counted is one the person can see', (t) => {
+  const s = real(t);
+  let d = EMPTY;
+  for (const row of s.settings) if (row.options?.length > 1) d = choose(s, d, row.id, startOf(s, row.id, row.options.find((o) => o.value !== choiceOf(row)).value));
+  const seen = s.sections.flatMap((x) => rowsOf(s, d, x.id)).filter((r) => r.changed).length;
+  assert.equal(countChanges(s, d, NO_LIMITS), seen);
+});
+
+test('panel: a rule of the person and what a standard waits for are one choice of the list each', (t) => {
+  const s = real(t);
+  const rule = choose(s, EMPTY, 'security', `${startOf(s, 'security', 'custom')}Follow our own guide`);
+  assert.deepEqual([choiceOf(shown(s, rule, 'security')), shown(s, rule, 'security').label, shown(s, rule, 'security').text], ['custom', 'Your own rule', 'Follow our own guide']);
+  const later = choose(s, EMPTY, 'git', startOf(s, 'git', 'later'));
+  assert.match(later.set.git, /^later:/);
+  assert.deepEqual([choiceOf(shown(s, later, 'git')), shown(s, later, 'git').label], ['later', 'Later']);
+  assert.match(shown(s, later, 'git').text, /asked again/);
+});
+
+test('panel: a size limit keeps its unit, and the design is a change like the others', (t) => {
+  const s = real(t);
+  const d = choose(s, choose(s, EMPTY, 'size-limit', '320'), 'cycle', shown(s, EMPTY, 'cycle').value === 'light' ? 'strict' : 'light');
+  assert.equal(shown(s, d, 'size-limit').label, '320 lines');
+  assert.equal(countChanges(s, d, NO_LIMITS), 2);
+  assert.deepEqual(Object.keys(changesOf(s, d).set).sort(), ['cycle', 'size-limit']);
+});
+
+test('panel: the tools are searched by name and description, and None is always first', () => {
+  const tool = (value, text) => ({ value: `skill:${value}`, label: value, text, type: 'Skill' });
+  const row = { options: [{ value: 'none', label: 'None', text: '' }, tool('polish', 'Type, colour and layout'), tool('neat', 'Smaller code'), tool('design-kit', '')] };
+  assert.deepEqual(toolsOf(row, '').tools.length, 3);
+  assert.deepEqual(toolsOf(row, 'COLOUR layout').tools.map((o) => o.label), ['polish']);
+  assert.deepEqual([toolsOf(row, 'nothing').none.value, toolsOf(row, 'nothing').tools.length], ['none', 0]);
+  assert.equal(toolsOf(row, '').isLong, false);
+  assert.equal(toolsOf({ options: [row.options[0], ...Array.from({ length: 9 }, (_, i) => tool(`t${i}`, ''))] }, '').isLong, true);
 });

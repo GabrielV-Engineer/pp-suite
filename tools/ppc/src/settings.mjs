@@ -2,16 +2,19 @@
 // setting today, and saves through the functions that own them, so a rule is written once. `/pp-settings` draws what this returns.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { parseDocument } from 'yaml';
 import { AUTONOMY_FILE, cannotHere, choose, MOST, situation, textOf } from './autonomy.mjs';
-import { ConstitutionError, writeConstitution } from './constitution.mjs';
+import { applyChange, decideChange, openChange } from './changes.mjs';
+import { ConstitutionError, CONSTITUTION_FILE, writeConstitution } from './constitution.mjs';
 import { addList, goodList, setOffer, setSmallDebt } from './delegate.mjs';
 import { shareDescriptions } from './floorplan.mjs';
+import { git } from './gitmeasure.mjs';
 import { ciWarning } from './install.mjs';
 import { readInventory } from './inventory.mjs';
-import { decideStandard, decideTool, decideTools, inTurn, LifecycleError, setPace } from './lifecycle.mjs';
+import { decideStandard, decideTool, decideTools, inTurn, LifecycleError, reread, setPace } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
 import { MAP_SETTINGS, readMapSettings, recommendedDescriptions, writeMapSettings } from './mapflow.mjs';
 import { ciHost } from './mutationchoice.mjs';
@@ -21,9 +24,10 @@ import { modeOf, testPolicy } from './policy.mjs';
 import { AREAS, practiceOf } from './practices.mjs';
 import { PROFILES, PROFILE_STANDARDS, valuesOf } from './profiles.mjs';
 import { isOwnSkill } from './skills.mjs';
-import { BY_ID, mayBeNotNeeded, projectFacts, recommend, TRIGGERS, triggerFired } from './standards.mjs';
+import { BY_ID, CUSTOM, mayBeNotNeeded, projectFacts, recommend, TRIGGERS, triggerFired } from './standards.mjs';
 import { ROLES, rolesFor } from './tools.mjs';
 import { validateModel } from './validate.mjs';
+import { behindDesign } from './worktrees.mjs';
 
 const fail = (message, code) => {
   throw Object.assign(new LifecycleError(message), code ? { code } : {});
@@ -31,6 +35,7 @@ const fail = (message, code) => {
 const NOT_NEEDED = 'Not needed, decided in the settings panel';
 const STANDARDS_FILE = '.sddpp/standards.yaml';
 const TOOLS_FILE = '.sddpp/tools.yaml';
+const BLUEPRINT = '.architect/blueprint.yaml';
 
 export const SECTIONS = [
   { id: 'work', title: 'Work' },
@@ -86,7 +91,12 @@ const ON_OFF = (on, off) => [{ value: 'off', label: 'Off', text: off }, { value:
 const YES_NO = (yes, no) => [{ value: 'off', label: 'No', text: no }, { value: 'on', label: 'Yes', text: yes }];
 
 const decidedOf = (item) => (item && item.decision !== 'pending' ? item : null);
-const standardValue = (a) => (!a ? 'undecided' : a.decision === 'adopt' ? a.choice : a.decision);
+/** What a standard may wait for, besides what mutation testing waits for; what has happened already is not offered. */
+const WAITS = { git: ['git_remote', 'ci_config'], ci: ['git_remote', 'ci_config'] };
+const WAITS_ELSE = ['backend_component', 'database_component', 'infra_component', 'git_remote'];
+const sentence = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
+/** One answer as one text: a choice, `custom:<the rule>`, `later:<what it waits for>`, `not_needed` or `undecided`. */
+const standardValue = (a) => (!a ? 'undecided' : a.decision === 'adopt' ? (a.choice === CUSTOM ? `custom:${a.details ?? ''}` : a.choice) : a.decision === 'later' ? `later:${a.trigger}` : a.decision);
 
 /** The words of one answer: a choice, not needed, or what it waits for. */
 function answerWords(id, a) {
@@ -102,12 +112,16 @@ function standardRow(id, section, { list, recommended, bp, facts }) {
   const now = answerWords(id, own);
   const choices = Object.entries(CHOICE_WORDS[id]).map(([value, words]) => ({ value, ...words }));
   if (mayBeNotNeeded(id)) choices.push({ value: 'not_needed', label: 'Not needed', text: own?.decision === 'not_needed' ? own.reason : 'This project does not need it.' });
+  const later = (WAITS[id] ?? WAITS_ELSE).filter((w) => !triggerFired(w, bp, facts) || own?.trigger === w).map((value) => ({ value, label: sentence(TRIGGERS[value]) }));
+  if (later.length) choices.push({ value: 'later', label: 'Later', text: 'You are asked again when something happens.' });
+  choices.push({ value: 'custom', label: 'Your own rule', text: 'Write what Claude has to follow.' });
   const r = recommended[id];
   const late = own?.decision === 'later' && triggerFired(own.trigger, bp, facts);
   const differs = (!own && !BY_ID.get(id).optional) || late || (own && own.choice === 'local' && id === 'ci' && r.choice !== 'local' && r.decision === 'adopt');
   return {
     id, section, kind: 'choice', title: TITLES[id] ?? BY_ID.get(id).title, ...now,
-    options: choices.some((c) => c.value === now.value) ? choices : [now, ...choices],
+    options: choices.some((c) => c.value === now.value.split(':')[0]) ? choices : [now, ...choices],
+    ...(later.length ? { later } : {}),
     source: !own ? null : own.from_profile ? 'profile' : 'you',
     ...(differs && r.decision !== 'later' ? { suggested: { value: standardValue(r), label: answerWords(id, r).label, why: r.why } } : {}),
     ...(late ? { needs: `You left it for when ${TRIGGERS[own.trigger]}, and that has happened.` } : {}),
@@ -119,7 +133,7 @@ function mutationRow({ list, model }) {
   const no = { value: 'no', label: 'No', text: 'Optional. It puts small faults in high-risk slices to see if a test notices.' };
   const words = CHOICE_WORDS.mutation;
   const value = own?.decision === 'adopt' ? own.choice : own?.decision === 'later' ? 'later' : 'no';
-  const options = [no, { value: 'close', ...words.close }, ...(ciHost(model) || value === 'close-ci' ? [{ value: 'close-ci', ...words['close-ci'] }] : []), ...(value === 'later' ? [answerWords('mutation', own)] : [])];
+  const options = [no, { value: 'close', ...words.close }, ...(ciHost(model) || value === 'close-ci' ? [{ value: 'close-ci', ...words['close-ci'] }] : []), { value: 'later', label: 'Later', text: 'You are asked again when another high-risk slice is planned.' }];
   return { id: 'mutation', section: 'tests', kind: 'choice', title: 'Mutation testing', ...options.find((o) => o.value === value), options, source: own ? 'you' : null };
 }
 
@@ -130,17 +144,20 @@ function toolRows(model, standards, inventory) {
   const decided = new Map((model.tools?.data?.tools ?? []).filter(decidedOf).map((e) => [e.role, e]));
   const applies = new Set(rolesFor({ kinds: new Set((bp.components ?? []).map((c) => c.kind)), screens: model.ui?.data?.screens ?? [], standards }).map((r) => r.id));
   const have = [
-    ...[...inventory.skills.filter((s) => !isOwnSkill(s.name)), ...(inventory.builtIn ?? [])].map((s) => ({ value: `skill:${s.name}`, label: s.name, text: 'A skill you have.' })),
-    ...inventory.plugins.map((p) => ({ value: `plugin:${p.name}`, label: `${p.name} (plugin)`, text: 'A plugin you have.' })),
-    ...inventory.mcp.map((m) => ({ value: `mcp:${m.name}:read-only`, label: `${m.name} (MCP, read only)`, text: 'An MCP server you have, used only to read.' })),
+    ...inventory.skills.filter((s) => !isOwnSkill(s.name)).map((s) => ({ value: `skill:${s.name}`, label: s.name, type: 'Skill', text: s.about })),
+    ...(inventory.builtIn ?? []).map((s) => ({ value: `skill:${s.name}`, label: s.name, type: 'Built in', text: 'Comes with Claude Code.' })),
+    ...inventory.plugins.map((p) => ({ value: `plugin:${p.name}`, label: p.name, type: 'Plugin', text: p.about })),
+    ...inventory.mcp.map((m) => ({ value: `mcp:${m.name}:read-only`, label: m.name, type: 'MCP, read only', text: '' })),
   ].filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
   return ROLES.filter((r) => applies.has(r.id) || decided.has(r.id)).map((r) => {
     const own = decided.get(r.id);
-    const about = `${r.for[0].toUpperCase()}${r.for.slice(1)}.`;
+    const about = `${sentence(r.for)}.`;
     const none = { value: 'none', label: 'None', text: about };
     const now = !own ? { value: 'undecided', label: 'None yet', text: about } : own.decision === 'later' ? { value: 'later', label: 'Later', text: about } : own.decision === 'not_needed' ? none : { value: toolValue(own), label: own.tool.name, text: about };
-    const options = [...(now.value === 'none' ? [] : [now]), none, ...have.filter((o) => o.value !== now.value)];
-    return { id: `tool:${r.id}`, section: 'tools', group: 'What this project can use', kind: 'choice', title: r.title, ...now, options, source: own ? 'you' : null };
+    // what is chosen and is not on this computer stays in the list, so that the choice is not lost by looking at it
+    const options = [none, ...(now.value === 'none' || have.some((o) => o.value === now.value) ? [] : [now]), ...have];
+    const known = r.known && !have.some((o) => o.value === `${r.known.kind}:${r.known.name}`) ? { name: r.known.name, type: sentence(r.known.kind), text: r.known.about ?? '', install: r.known.install } : null;
+    return { id: `tool:${r.id}`, section: 'tools', group: 'What this project can use', kind: 'tool', title: r.title, ...now, about, options, ...(known ? { known } : {}), source: own ? 'you' : null };
   });
 }
 
@@ -161,12 +178,45 @@ function workRows(root, model) {
   ];
 }
 
-const designRow = (id, section, title, label, text, chat) => ({ id, section, group: 'Part of the design', kind: 'design', title, value: label, label, text, chat: `/pp-change ${chat}`, source: null });
 export const CYCLES = {
   light: { label: 'Light testing', text: 'The agent writes the tests and the code together, in one go. Faster.' },
   strict: { label: 'Strict testing', text: 'The agent writes the tests first and you approve them. Only then it writes the code. Safer, and it stops more.' },
 };
-const STRICT_CYCLE = '/pp-change use strict testing in this project (default_mode: strict)';
+const NEEDS_TESTS = [
+  { value: 'required', label: 'Yes', text: 'A slice does not close without tests.' },
+  { value: 'optional', label: 'No, but write it down', text: 'A slice may close without tests, and the missing ones are proposed as debt.' },
+  { value: 'none', label: 'No', text: 'A slice may close without tests, and nobody is told.' },
+];
+const SCORES = [0.5, 0.6, 0.7, 0.8, 0.9];
+const LINES = { least: 20, most: 2000 };
+
+/**
+ * The settings that are part of the design: where each is in the blueprint, and how its value is written there. Saving one is a change to
+ * the design like any other (a change request, a new revision), and the person's Save is what accepts it.
+ */
+const DESIGN = {
+  'size-limit': { path: ['budgets', 'max_slice_production_lines'], of: Number },
+  cycle: { path: ['default_mode'], of: (v) => v },
+  'tests-required': { path: ['test_policy'], of: (v) => v },
+  'mutation-score': { path: ['budgets', 'min_mutation_score'], of: (v) => (v === 'none' ? undefined : Number(v)) },
+};
+function designRows(model) {
+  const bp = model.blueprint.data;
+  const own = bp.budgets?.min_mutation_score;
+  const scores = [...new Set([...SCORES, ...(own === undefined ? [] : [own])])].sort((a, b) => a - b);
+  const lines = String(bp.budgets?.max_slice_production_lines);
+  const building = model.slices.find((s) => s.data.status === 'in_progress')?.data.id;
+  const list = situation(model);
+  const locked = building ? `It can change when ${building} closes.` : list && list.state !== 'ended' ? 'It can change when Auto ends, or when you stop it.' : null;
+  const row = (id, section, title, rest) => ({ id, section, group: 'Part of the design', title, design: true, ...(locked ? { locked } : {}), source: null, ...rest });
+  const choice = (id, section, title, options, value) => pick(row(id, section, title, { kind: 'choice', options }), value);
+  return [
+    row('size-limit', 'work', 'Size limit, in lines', { kind: 'text', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
+    choice('cycle', 'tests', 'Cycle', Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })), modeOf(bp)),
+    choice('tests-required', 'tests', 'Tests required', NEEDS_TESTS, testPolicy(bp)),
+    choice('mutation-score', 'tests', 'Minimum mutation score', [{ value: 'none', label: 'None', text: 'No slice is stopped for its mutation score.' }, ...scores.map((n) => ({ value: String(n), label: `${Math.round(n * 1000) / 10}%`, text: 'A slice whose tests notice fewer of the small faults does not close.' }))], own === undefined ? 'none' : String(own)),
+  ];
+}
 
 /** What the panel reads, from the project at `root`. `home` is where the tools of the person are looked for. */
 export function readSettings(root, { home = homedir(), env = process.env } = {}) {
@@ -178,27 +228,23 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
   const list = model.standards?.data?.standards ?? [];
   const recommended = recommend(bp, facts);
   const at = { list, recommended, bp, facts, model };
-  const mode = modeOf(bp);
-  const other = mode === 'light' ? 'strict' : 'light';
   const pace = readPace(root);
   const map = readMapSettings(root);
   const own = AREAS.filter((a) => practiceOf(root, a.id, { env }).from !== 'default').length;
-  const score = bp.budgets?.min_mutation_score;
+  const [size, ...tests] = designRows(model);
   const production = standardRow('production', 'git', at);
   const settings = [
     ...workRows(root, model),
-    designRow('size-limit', 'work', 'Size limit', `${bp.budgets?.max_slice_production_lines} lines`, 'The most code one slice may have, without its tests.', 'the size limit of a slice'),
+    size,
     { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: pace.test ?? '', label: pace.test ?? 'Not set', text: 'Runs before each slice closes.', placeholder: testFromPackage(root) ?? 'npm test', source: null },
     mutationRow(at),
-    { ...designRow('cycle', 'tests', 'Cycle', CYCLES[mode].label, CYCLES[mode].text, `use ${other} testing in this project (default_mode: ${other})`), value: mode, options: Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })) },
-    designRow('tests-required', 'tests', 'Tests required', testPolicy(bp) === 'required' ? 'Yes' : 'No', 'Whether a slice can close without tests.', 'whether tests are required (test_policy)'),
-    designRow('mutation-score', 'tests', 'Minimum mutation score', score === undefined ? 'None' : String(score), 'A slice with a lower score does not close.', 'the minimum mutation score'),
+    ...tests,
     ...['security', 'observability', 'experience', 'code-review'].map((id) => standardRow(id, 'quality', at)),
     standardRow('git', 'git', at),
     standardRow('ci', 'git', at),
     // adopting it takes the project's own commands, so it is set up in the chat, where each one is asked
     { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
-    ...toolRows(model, list, readInventory({ home, root })),
+    ...toolRows(model, list, readInventory({ home, root, about: true })),
     { id: 'practices', section: 'tools', group: 'Yours', kind: 'chat', action: 'Open', title: 'Practices', value: String(own), label: own ? `${own} of yours` : 'The defaults', text: 'How each kind of work is done here.', chat: '/pp-practices', source: null },
     pick({ id: 'map', section: 'tools', group: 'Yours', kind: 'choice', title: 'Map of the code', options: ON_OFF('Each slice that closes redraws it, and your decisions link to it.', 'It is drawn only when asked.'), source: null }, map.html ? 'on' : 'off'),
   ];
@@ -235,7 +281,7 @@ function autoOf(root, model) {
 /** A mark of everything the settings are read from, so that what is saved is what the person saw. */
 function markOf(root, recommended) {
   const hash = createHash('sha256').update(JSON.stringify(recommended));
-  for (const file of [STANDARDS_FILE, PACE_FILE, AUTONOMY_FILE, TOOLS_FILE, MAP_SETTINGS, '.architect/blueprint.yaml']) {
+  for (const file of [STANDARDS_FILE, PACE_FILE, AUTONOMY_FILE, TOOLS_FILE, MAP_SETTINGS, BLUEPRINT]) {
     const path = join(root, file);
     hash.update(`\n${file}\n`).update(existsSync(path) ? readFileSync(path) : '-');
   }
@@ -244,7 +290,7 @@ function markOf(root, recommended) {
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after } }`. */
+/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after }, reread: [slice ids] }`. */
 export function parseChanges(text) {
   let asked;
   try {
@@ -253,11 +299,11 @@ export function parseChanges(text) {
     fail('the changes are not JSON, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
   }
   if (!isObject(asked)) fail('the changes are an object, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
-  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto'].includes(k));
-  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set and auto`);
-  const { profile, all = false, use = [], set = {}, auto } = asked;
+  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto', 'reread'].includes(k));
+  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set, auto and reread`);
+  const { profile, all = false, use = [], set = {}, auto, reread: read = [] } = asked;
   if (profile !== undefined && !Object.hasOwn(PROFILES, profile)) fail(`unknown profile ${profile}; there are ${Object.keys(PROFILES).join(', ')}`);
-  if (typeof all !== 'boolean' || !Array.isArray(use) || !isObject(set)) fail('all is true or false, use is a list, and set is an object');
+  if (typeof all !== 'boolean' || !Array.isArray(use) || !isObject(set) || !Array.isArray(read)) fail('all is true or false, use and reread are lists, and set is an object');
   if (profile === undefined && (all || use.length)) fail('all and use go with a profile');
   const unknown = use.find((id) => !PROFILE_STANDARDS.includes(id));
   if (unknown) fail(`a profile does not set ${unknown}`);
@@ -267,13 +313,36 @@ export function parseChanges(text) {
   if (auto !== undefined && !(isObject(auto) && Array.isArray(auto.slices) && auto.slices.every((s) => typeof s?.id === 'string' && typeof s.text === 'string') && isStop(auto.stop_after))) {
     fail('auto is { "slices": [{ "id", "text" }], "stop_after": a whole number, or null for not stopping }');
   }
-  return { profile, all, use, set, ...(auto ? { auto } : {}) };
+  return { profile, all, use, set, reread: read, ...(auto ? { auto } : {}) };
 }
 
 const COST_MOST = 500;
 function textProblem(id, value) {
+  if (id === 'size-limit') return /^\d+$/.test(value.trim()) && Number(value) >= LINES.least && Number(value) <= LINES.most ? null : `a whole number of lines, from ${LINES.least} to ${LINES.most}`;
   if (id !== 'cost') return commandProblem(value);
   return Number(value) > 0 && Number(value) <= COST_MOST && value.trim() ? null : `a figure in USD above 0, up to ${COST_MOST}`;
+}
+
+const RULE_MOST = 300;
+/** What a value of a setting means, or a refusal: one of its choices, the person's own rule, or what it waits for. */
+function resolve(s, value) {
+  if (s.kind === 'text') {
+    const problem = textProblem(s.id, value);
+    if (problem) fail(`${s.title}: ${problem}`);
+    const text = s.id === 'size-limit' ? String(Number(value)) : value.trim();
+    return { value: text, label: s.unit ? `${text} ${s.unit}` : text, text: s.text };
+  }
+  const has = (x) => BY_ID.has(s.id) && s.options.some((o) => o.value === x);
+  if (has('custom') && /^custom(:|$)/.test(value)) {
+    const rule = value.slice('custom:'.length).trim();
+    if (rule.length < 5 || rule.length > RULE_MOST || /[\r\n]/.test(rule)) fail(`${s.title}: write your own rule in one line, from 5 to ${RULE_MOST} characters`);
+    return { value: `custom:${rule}`, label: 'Your own rule', text: rule };
+  }
+  if (s.later && /^later(:|$)/.test(value)) {
+    const wait = s.later.find((w) => `later:${w.value}` === value) ?? fail(`${s.title}: say what it waits for: ${s.later.map((w) => `later:${w.value}`).join(', ')}`);
+    return { value, label: 'Later', text: `Asked again when ${TRIGGERS[wait.value]}.` };
+  }
+  return s.options.find((o) => o.value === value) ?? fail(`${value || 'nothing'} is not a choice for ${s.title}; there are ${s.options.map((o) => o.value).join(', ')}`);
 }
 
 /** What would be saved and what would be kept, without writing anything: what the review shows, and what `applyChanges` carries out. */
@@ -286,13 +355,9 @@ export function previewChanges(root, asked, options) {
   const relabelled = [];
   for (const [id, value] of Object.entries(asked.set)) {
     const s = row.get(id) ?? fail(`unknown setting ${id}`);
-    if (s.kind === 'design') fail(`${s.title} is part of the design: it changes with ${s.chat}`);
     if (s.kind === 'chat') fail(`${s.title} is set up in the chat: ${s.chat}`);
-    if (s.kind === 'text') {
-      const problem = textProblem(id, value);
-      if (problem) fail(`${s.title}: ${problem}`);
-    }
-    const to = s.kind === 'text' ? { value: value.trim(), label: value.trim(), text: s.text } : s.options.find((o) => o.value === value) ?? fail(`${value || 'nothing'} is not a choice for ${s.title}; there are ${s.options.map((o) => o.value).join(', ')}`);
+    const to = resolve(s, value);
+    if (s.locked && to.value !== s.value) fail(`${s.title} is part of the design. ${s.locked}`);
     if (to.value !== s.value) changes.push({ id, title: s.title, from: s.value, fromLabel: s.label, to: to.value, toLabel: to.label, text: to.text });
   }
   if (asked.profile) {
@@ -306,6 +371,10 @@ export function previewChanges(root, asked, options) {
     }
   }
   const cycle = row.get('cycle');
+  const ofDesign = now.settings.filter((s) => s.design && changes.some((c) => c.id === s.id)).map((s) => s.id);
+  const planned = ofDesign.length ? fitting(root) : [];
+  const odd = asked.reread.find((id) => !planned.some((s) => s.id === id));
+  if (odd) fail(ofDesign.length ? `${odd} is not one of the planned slices that this change leaves behind` : 'reread goes with a change to the design');
   const auto = asked.auto && goodList(root, loadProject(root), asked.auto.slices.map((s) => s.id));
   return {
     seen: now.seen,
@@ -313,10 +382,22 @@ export function previewChanges(root, asked, options) {
     changes,
     kept,
     relabelled,
-    ...(asked.profile === 'strict' && cycle.value === 'light' ? { suggested: { id: 'cycle', title: 'Cycle', label: cycle.label, toLabel: CYCLES.strict.label, text: CYCLES.strict.text, chat: STRICT_CYCLE } } : {}),
+    ...(ofDesign.length ? { design: { changes: ofDesign, planned } } : {}),
+    ...(asked.profile === 'strict' && cycle.value === 'light' && !cycle.locked && asked.set.cycle !== 'strict' ? { suggested: { id: 'cycle', value: 'strict', title: cycle.title, label: cycle.label, toLabel: CYCLES.strict.label, text: CYCLES.strict.text } } : {}),
     ...(auto ? { auto: { slices: auto.map((e) => ({ id: e.data.id, title: e.data.title, text: textOf(e) })), stop_after: asked.auto.stop_after } } : {}),
     warnings: newWarnings(root, changes),
   };
+}
+
+/**
+ * The unfinished slices planned against the design as it is now, which a change leaves one revision behind. One that was behind already is
+ * left out: saying that it fits this change would also sign what changed before.
+ */
+function fitting(root) {
+  const model = loadProject(root);
+  const revision = model.blueprint.data.revision;
+  const next = { ...model, blueprint: { ...model.blueprint, data: { ...model.blueprint.data, revision: revision + 1 } } };
+  return behindDesign(next).here.filter((s) => s.data.blueprint_revision === revision).map((s) => ({ id: s.data.id, title: s.data.title }));
 }
 
 /** The checks that would start to complain about the standards with these changes: today S03, a standard the design says nothing about. */
@@ -328,9 +409,94 @@ function newWarnings(root, changes) {
   const before = new Set(words());
   const list = model.standards?.data?.standards ?? [];
   const today = new Date().toISOString().slice(0, 10);
-  const next = [...changed].filter(([, to]) => !['no', 'not_needed', 'undecided', 'later'].includes(to)).map(([id, choice]) => ({ id, decision: 'adopt', choice, decided_by: 'preview', decided_on: today }));
+  const next = [...changed].filter(([, to]) => !/^(no|not_needed|undecided|later.*)$/.test(to)).map(([id, to]) => ({ id, decision: 'adopt', ...adoptOf(to), decided_by: 'preview', decided_on: today }));
   model.standards = { file: STANDARDS_FILE, data: { standards: [...list.filter((s) => !changed.has(s.id)), ...next] } };
   return words().filter((m) => !before.has(m));
+}
+
+const adoptOf = (value) => (value.startsWith('custom:') ? { choice: CUSTOM, details: value.slice('custom:'.length) } : { choice: value });
+/** The flags of `ppc decide-standard` for a value of the panel. */
+function answerFor(id, value) {
+  if (['no', 'not_needed'].includes(value)) return { notNeeded: true, reason: NOT_NEEDED };
+  if (value.startsWith('later')) return { later: true, trigger: id === 'mutation' ? 'high_risk_slice' : value.slice('later:'.length) };
+  const { choice, details } = adoptOf(value);
+  return { adopt: choice, details };
+}
+
+/** The change to the design, as `/pp-change` would leave it: the request that the person accepts by saving, the new revision, and the slices that they say still fit. */
+function saveDesign(root, plan, fits, by) {
+  const changes = plan.changes.filter((c) => plan.design.changes.includes(c.id));
+  const names = changes.map((c) => c.title.replace(/,.*$/, '').toLowerCase()).join(', ');
+  const { change } = openChange(root, {
+    design: true,
+    budgets: true,
+    title: `Settings: ${names}`,
+    problem: 'A person changed how this project works in the settings panel, and these settings are part of the design.',
+    proposal: changes.map((c) => `- ${c.title.replace(/,.*$/, '')}: ${c.fromLabel} -> ${c.toLabel} (${DESIGN[c.id].path.join('.')})`).join('\n'),
+  });
+  decideChange(root, change, { decision: 'accept', by });
+  const file = join(root, BLUEPRINT);
+  const text = readFileSync(file, 'utf8');
+  const doc = parseDocument(text);
+  for (const c of changes) {
+    const { path, of } = DESIGN[c.id];
+    const value = of(c.to);
+    if (value === undefined) doc.deleteIn(path);
+    else doc.setIn(path, value);
+  }
+  doc.set('revision', doc.get('revision') + 1);
+  writeFileSync(file, doc.toString({ lineWidth: 0, flowCollectionPadding: /\{ /.test(text) }));
+  writeConstitution(root);
+  applyChange(root, change);
+  if (fits.length) reread(root, { ids: fits, by });
+  return { request: change, names };
+}
+
+/** Run `work`, and put the design and the project rules back if it fails: the transaction of a transition covers `.sddpp/` only. */
+function keepingDesign(root, work) {
+  const before = [BLUEPRINT, CONSTITUTION_FILE].map((f) => join(root, f)).map((f) => [f, existsSync(f) ? readFileSync(f) : null]);
+  try {
+    return work();
+  } catch (error) {
+    for (const [file, was] of before) {
+      if (was) writeFileSync(file, was);
+      else rmSync(file, { force: true });
+    }
+    throw error;
+  }
+}
+
+/** The files of the project that git sees changed, by their name from `root`, or null outside git. */
+function changedFiles(root) {
+  try {
+    const inside = git(root, ['rev-parse', '--show-prefix']).trim();
+    return git(root, ['status', '--porcelain', '-z', '-uall', '--no-renames', '--', '.']).split('\0').filter(Boolean).map((l) => l.slice(3 + inside.length));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The commit of a change to the design, which goes apart from the code of a slice (`ppc check-git` reads it, and a slice cannot close over a
+ * design that is not committed). It takes what this save wrote and nothing else: with one of those files changed before, it is the person's.
+ */
+function commitDesign(root, { request, names }, before) {
+  const byHand = `Commit the change to the design on its own before the next slice: docs(design): ${request}, ${names}`;
+  const after = before && changedFiles(root);
+  if (!after || [BLUEPRINT, CONSTITUTION_FILE].some((f) => before.includes(f))) return byHand;
+  const files = after.filter((f) => !before.includes(f));
+  try {
+    git(root, ['add', '--', ...files]);
+    git(root, ['commit', '-q', '-m', `docs(design): ${request}, ${names}`, '--', ...files]);
+    return null;
+  } catch {
+    try {
+      git(root, ['reset', '-q', '--', ...files]);
+    } catch {
+      // what could not be taken out of the index is still only added
+    }
+    return byHand;
+  }
 }
 
 /** HUMAN ONLY: save several settings at once, or none. `seen` is the mark of what the person was looking at. */
@@ -339,7 +505,8 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
   if (!seen) fail('--seen <mark> is required: the mark that ppc settings --json gave, so that what is saved is what was seen');
   const main = paceFolder(root);
   if (main !== root) fail(`the settings are changed in the main folder of the project: ${main}`);
-  const done = inTurn(root, () => {
+  const before = changedFiles(root);
+  const done = keepingDesign(root, () => inTurn(root, () => {
     const plan = previewChanges(root, asked, options);
     if (plan.seen !== seen) fail('a setting changed since you looked. Nothing was saved: look again and save', 'STALE');
     if (plan.auto?.slices.some(({ id, text }) => asked.auto.slices.find((s) => s.id === id).text !== text)) fail('a slice changed since you looked. Nothing was saved: look again and save', 'STALE');
@@ -349,7 +516,7 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
       const values = valuesOf(asked.profile, recommend(loadProject(root).blueprint.data, projectFacts(root)));
       for (const id of [...plan.changes.filter((c) => c.profile).map((c) => c.id), ...plan.relabelled]) decideStandard(root, id, { by, ...flagsOf(values[id]), fromProfile: asked.profile });
     }
-    for (const c of plan.changes.filter((x) => !x.profile && BY_ID.has(x.id))) decideStandard(root, c.id, { by, ...(['no', 'not_needed'].includes(c.to) ? { notNeeded: true, reason: NOT_NEEDED } : { adopt: c.to }) });
+    for (const c of plan.changes.filter((x) => !x.profile && BY_ID.has(x.id))) decideStandard(root, c.id, { by, ...answerFor(c.id, c.to) });
     savePace(root, to, by);
     if (to.has('offer')) setOffer(root, to.get('offer'), { by });
     if (to.has('small-debt')) setSmallDebt(root, to.get('small-debt'), { by });
@@ -360,10 +527,13 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
       else decideTools(root, { by, use: `${role}=${value}` });
     }
     if (to.has('map')) saveMap(root, to.get('map') === 'on');
+    const design = plan.design && saveDesign(root, plan, asked.reread, by);
     if (plan.auto) addList(root, plan.auto.slices.map((s) => s.id), { by, ...(plan.auto.stop_after === null ? { noStop: true } : { stopAfter: plan.auto.stop_after }) });
-    return plan;
-  });
-  return { ...done, seen: readSettings(root, options).seen, left: whatIsLeft(root, done.changes) };
+    return design ? { ...plan, design: { ...plan.design, ...design } } : plan;
+  }));
+  const left = whatIsLeft(root, done.changes);
+  const uncommitted = done.design && commitDesign(root, done.design, before);
+  return { ...done, seen: readSettings(root, options).seen, left: uncommitted ? [uncommitted, ...left] : left };
 }
 
 const flagsOf = (a) => (a.decision === 'not_needed' ? { notNeeded: true, reason: a.reason } : { adopt: a.choice });
@@ -396,7 +566,7 @@ function whatIsLeft(root, changes) {
   const ids = new Set(changes.map((c) => c.id));
   const ci = ciWarning(root);
   if (ci && ['ci', 'git', 'mutation', 'test'].some((id) => ids.has(id))) left.push(ci.replace(/^pp-suite WARNING: /, ''));
-  if (changes.some((c) => c.id === 'mutation' && c.to !== 'no')) left.push('Mutation testing needs its tool: ppc mutation --setup says how.');
+  if (changes.some((c) => (c.id === 'mutation' && c.to.startsWith('close')) || (c.id === 'mutation-score' && c.to !== 'none'))) left.push('Mutation testing needs its tool: ppc mutation --setup says how.');
   if (changes.some((c) => c.id === 'map' && c.to === 'on')) left.push('The map is drawn with ppc map --html, or when the next slice closes.');
   for (const message of newWarningsNow(root, ids)) left.push(message);
   return left;
@@ -428,7 +598,8 @@ export function renderPreview(p, { saved = false } = {}) {
   for (const c of p.changes) out.push(`  ${c.title}: ${c.fromLabel} -> ${c.toLabel}`);
   for (const k of p.kept) out.push(`  Kept, you chose it: ${k.title}, ${k.label}${k.profileValue === k.value ? '' : ` (the profile's is ${k.profileLabel})`}`);
   if (p.auto) out.push(`  Auto, ${p.auto.slices.length} slices${p.auto.stop_after ? `, stopping when ${p.auto.stop_after} wait for you to look` : ', without stopping until the end'}: ${p.auto.slices.map((s) => s.title).join('; ')}`);
-  if (p.suggested) out.push(`  Also suggested: ${p.suggested.toLabel}, with ${p.suggested.chat}`);
+  if (p.design) out.push(`  Part of the design: ${saved ? `${p.design.request}, ` : ''}saved as a change request that the person accepts by saving${p.design.planned.length ? `. Planned before it: ${p.design.planned.map((s) => s.id).join(', ')} ("reread": [ids] says that they still fit)` : ''}`);
+  if (p.suggested) out.push(`  Also suggested: ${p.suggested.toLabel}, with {"set":{"${p.suggested.id}":"${p.suggested.value}"}}`);
   for (const w of p.warnings) out.push(`  Warning: ${w}`);
   for (const l of p.left ?? []) out.push(`  Left: ${l}`);
   return `${out.join('\n')}\n`;
