@@ -21,7 +21,7 @@ test('settings: what belongs to the design is saved as one change request that t
   const now = planOf(p);
   assert.deepEqual([now.default_mode, now.test_policy, now.budgets.max_slice_production_lines, now.budgets.min_mutation_score, now.revision], ['light', 'required', 320, 0.8, before.revision + 1]);
   const request = requestOf(p, saved.design.request);
-  for (const line of [/^status: applied$/m, /^decided_by: Owner$/m, /^raised_by: design$/m, /Size limit: .* lines -> 320 lines/]) assert.match(request, line);
+  for (const line of [/^status: applied$/m, /^decided_by: Owner$/m, /^raised_by: design$/m, /Size limit of a slice: .* lines -> 320 lines/]) assert.match(request, line);
   assert.match(p.git('log', '-1', '--format=%s'), new RegExp(`^docs\\(design\\): ${saved.design.request}, `));
   assert.equal(p.git('status', '--porcelain'), '', 'nothing is left to commit');
   assert.equal(p.run('validate').status, 0);

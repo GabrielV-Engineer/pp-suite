@@ -12,7 +12,7 @@ export function project(t, { remote = false, keep = false } = {}) {
   if (remote) p.git('remote', 'add', 'origin', 'https://github.com/someone/something.git');
   p.git('add', '-A');
   p.git('commit', '-q', '--allow-empty', '-m', 'nothing decided');
-  p.run = (...args) => spawnSync('node', [CLI, ...args], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, HOME: p.dir } });
+  p.run = (...args) => spawnSync('node', [CLI, ...args], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, HOME: p.dir, XDG_CONFIG_HOME: '' } });
   p.ok = (...args) => {
     const r = p.run(...args);
     assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);

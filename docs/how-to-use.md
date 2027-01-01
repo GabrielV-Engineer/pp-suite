@@ -206,6 +206,7 @@ that the design is saved in git.
 
 Choose **Light**, **Basic** or **Strict** to set the rules together. Basic is what pp-suite recommends for your design. What you chose yourself
 stays as it is, unless you say otherwise. Nothing changes until you press *Review and save*, which shows what each value was and what it will be.
+**Areas** has one place for each subject, such as Tests or Security: what it must meet, your own instructions for Claude, and the tool it uses.
 The cycle and the size limit of a slice are there too. They are part of the design, so the review also asks whether the slices already planned still fit.
 If the panel does not open, `ppc settings` prints the same in a terminal.
 

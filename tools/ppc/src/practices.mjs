@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BY_ID } from './standards.mjs';
 
@@ -19,6 +19,7 @@ export const AREAS = [
   { id: 'planning', what: 'how slices are cut, ordered and described', file: 'sdd-pp/practices/planning.md', phases: ['plan'], defaults: ['plan'] },
   { id: 'code', what: 'how production code is written', file: 'sdd-pp/practices/code.md', phases: ['build', 'green', 'refactor'], defaults: ['build', 'green'] },
   { id: 'tests', what: 'which tests, in what style and order', file: 'sdd-pp/practices/tests.md', phases: ['build', 'red', 'refactor'], defaults: ['build', 'red'] },
+  { id: 'data', what: 'how the database is designed, changed and read', file: 'sdd-pp/practices/data.md', phases: ['build', 'green', 'audit'], defaults: [], components: ['database'] },
   { id: 'security', what: 'how security is built and checked', file: 'sdd-pp/practices/security.md', phases: ['build', 'green', 'audit'], defaults: [], components: BY_ID.get('security').components },
   { id: 'observability', what: 'how logs, metrics and errors are done', file: 'sdd-pp/practices/observability.md', phases: ['build', 'green', 'audit'], defaults: [], components: BY_ID.get('observability').components },
   { id: 'frontend', what: 'how screens are designed and built', file: 'architect-pp/extension/design-guide.md', phases: ['design', 'build', 'green'], defaults: ['design'], components: ['frontend'] },
@@ -36,15 +37,29 @@ export function personalDir(env = process.env) {
 
 const readText = (file) => (existsSync(file) ? readFileSync(file, 'utf8').trim() : '');
 
-/** The practice in force for one area. An empty file is not a practice. */
-export function practiceOf(root, id, { env = process.env } = {}) {
-  const area = AREA.get(id);
+/** Where a practice of the area can be written, the one that wins first. */
+export function placesOf(root, id, { env = process.env } = {}) {
   const mine = personalDir(env);
-  const places = [
+  return [
     { from: 'project', file: `${PROJECT_DIR}/${id}.md`, path: join(root, PROJECT_DIR, `${id}.md`) },
     ...(mine ? [{ from: 'personal', file: join(mine, `${id}.md`), path: join(mine, `${id}.md`) }] : []),
   ];
-  for (const { path, ...place } of places) {
+}
+
+/** What is written in each place, '' where nothing is. */
+export const writtenIn = (root, id, options) => Object.fromEntries(placesOf(root, id, options).map(({ from, path }) => [from, readText(path)]));
+
+/** Write a practice in one place, or take it out with an empty text. */
+export function writePractice(root, id, from, text, options) {
+  const { path } = placesOf(root, id, options).find((p) => p.from === from);
+  if (!text.trim()) return rmSync(path, { force: true });
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${text.trim()}\n`);
+}
+
+/** The practice in force for one area. An empty file is not a practice. */
+export function practiceOf(root, id, options) {
+  for (const { path, ...place } of placesOf(root, id, options)) {
     const text = readText(path);
     if (text) return { area: id, ...place, text };
   }

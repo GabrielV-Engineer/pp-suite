@@ -17,7 +17,8 @@ Claude shows the practice in force and how yours would read, and asks where it a
 | **For this project** | It is written to `.sddpp/practices/tests.md`, in git, so it applies to everyone who works here |
 | **For me, in every project** | It is written to `~/.config/pp-suite/practices/tests.md`, on your machine only |
 
-`/pp-practices tests` does the same, and so does writing the file by hand. To go back, delete the file.
+`/pp-practices tests` does the same, and so does writing the file by hand. In `/pp-settings` they are the **Instructions** of each area: you write them there
+and save them with the rest. To go back, delete the file, or leave the text empty in the panel.
 
 ## Which one is followed
 
@@ -29,6 +30,7 @@ because two instructions that disagree would be followed at random. An empty fil
 | `planning` | How slices are cut, ordered and described | `/pp-plan` |
 | `code` | How production code is written | `/pp-build`, `/pp-green`, `/pp-refactor` |
 | `tests` | Which tests, in what style and order | `/pp-build`, `/pp-red`, `/pp-refactor` |
+| `data` | How the database is designed, changed and read | `/pp-build`, `/pp-green` and `/pp-audit`, when the slice touches a `database` component |
 | `security` | How security is built and checked | `/pp-build`, `/pp-green` and `/pp-audit`, when the slice touches a `backend` or `database` component |
 | `observability` | How logs, metrics and errors are done | The same, for `backend` or `infra` components |
 | `frontend` | How screens are designed and built | `/pp-design ui`; also `/pp-build` and `/pp-green` when the slice touches a `frontend` component |
@@ -39,7 +41,7 @@ because two instructions that disagree would be followed at random. An empty fil
 - `ppc practices` lists the areas, which one is in force, and any file whose name is not an area.
 - `ppc practices <area> --default` prints pp-suite's own, to start from it.
 - A slice's card names the practices someone wrote. A project that wrote none sees nothing new.
-- `security` and `observability` have no default strategy: without a practice, the [standard](standards.md) you adopted and the
+- `data`, `security` and `observability` have no default strategy: without a practice, the [standard](standards.md) you adopted and the
   [maturity](maturity.md) checklist apply.
 
 ## What a practice does not change

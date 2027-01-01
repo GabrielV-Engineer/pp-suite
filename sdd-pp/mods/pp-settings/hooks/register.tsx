@@ -3,11 +3,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Data, Draft, Limits, Option, Row, Settings, View, Watch } from '../types'
+import type { Data, Draft, Limits, Option, Place, Row, Settings, View, Watch } from '../types'
 import type { Shown } from './logic.mjs'
 import {
-  asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
-  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, toggle, toolsOf, waiting,
+  areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leadsOf, leaveAuto, limitProblem, limitsChanged,
+  NO_LIMITS, plural, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, TABS, titleOf, toggle, toolsOf, waiting, write, writtenOf,
 } from './logic.mjs'
 
 /** How wide a list is, in characters: the longest choice fits, and every list of a tab ends at the same place. */
@@ -16,11 +16,11 @@ const SELECT = 26
 const ORANGE = '#c6613f'
 const ID = 'pp-settings'
 const TITLE = 'pp-suite settings'
-const VIEW: View = { tab: 'overview', screen: 'main', choosing: null, find: '', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
+const VIEW: View = { tab: 'overview', screen: 'main', area: null, place: 'project', ours: null, choosing: null, find: '', fits: false, editing: null, busy: false, note: null, isBad: false, left: [], preview: null }
 // A chat keeps these values when the panel is updated: change the shape's number whenever a type changes, or the old value breaks the drawing.
-const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-1' })
-const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-3' })
-const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-2' })
+const draft = atom({ plugin: 'pp-settings', key: 'draft' } as const, EMPTY as Draft, { shape: 'settings-draft-2' })
+const view = atom({ plugin: 'pp-settings', key: 'view' } as const, VIEW, { shape: 'settings-view-4' })
+const data = atom({ plugin: 'pp-settings', key: 'data' } as const, { settings: null, problem: null, error: '', limits: NO_LIMITS, windows: [] } as Data, { shape: 'settings-data-3' })
 const watch = atom({ plugin: 'pp-settings', key: 'watch' } as const, { cwd: '', main: null, list: null, lastCost: null } as Watch, { shape: 'settings-watch-1' })
 
 type Ran = { code: number; out: string; err: string }
@@ -82,14 +82,38 @@ async function toChat($: EngineInterface, text: string, before = '') {
 /** Show the field of a setting and give it the keyboard: in a terminal, what a person types next would go to the chat otherwise. */
 async function startEditing($: EngineInterface, id: string) {
   await update($, view, v => ({ ...v, editing: id }))
+  await typeIn($, `field-${id}`)
+}
+async function typeIn($: EngineInterface, key: string) {
   await $.ui.open({ id: ID, title: TITLE, focus: true }).catch(() => null)
-  await $.ui.focus({ requestId: ID, key: `field-${id}` }).catch(() => null)
+  await $.ui.focus({ requestId: ID, key }).catch(() => null)
 }
 
 /** Open the list of tools of a role, with the keyboard in its search where it has one. */
 async function chooseTool($: EngineInterface, id: string, hasSearch: boolean) {
   await update($, view, v => ({ ...v, screen: 'tool' as const, choosing: id, find: '', editing: null, note: null, left: [] }))
   if (hasSearch) await startEditing($, 'find')
+}
+
+/** Open the instructions of an area, in the place whose text is followed: the person's own only when the project has none. */
+async function openInstructions($: EngineInterface, id: string, place: Place) {
+  await update($, view, v => ({ ...v, screen: 'instructions' as const, choosing: id, place, ours: null, editing: null, note: null, left: [] }))
+  await typeIn($, `field-text-${place}`)
+}
+
+/** pp-suite's own instructions for an area, read when somebody asks for them. */
+async function showOurs($: EngineInterface, id: string) {
+  const ran = await ppc($, ['practices', id.slice('instructions:'.length), '--default', '--json'])
+  const text = ran?.code === 0 ? (JSON.parse(ran.out) as { text: string }).text : null
+  await update($, view, v => ({ ...v, ours: text, ...(text === null ? { note: ran?.err || 'ppc could not be run.', isBad: true } : {}) }))
+}
+
+async function openMap($: EngineInterface) {
+  await update($, view, v => ({ ...v, busy: true, note: 'Drawing the map...', isBad: false }))
+  const ran = await ppc($, ['map', '--open', '--page-only'])
+  const isGood = ran?.code === 0
+  const note = !isGood ? ran?.err || 'ppc could not be run.' : ran.out.includes('(opened in the browser)') ? 'The map is open in your browser.' : 'The map is drawn: floorplan/index.html'
+  await update($, view, v => ({ ...v, busy: false, note, isBad: !isGood }))
 }
 
 async function review($: EngineInterface) {
@@ -288,6 +312,10 @@ export const register: Register = on => {
       if (row.kind === 'chat') {
         return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`chat-${row.id}`} onPress={() => toChat($, row.chat ?? '')}>{row.action ?? 'Open'}</Button></Box>
       }
+      if (row.kind === 'instructions') {
+        const place = row.value === 'personal' ? 'personal' as const : 'project' as const
+        return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`write-${row.id}`} onPress={() => openInstructions($, row.id, place)}>{row.value === 'default' ? 'Write yours' : 'Edit'}</Button></Box>
+      }
       if (row.kind === 'tool') {
         return <Box flexDirection="row" gap={1} alignItems="center"><Text>{row.label}</Text><Button key={`choose-${row.id}`} onPress={() => chooseTool($, row.id, toolsOf(row, '').isLong)}>{['none', 'undecided', 'later'].includes(row.value) ? 'Choose' : 'Change'}</Button></Box>
       }
@@ -336,7 +364,7 @@ export const register: Register = on => {
         {pick('leads-auto', 'Auto', leads === 'auto', async () => {
           if (leads === 'auto') return
           await edit(now => startAuto(s, now))()
-          await update($, view, now => ({ ...now, tab: 'work', note: null }))
+          await update($, view, now => ({ ...now, tab: 'work', area: null, note: null }))
         })}
         <Text dimColor>Software Factory</Text>
       </Box>
@@ -426,7 +454,7 @@ export const register: Register = on => {
     if (role) {
       const now = shown(s, d, role.id)
       const { none, tools, total, isLong } = toolsOf(role, v.find)
-      const take = (value: string) => async () => { await edit(x => choose(s, x, role.id, value))(); await go({ screen: 'main', tab: 'tools', choosing: null })() }
+      const take = (value: string) => async () => { await edit(x => choose(s, x, role.id, value))(); await go({ screen: 'main', choosing: null })() }
       const tool = (o: Option) => (
         <Box flexDirection="column">
           <Box flexDirection="row" gap={1} alignItems="center">{pick(`tool-${o.value}`, o.label, o.value === now.value, take(o.value))}{o.type && <Text dimColor>{o.type}</Text>}</Box>
@@ -435,7 +463,7 @@ export const register: Register = on => {
       )
       return (
         <Box flexDirection="column" gap={isCompact ? 0 : 1}>
-          <Box flexDirection="row" justifyContent="space-between" alignItems="center"><Text bold>{role.title}</Text><Button key="tool-back" dimColor onPress={go({ screen: 'main', tab: 'tools', choosing: null })}>Back</Button></Box>
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center"><Text bold>{role.title}</Text><Button key="tool-back" dimColor onPress={go({ screen: 'main', choosing: null })}>Back</Button></Box>
           {!isCompact && <Text dimColor>{role.about}</Text>}
           {isLong && <Input key="field-find" value={v.find} placeholder="Search by name or what it does" submitLabel="search" autoFocus onInput={async text => void (await update($, view, x => ({ ...x, find: text })))} onSubmit={async text => void (await update($, view, x => ({ ...x, find: text })))} />}
           {isLong && v.find.trim() !== '' && <Text dimColor>{tools.length} of {total}</Text>}
@@ -450,6 +478,42 @@ export const register: Register = on => {
               {role.known.install.map(x => <Text>{x}</Text>)}
             </Box>
           )}
+        </Box>
+      )
+    }
+
+    const text = v.screen === 'instructions' ? s.settings.find(x => x.id === v.choosing) : undefined
+    if (text) {
+      const now = shown(s, d, text.id)
+      const written = writtenOf(s, d, text.id, v.place)
+      const put = (next: string) => edit(x => write(s, x, text.id, v.place, next))()
+      const back = go({ screen: 'main', choosing: null, ours: null })
+      const isUnder = v.place === 'personal' && writtenOf(s, d, text.id, 'project').trim() !== ''
+      return (
+        <Box flexDirection="column" gap={isCompact ? 0 : 1}>
+          <Box flexDirection="row" gap={1} alignItems="center"><Button key="text-back" onPress={back}>{`‹ ${titleOf(s, text.section)}`}</Button><Text bold>{text.title}</Text></Box>
+          {!isCompact && <Text dimColor>{text.text} Say it as you would to somebody new on the team. {text.hasDefault ? "Claude follows it instead of pp-suite's." : 'pp-suite has none of its own here.'}</Text>}
+          <Box flexDirection="column">
+            <Box flexDirection="row" gap={1} flexWrap="wrap" alignItems="center"><Text bold={!isCompact}>For</Text>{pick('place-project', 'This project', v.place === 'project', () => openInstructions($, text.id, 'project'))}{pick('place-personal', 'Me, in every project', v.place === 'personal', () => openInstructions($, text.id, 'personal'))}</Box>
+            {!isCompact && <Text dimColor>{v.place === 'project' ? 'In git, for everyone who works here.' : 'On this computer only.'}</Text>}
+            {isUnder && <Text color="warning">This project has its own, and those are the ones followed here.</Text>}
+          </Box>
+          {isFixed ? <Text>{written || 'Nothing written.'}</Text> : (
+            <Input key={`field-text-${v.place}`} value={written} placeholder={`such as: ${text.placeholder ?? ''}`} rows={isCompact ? 4 : 10} submitLabel="keep" autoFocus
+              onInput={async next => void (await put(next))} onSubmit={async next => { await put(next); await back() }} />
+          )}
+          {!isCompact && <Text dimColor>It cannot change whether tests are required, the cycle or what you approve.</Text>}
+          <Box flexDirection="row" justifyContent="space-between" alignItems="center" flexWrap="wrap">
+            <Box flexDirection="row" gap={1}>
+              {text.hasDefault && <Button key="ours" dimColor onPress={() => (v.ours === null ? showOurs($, text.id) : go({ ours: null })())}>{v.ours === null ? "See pp-suite's" : "Hide pp-suite's"}</Button>}
+              {!isFixed && written.trim() !== '' && <Button key="text-clear" dimColor onPress={() => put('')}>Take mine out</Button>}
+            </Box>
+            {now.changed ? onward('text-done', 'Keep', back) : null}
+          </Box>
+          {v.ours !== null && heading("pp-suite's")}
+          {v.ours !== null && <Text>{v.ours}</Text>}
+          {v.ours !== null && !isFixed && written.trim() === '' && <Button key="text-start" onPress={async () => { await put(v.ours ?? ''); await go({ ours: null })() }}>Start from it</Button>}
+          {notes}
         </Box>
       )
     }
@@ -497,17 +561,27 @@ export const register: Register = on => {
     }
 
     const tabs = (
-      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => t.id === v.tab ? chosen(`tab-${t.id}`, t.title, go({ tab: t.id })) : <Button key={`tab-${t.id}`} dimColor onPress={go({ tab: t.id })}>{t.title}</Button>)}</Box>
+      <Box flexDirection="row" gap={1} flexWrap="wrap">{TABS.map(t => t.id === v.tab ? chosen(`tab-${t.id}`, t.title, go({ tab: t.id, area: null })) : <Button key={`tab-${t.id}`} dimColor onPress={go({ tab: t.id, area: null })}>{t.title}</Button>)}</Box>
     )
     const overview = [
       profiles, who,
       ...(s.needs.length && !isCompact ? [heading('Needs you')] : []),
-      ...s.needs.map(x => line(<Text>{isCompact ? `Needs you: ${x.title}` : x.title}</Text>, <Button key={`open-${x.id}`} onPress={go({ tab: x.section })}>Open</Button>, <Text dimColor>{x.text}</Text>)),
+      ...s.needs.map(x => line(<Text>{isCompact ? `Needs you: ${x.title}` : x.title}</Text>, <Button key={`open-${x.id}`} onPress={go(x.section === 'work' ? { tab: 'work', area: null } : { tab: 'areas', area: x.section })}>Open</Button>, <Text dimColor>{x.text}</Text>)),
       ...(isCompact ? [] : [heading('Now')]),
       <Box flexDirection="column">{summary(s, d).map(x => line(<Text dimColor={!isCompact}>{x.title}</Text>, <Text>{x.label}</Text>))}</Box>,
     ]
-    const body = v.tab === 'overview' ? overview : v.tab === 'work' ? [who, ...auto, ...rows('work')]
-      : v.tab === 'tools' && !isCompact ? [<Text dimColor>You choose every tool. None is required, and pp-suite never installs one.</Text>, ...rows('tools')] : rows(v.tab)
+    const { used, rest } = areasOf(s)
+    const openArea = (id: string) => go({ area: id })
+    const areaRow = (x: { id: string; title: string }) => line(<Text bold>{x.title}</Text>, <Button key={`area-${x.id}`} onPress={openArea(x.id)}>Open</Button>, <Text dimColor>{areaLine(s, d, x.id)}</Text>)
+    const areas = isCompact
+      ? [<Box flexDirection="row" gap={1} flexWrap="wrap">{[...used, ...rest].map(x => <Button key={`area-${x.id}`} dimColor={!x.used} onPress={openArea(x.id)}>{x.title}</Button>)}</Box>]
+      : [<Text dimColor>What each subject must meet, how Claude does it and what it uses.</Text>, ...used.map(areaRow), ...(rest.length ? [heading('Not in this design yet'), ...rest.map(areaRow)] : [])]
+    const area = (id: string) => [
+      <Box flexDirection="row" gap={1} alignItems="center"><Button key="areas-back" onPress={go({ area: null })}>‹ Areas</Button><Text bold>{titleOf(s, id)}</Text></Box>,
+      ...rows(id),
+    ]
+    const map = s.settings.find(x => x.id === 'map')?.value === 'on' ? [<Box flexDirection="row"><Button key="open-map" onPress={() => openMap($)}>Open the map</Button></Box>] : []
+    const body = v.tab === 'overview' ? overview : v.tab === 'work' ? [who, ...auto, ...rows('work'), ...map] : v.area ? area(v.area) : areas
     return (
       <Box flexDirection="column" gap={isCompact ? 0 : 1}>
         {tabs}
