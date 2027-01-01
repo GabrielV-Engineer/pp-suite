@@ -94,7 +94,8 @@ test('ask --mutation: one question with the reason, how much it is and how long,
 test('ask --mutation: says why when it cannot be offered', (t) => {
   const ask = (r) => () => askFor(loadProject(r.dir), 'SL-001', { mutation: true });
   assert.throws(ask(building(t, { stryker: false })), /Stryker/);
-  assert.throws(ask(building(t, { file: 'src/charge.py' })), /JavaScript|TypeScript/);
+  assert.throws(ask(building(t, { file: 'src/charge.py' })), /Cosmic Ray/);
+  assert.throws(ask(building(t, { file: 'src/charge.lua' })), /no committed file in a language ppc can measure \(JavaScript, TypeScript, .*Ruby\)/);
   assert.equal(askFor(loadProject(planned(t).dir), 'SL-001', { mutation: true }), null, 'nothing is built yet');
 });
 

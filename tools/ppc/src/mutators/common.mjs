@@ -42,6 +42,9 @@ export function findUp(dir, name) {
   }
 }
 
+/** Whether Bazel builds this folder: the tools do not know it, so it goes as the command that runs the tests. */
+export const onBazel = (dir) => ['MODULE.bazel', 'WORKSPACE', 'WORKSPACE.bazel'].some((f) => findUp(dir, f));
+
 export const read = (file) => {
   try {
     return readFileSync(file, 'utf8');

@@ -161,7 +161,7 @@ What is slow runs in CI, or is proposed only for a slice marked as high risk. Th
 | 15 | Mark a slice as high risk when it is planned, with the reason: money, permissions, personal data, deleting data or calculations that matter. The person approves it with the slice, with no extra question, and strict is recommended there | Planning | **Built** (tests): the field `risk` of a slice. Not seen in a session |
 | 16 | Propose mutation testing at the close, in one question with the reason and how long it takes. It never blocks, unless the project sets `min_mutation_score`. The gaps are told in plain words ("no test notices a double charge") | The slice is high risk, light or strict | **Built** (tests), for JavaScript and TypeScript with Stryker in the project: `ppc ask <slice> --mutation`. For the rest it says that it is not known. Tried on 2026-12-31 with the real Stryker 10.3 from the plan of a slice to its close, by commands. Not seen in a session |
 | 17 | Whether a project measures its tests is asked once, turned on or off with `ppc ask mutation`, set up by Claude Code from `ppc mutation --setup`, proved by `ppc mutation --check`, and repeated by the CI when a high-risk slice closes. A command the project registers, and a reader of the common format (mutation-testing-elements) ([mutation testing](docs/mutation-testing.md)) | A high-risk slice is planned | **Built** (tests; the steps of the workflow were run by hand in a clean clone). Not seen on GitHub nor in a session |
-| 18 | Mutation in 12 languages, below | Optional | JavaScript, TypeScript, C#, C/C++, Go, Java and Kotlin **built**; five planned |
+| 18 | Mutation in 12 languages, below | Optional | **Built** (tests, and each tool tried on a small project, 2026-12-31). Not tried: Android, plain C, Xcode, the paid use of mutant, and the workflow on GitHub |
 
 **Rules for all of them.** Only what is new in the slice counts; what was there before is recorded once. A scanner that is missing or fails gives "not known", never "all well".
 Broken tests and secrets stop the work; the rest is proposed. The tools of rows 12 to 14, 19 and 20 are built from documentation and emulators, and say "not tried with a real account" until somebody uses one.
@@ -171,13 +171,13 @@ Broken tests and secrets stop the work; the rest is proposed. The tools of rows 
 | JavaScript, TypeScript | Stryker | Built |
 | C# | Stryker.NET | Built; the common format |
 | C/C++ (counted as one) | Mull | Built, through a command of the project: each one is compiled in its own way |
-| Python | Cosmic Ray | A converter by the community; not tried |
-| PHP | Infection | Integrates with Stryker's dashboard; the file it writes is to be checked |
-| Rust | cargo-mutants | Its own JSON, to convert |
+| Python | Cosmic Ray | Built; what it prints, converted. It writes in the files themselves, so `ppc` keeps a copy |
+| PHP | Infection | Built; its own JSON, converted |
+| Rust | cargo-mutants | Built; its own JSON, converted |
 | Go | Gremlins | Built; its own JSON, converted |
-| Swift | Muter | Its own JSON, to convert |
+| Swift | Muter | Built; its own JSON, converted. Tried on Linux, not on macOS |
 | Java, Kotlin | PIT | Built, with Maven and Gradle; its XML, converted. Android was read and not tried |
-| Ruby | mutant | Format and licence to be checked |
+| Ruby | mutant | Built; its own JSON, converted. Free for open source only, and the question says its price |
 
 **Measured:** the suites of one real project take 50 s (Python) and 11 s (interface), without its slow tests. Gitleaks takes 3.5 s for the 407 commits of pp-suite, and a push looks only at the new ones. **Not measured:** OSV-Scanner on a large project.
 

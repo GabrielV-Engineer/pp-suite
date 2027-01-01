@@ -38,6 +38,11 @@ installs the tool, at the version that was tried, the configuration to write, an
 | C# | [Stryker.NET](https://stryker-mutator.io) 5.2 (Apache-2.0) | The real tool, 2026-12-31, on .NET 10: with a solution and without one |
 | Go | [Gremlins](https://gremlins.dev) 0.10.2 (Apache-2.0) | The real tool, 2026-12-31 |
 | Java, Kotlin | [PIT](https://pitest.org) 1.31 (Apache-2.0) | The real tool, 2026-12-31: Maven and Gradle 9 (Kotlin and Groovy build files), with one module and with two. Android was read and **not tried** |
+| Python | [Cosmic Ray](https://github.com/sixty-north/cosmic-ray) 8.10 (MIT) | The real tool, 2026-12-31: pytest, and `bazel test` |
+| Rust | [cargo-mutants](https://mutants.rs) 27.1 (MIT) | The real tool, 2026-12-31: a package, and a workspace of two |
+| PHP | [Infection](https://infection.github.io) 0.35 (BSD-3-Clause) | The real tool, 2026-12-31: PHP 8.4 with PHPUnit and pcov |
+| Ruby | [mutant](https://github.com/mbj/mutant) 0.17 (its own licence) | The real tool, 2026-12-31, in its mode for open source: Ruby 3.4 with RSpec. **For commercial use it is paid**: 30 USD a month or 250 a year for each developer, read that day |
+| Swift | [Muter](https://github.com/muter-mutation-testing/muter) (MIT) | The real tool, 2026-12-31: a Swift package on Linux with Swift 6.2, with a commit made after version 17. **Not tried** on macOS or with Xcode |
 | C, C++ | [Mull](https://github.com/mull-project/mull) 0.41 (Apache-2.0) | The real tool, 2026-12-31: C++ with CMake and Clang 18, through [a command of your own](#a-command-of-your-own) |
 
 Each file is measured in the package or module it belongs to: the nearest folder with a configuration of Stryker, a solution of .NET, a `go.mod`, a
@@ -49,6 +54,17 @@ Each file is measured in the package or module it belongs to: the nearest folder
 - **Java and Kotlin.** The plugin of Gradle takes no options from the command line, so the block that `--setup` gives reads two properties `ppc`
   passes. A module with no tests of its own is not known, even if the tests of another one reach it. In Kotlin, what the compiler adds to data
   classes and properties is not judged; PIT works on the compiled code, so it may still show a fault that is not in the source.
+- **Python.** Cosmic Ray writes each fault into the file, so do not edit those files meanwhile ([your files](#your-files)). It runs the whole
+  test command for every fault, and tries many for each operation: a command that runs only the tests of that code is much faster.
+- **Rust.** Each fault compiles the project again.
+- **PHP.** It needs pcov or Xdebug, which say what each test runs.
+- **Ruby.** Which of its two uses a project makes, open source or commercial, is a person's to say: `--setup` leaves it blank. It runs only the
+  tests that name the class they are of, unless SimpleCov records what each one runs.
+- **Swift.** Version 17 of Muter builds only on macOS; for Linux, `--setup` gives a commit made after it. Muter works beside the project, in
+  `<project>_mutated`, so that folder must allow it; `ppc` takes away what it leaves there.
+- **Bazel.** None of these tools knows it. In JavaScript, TypeScript and Python the tool runs `bazel test` as its command, which `--setup` writes.
+  With Stryker that command needs `--test_env=__STRYKER_ACTIVE_MUTANT__`: without it, Bazel repeats the first result and no fault is ever noticed.
+  For other languages, register a command.
 - **C and C++.** They need a build with Mull's plugin, which `ppc` cannot work out. `--setup` gives a script for CMake, to adapt and register. As any
   registered command, it then measures the whole project, so in a mix of languages it has to take care of the others too.
 

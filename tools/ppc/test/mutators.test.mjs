@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { MUTATORS, measureFiles } from '../src/mutators/index.mjs';
+import { fromCargo } from '../src/mutators/cargomutants.mjs';
+import { configFor, fromCosmicRay } from '../src/mutators/cosmicray.mjs';
 import { commonFolder, fromGremlins } from '../src/mutators/gremlins.mjs';
+import { fromInfection } from '../src/mutators/infection.mjs';
+import { fromMutant } from '../src/mutators/mutant.mjs';
 import { classesOf, fromPit } from '../src/mutators/pit.mjs';
 import { keeping, putBack } from '../src/mutators/keep.mjs';
 import { runMutation, sliceProductionFiles, strykerRunner } from '../src/mutation.mjs';
@@ -24,6 +28,11 @@ const CASES = {
   gremlins: { file: 'price/price.go', project: { 'go.mod': 'module x\n' } },
   pit: { file: 'src/main/java/shop/Price.java', project: { 'pom.xml': '<project/>' } },
   mull: { file: 'src/price.c' },
+  'cosmic-ray': { file: 'shop/price.py' },
+  'cargo-mutants': { file: 'src/price.rs', project: { 'Cargo.toml': '[package]\n' } },
+  infection: { file: 'src/Price.php', project: { 'composer.json': '{}' } },
+  muter: { file: 'Sources/Shop/Price.swift', project: { 'Package.swift': '' } },
+  mutant: { file: 'lib/price.rb', project: { Gemfile: '' } },
 };
 test('every tool says its name, licence, languages and how to install it, and has a case here', () => {
   assert.deepEqual(MUTATORS.map((m) => m.id).sort(), Object.keys(CASES).sort());
@@ -43,6 +52,8 @@ test('every tool, when it is not there, says so by name: it never gives a score'
     put(dir, { [file]: 'x\n', ...project });
     const env = process.env.PATH;
     process.env.PATH = `${dir}/bin`;
+    const { HOME } = process.env;
+    process.env.HOME = dir; // some look in the folders of the person too
     put(dir, { 'bin/git': `#!/bin/sh\nPATH='${env}' exec git "$@"\n` });
     chmodSync(join(dir, 'bin/git'), 0o755);
     try {
@@ -53,6 +64,7 @@ test('every tool, when it is not there, says so by name: it never gives a score'
       assert.match(out.unknown[0].why, new RegExp(m.name.replace(/[.+]/g, '\\$&')));
     } finally {
       process.env.PATH = env;
+      process.env.HOME = HOME;
     }
   }
 });
@@ -202,6 +214,15 @@ test('Stryker: named in package.json and not installed says to install, and does
   const out = runMutation(dir, ['src/a.js']);
   assert.equal(out.score, null);
   assert.match(out.unknown[0].why, /not installed/);
+});
+
+test('with Bazel, the tests go through it, and Stryker gets its variable to them', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'MODULE.bazel': '', 'package.json': '{"devDependencies":{"vitest":"4"}}', 'pyproject.toml': '' });
+  const setup = (id) => MUTATORS.find((m) => m.id === id).setup(dir, { root: dir, place: '', files: [] }).write[0].content;
+  assert.match(setup('stryker'), /"command": "bazel test --test_env=__STRYKER_ACTIVE_MUTANT__ </);
+  assert.equal(JSON.parse(setup('stryker')).inPlace, true);
+  assert.match(setup('cosmic-ray'), /test-command = "bazel test </);
 });
 
 test('Stryker: a report of an earlier run is never read', (t) => {
@@ -354,6 +375,110 @@ test('C and C++ go through the command of the project, and the setup gives a scr
   const { write, notes } = mull.setup();
   assert.match(write[0].content, /PP_MUTATION_FILES[\s\S]*PP_MUTATION_REPORT/);
   assert.match(notes.join('\n'), /bash scripts\/mutation\.sh/);
+});
+
+// ── Cosmic Ray, cargo-mutants, Infection, Muter ─────────────────
+/** What Cosmic Ray 8.10 printed of a real project, cut down. */
+const cosmic = (operator, line, outcome, diff, over = {}) => JSON.stringify([{ job_id: 'x', mutations: [{ module_path: 'price.py', operator_name: operator, occurrence: 0, start_pos: [line, 14], end_pos: [line, 15], operator_args: {}, definition_name: 'total' }] }, { worker_outcome: 'normal', output: '1 passed', test_outcome: outcome, diff: `--- mutation diff ---\n--- a/price.py\n+++ b/price.py\n@@ -1,5 +1,5 @@\n def total(amount):\n${diff}`, ...over }]);
+const DUMP = [cosmic('core/ReplaceComparisonOperator_Gt_GtE', 2, 'survived', '-    if amount > 100:\n+    if amount >= 100:'), cosmic('core/NumberReplacer', 3, 'killed', '-  a\n+  b'), cosmic('core/NumberReplacer', 3, 'killed', '-  a\n+  b', { output: 'timeout' }), cosmic('core/NumberReplacer', 3, 'incompetent', '-  a\n+  b'), cosmic('core/NumberReplacer', 3, 'survived', '', { worker_outcome: 'exception' }), cosmic('core/NumberReplacer', 3, 'survived', '', { worker_outcome: 'skipped' })].join('\n');
+test('Cosmic Ray: what it prints in the common format, and one that did not finish is not judged', () => {
+  const { mutants } = fromCosmicRay(`${DUMP}\n`).files['price.py'];
+  assert.deepEqual(mutants.map((m) => m.status), ['Survived', 'Killed', 'Timeout', 'CompileError', 'RuntimeError', 'Ignored']);
+  assert.deepEqual([mutants[0].location.start.line, mutants[0].mutatorName, mutants[0].replacement], [2, 'ReplaceComparisonOperator_Gt_GtE', 'if amount >= 100:']);
+});
+
+test('Cosmic Ray: the configuration of the project goes with the files of the run in place of its own', () => {
+  const own = '[cosmic-ray]\nmodule-path = [\n  "all",\n  "of-it",\n]\ntimeout = 60.0\ntest-command = "pytest"\n\n[cosmic-ray.distributor]\nname = "local"\n';
+  assert.equal(configFor(own, ['a.py', 'b/c.py']), '[cosmic-ray]\nmodule-path = ["a.py","b/c.py"]\n\ntimeout = 60.0\ntest-command = "pytest"\n\n[cosmic-ray.distributor]\nname = "local"\n');
+  assert.match(configFor('[cosmic-ray]\nmodule-path = "all"\n', ['a.py']), /^\[cosmic-ray\]\nmodule-path = \["a\.py"\]\n\s*$/);
+  assert.throws(() => configFor('x = 1\n', ['a.py']), /no \[cosmic-ray\] part/);
+});
+
+test('Cosmic Ray: it looks at the tests first, uses the environment of the project and leaves no compiled code behind', (t) => {
+  const { dir } = repo(t);
+  const program = `#!${process.execPath}\nconst fs = require('fs');\nconst [step, config] = process.argv.slice(2);\nfs.appendFileSync(${JSON.stringify(join(dir, 'calls.jsonl'))}, JSON.stringify({ step, cwd: process.cwd(), env: [process.env.PYTHONDONTWRITEBYTECODE, process.env.PATH.split(':')[0]] }) + '\\n');\nif (step === 'baseline' && fs.existsSync('broken')) { console.log('1 failed'); process.exit(1); }\nif (step === 'dump') console.log(${JSON.stringify(DUMP)});\n`;
+  put(dir, { 'api/pyproject.toml': '', 'api/cosmic-ray.toml': '[cosmic-ray]\n', 'api/price.py': 'x', 'api/.venv/bin/cosmic-ray': program });
+  chmodSync(join(dir, 'api/.venv/bin/cosmic-ray'), 0o755);
+  const out = runMutation(dir, ['api/price.py']);
+  assert.deepEqual([out.killed, out.timeout, out.survived], [1, 1, 1], JSON.stringify(out.unknown));
+  assert.deepEqual(calls(dir).map((c) => c.step), ['baseline', 'init', 'exec', 'dump']);
+  assert.equal(calls(dir)[0].env[0], '1');
+  assert.match(calls(dir)[0].env[1], /api\/\.venv\/bin$/);
+  put(dir, { 'api/broken': '' });
+  assert.match(runMutation(dir, ['api/price.py']).unknown[0].why, /already fail[\s\S]*1 failed/);
+});
+
+/** What cargo-mutants 27.1 wrote of a real project, cut down. */
+const cargo = (summary, line, name, genre = 'BinaryOperator') => ({ scenario: { Mutant: { name: `src/lib.rs:${line}:15: ${name}`, package: 'shop', file: 'src/lib.rs', span: { start: { line, column: 15 }, end: { line, column: 16 } }, replacement: '>=', genre } }, summary });
+test('cargo-mutants: its outcomes in the common format, and nothing when the tests already fail', () => {
+  const { files } = fromCargo({ outcomes: [{ scenario: 'Baseline', summary: 'Success' }, cargo('MissedMutant', 4, 'replace > with >= in total'), cargo('CaughtMutant', 5, 'replace - with + in total'), cargo('Unviable', 5, 'x'), cargo('Timeout', 5, 'x'), cargo('Failure', 5, 'x')] });
+  assert.deepEqual(files['src/lib.rs'].mutants.map((m) => m.status), ['Survived', 'Killed', 'CompileError', 'Timeout', 'RuntimeError']);
+  assert.deepEqual([files['src/lib.rs'].mutants[0].replacement, files['src/lib.rs'].mutants[0].location.start.line], ['replace > with >= in total', 4]);
+  assert.throws(() => fromCargo({ outcomes: [{ scenario: 'Baseline', summary: 'Failure' }] }), /already fail/);
+});
+
+test('cargo-mutants: the files of a workspace run from its top, and its report names them from there', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'rust/Cargo.toml': '[workspace]\nmembers = ["crates/*"]\n', 'rust/crates/shop/Cargo.toml': '[package]\n', 'rust/crates/shop/src/lib.rs': 'x', 'bin/cargo-mutants': '' });
+  const one = cargo('CaughtMutant', 5, 'x');
+  one.scenario.Mutant.file = 'crates/shop/src/lib.rs';
+  const body = `fs.mkdirSync(after('--output') + '/mutants.out'); fs.writeFileSync(after('--output') + '/mutants.out/outcomes.json', ${JSON.stringify(JSON.stringify({ outcomes: [{ scenario: 'Baseline', summary: 'Success' }, one] }))}); process.exit(2);`;
+  const out = withProgram(dir, 'cargo', body, () => runMutation(dir, ['rust/crates/shop/src/lib.rs']));
+  assert.equal(out.score, 1, JSON.stringify(out.unknown));
+  assert.match(calls(dir)[0].cwd, /\/rust$/);
+  assert.ok(calls(dir)[0].args.includes('crates/shop/src/lib.rs'));
+});
+
+/** What Infection 0.35 wrote of a real project, cut down. */
+const infected = (line, before, after) => ({ id: 'x', mutator: { mutatorName: 'GreaterThan', originalSourceCode: `<?php\n${before}\n`, mutatedSourceCode: `<?php\n${after}\n`, originalFilePath: '/w/src/Price.php', originalStartLine: line } });
+test('Infection: its lists in the common format, with the line that changes', () => {
+  const { files } = fromInfection({ stats: {}, escaped: [infected(8, 'if ($amount > 100) {', 'if ($amount >= 100) {')], uncovered: [infected(9, 'a', 'b')], killed: [infected(9, 'a', 'b')], timeouted: [], ignored: [infected(9, 'a', 'b')] });
+  assert.deepEqual(files['/w/src/Price.php'].mutants.map((m) => [m.status, m.location.start.line, m.replacement]), [['Survived', 8, 'if ($amount >= 100) {'], ['Killed', 9, 'b'], ['NoCoverage', 9, 'b'], ['Ignored', 9, 'b']]);
+  assert.throws(() => fromInfection({}), /no stats/);
+});
+
+/** What Muter wrote of a real project, cut down. */
+const mutered = (outcome, line, description) => ({ testSuiteOutcome: outcome, mutationSnapshot: { before: '>', after: '>=', description }, mutationPoint: { mutationOperatorId: 'ConditionalBoundaryReplacement', filePath: '/p/shop_mutated/Sources/Shop/Price.swift', position: { line, column: 15 } } });
+test('Muter: its report names the files of its copy, and what it leaves beside the project is taken away', (t) => {
+  const { dir } = repo(t);
+  const file = 'app/Sources/Shop/Price.swift';
+  put(dir, { 'app/muter.conf.yml': '', 'app/Package.swift': '', [file]: 'x', 'app_muter_logs/mine.log': 'kept' });
+  const data = JSON.stringify({ fileReports: [{ fileName: 'Price.swift', appliedOperators: [mutered('passed', 2, 'changed > to >='), mutered('failed', 3, 'x'), mutered('buildError', 3, 'x')] }] });
+  const out = withProgram(dir, 'muter', `fs.mkdirSync('../app_mutated'); fs.writeFileSync(after('--output'), ${JSON.stringify(data)});`, () => runMutation(dir, [file]));
+  assert.deepEqual(out.survivors, [{ file, line: 2, mutator: 'ConditionalBoundaryReplacement', replacement: 'changed > to >=' }], JSON.stringify(out.unknown));
+  assert.equal(out.killed, 1);
+  assert.equal(existsSync(join(dir, 'app_mutated')), false);
+  assert.ok(existsSync(join(dir, 'app_muter_logs/mine.log')), 'one that was there before is not touched');
+});
+
+test('Infection and Muter: named and not set up is said, with what is missing', (t) => {
+  const { dir } = repo(t);
+  put(dir, { 'composer.json': '{"require-dev":{"infection/infection":"*"}}', 'src/A.php': 'x', 'Package.swift': '', 'Sources/A.swift': 'x' });
+  assert.match(withProgram(dir, 'php', '', () => runMutation(dir, ['src/A.php'])).unknown[0].why, /composer install/);
+  assert.match(withProgram(dir, 'muter', '', () => runMutation(dir, ['Sources/A.swift'])).unknown[0].why, /muter\.conf\.yml/);
+});
+
+/** What mutant 0.17.1 kept of a real project, cut down. */
+const session = (results, tests = ['rspec:0']) => ({ subject_results: [{ identification: 'Shop::Price.total:/w/lib/price.rb:3', expression_syntax: 'Shop::Price.total', source_path: '/w/lib/price.rb', tests, coverage_results: results.map(([mutation_type, over, mutation_diff = null]) => ({ mutation_result: { mutation_type, mutation_diff }, criteria_result: { test_result: false, timeout: false, process_abort: false, ...over } })) }] });
+const RUBY = 'module Shop\n  class Price\n    def self.total(amount)\n      # a comment\n      return amount - (amount / 10) if amount > 100\n\n      amount\n    end\n';
+const BOUNDARY = '@@ -1,6 +1,6 @@\n def self.total(amount)\n-  if amount > 100\n+  if amount > 101\n     return amount - (amount / 10)\n   end\n';
+test('mutant: the line is the one of the file, and not of the method as it writes it again', () => {
+  const { mutants } = fromMutant(session([['neutral', { test_result: true }], ['evil', {}, BOUNDARY], ['evil', { test_result: true }], ['evil', { timeout: true }]]), () => RUBY).files['/w/lib/price.rb'];
+  assert.deepEqual(mutants.map((m) => m.status), ['Survived', 'Killed', 'Timeout']);
+  assert.deepEqual([mutants[0].location.start.line, mutants[0].replacement], [5, 'if amount > 100 -> if amount > 101']);
+  assert.equal(fromMutant(session([['evil', {}]], []), () => RUBY).files['/w/lib/price.rb'].mutants[0].status, 'NoCoverage');
+});
+
+test('mutant: when the tests fail with the code as it is, every fault looks noticed, so nothing is known', () => {
+  assert.throws(() => fromMutant(session([['evil', { test_result: true }], ['neutral', { test_result: false }]])), /already fail/);
+});
+
+test('mutant: its price is said in the question and the setup, and which use is made of it is left to a person', (t) => {
+  const { dir } = repo(t);
+  put(dir, { Gemfile: "gem 'rspec'\n" });
+  const tool = MUTATORS.find((m) => m.id === 'mutant');
+  assert.match(tool.paid, /30 USD a month/);
+  assert.match(tool.setup(dir, {}).write[0].content, /^usage: <.*ask the person/);
 });
 
 test('sliceProductionFiles: with a command of the project, code in any language counts', (t) => {

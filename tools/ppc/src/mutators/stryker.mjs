@@ -2,7 +2,7 @@
 
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { findUp, foldersUp, readJson, run, tail } from './common.mjs';
+import { findUp, foldersUp, onBazel, readJson, run, tail } from './common.mjs';
 
 const CONFIGS = ['stryker.config', 'stryker.conf', '.stryker.config', '.stryker.conf'].flatMap((n) => ['json', 'js', 'mjs', 'cjs'].map((e) => `${n}.${e}`));
 /** Where Stryker writes its JSON report unless the project says another thing. */
@@ -53,15 +53,17 @@ export default {
   setup(dir, { root, place, installed }) {
     const lock = Object.keys(ADD).find((f) => findUp(dir, f)) ?? 'package-lock.json';
     const has = { ...names(root), ...names(dir) };
-    const runner = RUNNERS.find((r) => r in has);
+    const bazel = onBazel(dir);
+    const runner = bazel ? undefined : RUNNERS.find((r) => r in has);
     const packages = ['@stryker-mutator/core', ...(runner ? [`@stryker-mutator/${runner}-runner`] : [])];
     const script = readJson(join(dir, 'package.json'))?.scripts?.test;
     const config = {
       testRunner: runner ?? 'command',
-      ...(runner ? { plugins: [`@stryker-mutator/${runner}-runner`] } : { commandRunner: { command: script ? 'npm test' : '<the command that runs the tests>' }, coverageAnalysis: 'off' }),
+      ...(runner ? { plugins: [`@stryker-mutator/${runner}-runner`] } : { commandRunner: { command: bazel ? 'bazel test --test_env=__STRYKER_ACTIVE_MUTANT__ <the targets that test this code>' : script ? 'npm test' : '<the command that runs the tests>' }, coverageAnalysis: 'off' }),
       reporters: ['json'],
       tempDirName: '.stryker-tmp',
-      concurrency: '50%',
+      // a copy of the project breaks on the links Bazel leaves in it, and Bazel runs one build at a time
+      ...(bazel ? { inPlace: true, concurrency: 1 } : { concurrency: '50%' }),
     };
     return {
       install: installed ? [] : [`${ADD[lock]} ${packages.map((p) => `${p}@${this.version}`).join(' ')}`],
@@ -70,6 +72,7 @@ export default {
       notes: [
         ...(configured(dir) ? ['Stryker has a configuration here already: keep it'] : []),
         ...(runner ? [] : ['with "command" every fault runs all the tests; if only some of them reach this code, a command that runs just those is faster']),
+        ...(bazel ? ['keep --test_env in the command: Stryker says with that variable which fault is on, and without it Bazel gives every fault the same result, kept from the first'] : []),
         'if the tests run compiled code and not the source, add the build to the configuration: "buildCommand": "<the command>"',
         ...(place ? [] : ['in a repository of packages, a stryker.config.json in a package makes its files run there']),
       ],
