@@ -18,10 +18,10 @@ import { decideStandard, decideTool, decideTools, inTurn, LifecycleError, reread
 import { loadProject } from './load.mjs';
 import { MAP_SETTINGS, readMapSettings, recommendedDescriptions, writeMapSettings } from './mapflow.mjs';
 import { ciHost } from './mutationchoice.mjs';
-import { CHATS, commandProblem, PACE_FILE, paceFolder, readPace, testFromPackage } from './pace.mjs';
+import { CHATS, commandProblem, PACE_FILE, paceFolder, readPace, SESSIONS, testFromPackage } from './pace.mjs';
 import { installFromLocks } from './parallel.mjs';
 import { modeOf, testPolicy } from './policy.mjs';
-import { AREAS, practiceOf } from './practices.mjs';
+import { AREAS, placesOf, writePractice, writtenIn } from './practices.mjs';
 import { PROFILES, PROFILE_STANDARDS, valuesOf } from './profiles.mjs';
 import { isOwnSkill } from './skills.mjs';
 import { BY_ID, CUSTOM, mayBeNotNeeded, projectFacts, recommend, TRIGGERS, triggerFired } from './standards.mjs';
@@ -37,13 +37,43 @@ const STANDARDS_FILE = '.sddpp/standards.yaml';
 const TOOLS_FILE = '.sddpp/tools.yaml';
 const BLUEPRINT = '.architect/blueprint.yaml';
 
+/**
+ * Where each setting is. Work is how the work moves. An area is a subject of it, in the order of a slice, and answers three questions: what it
+ * must meet, how Claude does it, and what it uses. `kinds`: the design needs the area when it has one of these components.
+ */
 export const SECTIONS = [
   { id: 'work', title: 'Work' },
-  { id: 'tests', title: 'Tests' },
-  { id: 'quality', title: 'Quality' },
-  { id: 'git', title: 'Git & CI' },
-  { id: 'tools', title: 'Tools' },
+  { id: 'planning', title: 'Planning', area: true },
+  { id: 'code', title: 'Code', area: true },
+  { id: 'tests', title: 'Tests', area: true },
+  { id: 'interface', title: 'Interface', area: true, kinds: ['frontend', 'backend', 'library'] },
+  { id: 'data', title: 'Data', area: true, kinds: ['database'] },
+  { id: 'security', title: 'Security', area: true, kinds: BY_ID.get('security').components },
+  { id: 'review', title: 'Review', area: true },
+  { id: 'git', title: 'Git & CI', area: true },
+  { id: 'deploy', title: 'Deploy', area: true },
+  { id: 'monitoring', title: 'Monitoring', area: true, kinds: BY_ID.get('observability').components },
 ];
+const MEETS = 'What it must meet';
+const DOES = 'How Claude does it';
+const USES = 'What it uses';
+const GROUPS = [MEETS, DOES, USES];
+
+/** The instructions of each area of `practices.mjs`, in the words of the panel. */
+const INSTRUCTIONS = {
+  planning: { section: 'planning', title: 'Instructions', text: 'How slices are cut, ordered and described.', example: 'Every slice ends in something I can click.' },
+  code: { section: 'code', title: 'Instructions', text: 'How the code is written.', example: 'Small functions. No new library without asking me.' },
+  tests: { section: 'tests', title: 'Instructions', text: 'Which tests are written, in what style and order.', example: 'Integration tests first. Never mock the database.' },
+  frontend: { section: 'interface', title: 'Instructions for screens', text: 'How screens are designed and built.', example: 'Use our component library. No gradients.' },
+  data: { section: 'data', title: 'Instructions', text: 'How the database is designed, changed and read.', example: 'Every migration can be undone.' },
+  security: { section: 'security', title: 'Instructions', text: 'How security is built and checked.', example: 'Validate every input with zod.' },
+  review: { section: 'review', title: 'Instructions', text: 'What a review looks for.', example: 'Names in the code match the ones in the design.' },
+  operations: { section: 'deploy', title: 'Instructions', text: 'How a version is deployed, what is looked at after and what is urgent.', example: 'Never deploy on a Friday.' },
+  observability: { section: 'monitoring', title: 'Instructions for logs', text: 'How logs, metrics and errors are written.', example: 'JSON logs, with the id of the request.' },
+  incidents: { section: 'monitoring', title: 'Instructions for errors', text: 'Which errors in service matter, and how soon.', example: 'Anything in the checkout is urgent.' },
+};
+const INSTRUCTIONS_MOST = 20000;
+const ROLE_SECTION = { 'ui-design': 'interface', 'ui-capture': 'interface', 'security-review': 'security', 'db-inspect': 'data', 'lean-code': 'code' };
 
 /** The choices of the standards in the words of the panel: shorter than `choices` in standards.mjs, which is what the agent follows. */
 export const CHOICE_WORDS = {
@@ -119,7 +149,7 @@ function standardRow(id, section, { list, recommended, bp, facts }) {
   const late = own?.decision === 'later' && triggerFired(own.trigger, bp, facts);
   const differs = (!own && !BY_ID.get(id).optional) || late || (own && own.choice === 'local' && id === 'ci' && r.choice !== 'local' && r.decision === 'adopt');
   return {
-    id, section, kind: 'choice', title: TITLES[id] ?? BY_ID.get(id).title, ...now,
+    id, section, group: MEETS, brief: id === 'ci' ? 'CI: ' : '', kind: 'choice', title: TITLES[id] ?? BY_ID.get(id).title, ...now,
     options: choices.some((c) => c.value === now.value.split(':')[0]) ? choices : [now, ...choices],
     ...(later.length ? { later } : {}),
     source: !own ? null : own.from_profile ? 'profile' : 'you',
@@ -134,7 +164,7 @@ function mutationRow({ list, model }) {
   const words = CHOICE_WORDS.mutation;
   const value = own?.decision === 'adopt' ? own.choice : own?.decision === 'later' ? 'later' : 'no';
   const options = [no, { value: 'close', ...words.close }, ...(ciHost(model) || value === 'close-ci' ? [{ value: 'close-ci', ...words['close-ci'] }] : []), { value: 'later', label: 'Later', text: 'You are asked again when another high-risk slice is planned.' }];
-  return { id: 'mutation', section: 'tests', kind: 'choice', title: 'Mutation testing', ...options.find((o) => o.value === value), options, source: own ? 'you' : null };
+  return { id: 'mutation', section: 'tests', group: MEETS, kind: 'choice', title: 'Mutation testing', ...options.find((o) => o.value === value), options, source: own ? 'you' : null };
 }
 
 const toolValue = (e) => (e.decision !== 'adopt' ? { later: 'later', not_needed: 'none' }[e.decision] : [e.tool.kind, e.tool.name, ...(e.tool.access ? [e.tool.access] : [])].join(':'));
@@ -157,11 +187,22 @@ function toolRows(model, standards, inventory) {
     // what is chosen and is not on this computer stays in the list, so that the choice is not lost by looking at it
     const options = [none, ...(own?.decision !== 'adopt' || have.some((o) => o.value === now.value) ? [] : [now]), ...have];
     const known = r.known && !have.some((o) => o.value === `${r.known.kind}:${r.known.name}`) ? { name: r.known.name, type: sentence(r.known.kind), text: r.known.about ?? '', install: r.known.install } : null;
-    return { id: `tool:${r.id}`, section: 'tools', group: 'What this project can use', kind: 'tool', title: r.title, ...now, about, options, ...(known ? { known } : {}), source: own ? 'you' : null };
+    return { id: `tool:${r.id}`, section: ROLE_SECTION[r.id], group: USES, kind: 'tool', title: r.title, ...now, about, options, ...(known ? { known } : {}), source: own ? 'you' : null };
   });
 }
 
 const pick = (row, value) => ({ ...row, ...(row.options.find((o) => o.value === value) ?? row.options[0]) });
+
+/** What is followed of the instructions written in each place: the project's, else the person's, else pp-suite's. */
+const followed = (texts) => (texts.project ? 'project' : texts.personal ? 'personal' : 'default');
+const FOLLOWED = { project: "This project's", personal: 'Yours, in every project' };
+const followedLabel = (area, from) => FOLLOWED[from] ?? (area.defaults.length ? "pp-suite's" : 'None yet');
+const instructionRows = (root, env) => AREAS.map((a) => {
+  const { section, title, text, example } = INSTRUCTIONS[a.id];
+  const texts = writtenIn(root, a.id, { env });
+  const from = followed(texts);
+  return { id: `instructions:${a.id}`, section, group: DOES, kind: 'instructions', title, value: from, label: followedLabel(a, from), text, placeholder: example, texts, hasDefault: a.defaults.length > 0, source: from === 'default' ? null : 'you' };
+});
 
 function workRows(root, model) {
   const now = readPace(root);
@@ -174,7 +215,22 @@ function workRows(root, model) {
     choice('opens', 'Who opens the chats', now.pace === 'automatic' ? 'pp-suite' : 'you', [{ value: 'you', label: 'You', text: 'pp-suite prepares the folders and joins the work.' }, { value: 'pp-suite', label: 'pp-suite', text: 'It also opens the chats. You only decide.' }], { group: 'Parallel', when: { parallel: 'on' } }),
     choice('chats', 'Chats at once', String(now.chats ?? CHATS), ['1', '2', '3'].map((n) => ({ value: n, label: n, text: '' })), { group: 'Parallel', when: { parallel: 'on', opens: 'pp-suite' } }),
     { id: 'cost', section: 'work', group: 'Parallel', kind: 'text', title: 'Most a run may spend, in USD', value: now.cost === undefined ? '' : String(now.cost), label: now.cost === undefined ? 'Not set' : `$${now.cost}`, text: 'No chat is opened without it. With a subscription it is what the use would cost through the API.', placeholder: '10', when: { parallel: 'on', opens: 'pp-suite' }, source: null },
+    { id: 'sessions', section: 'work', group: 'Parallel', kind: 'text', title: 'Chats in a whole run', value: String(now.sessions ?? SESSIONS), label: String(now.sessions ?? SESSIONS), text: 'A run opens no more chats than these.', placeholder: String(SESSIONS), when: { parallel: 'on', opens: 'pp-suite' }, source: null },
     { id: 'install', section: 'work', group: 'Parallel', kind: 'text', title: 'Install command', value: now.install || '', label: now.install === false ? 'Nothing to install' : now.install || 'Not set', text: 'Gets the dependencies of each new folder.', placeholder: installFromLocks(root) ?? 'npm ci', when: { parallel: 'on' }, source: null },
+    { id: 'prepare', section: 'work', group: 'Parallel', kind: 'text', title: 'Port and database command', value: now.prepare || '', label: now.prepare === false ? 'It needs none' : now.prepare || 'Not set', text: 'Gives each new folder a port and a local database of its own, so that two copies of the app do not clash.', placeholder: 'sh scripts/prepare-folder.sh', when: { parallel: 'on' }, source: null },
+    ...mapRows(root, choice),
+  ];
+}
+
+/** The map of the code is drawn from the whole project as slices close, so it goes with how the work moves, and not with one subject. */
+function mapRows(root, choice) {
+  const now = readMapSettings(root);
+  const descriptions = existsSync(join(root, MAP_SETTINGS)) ? now.descriptions : recommendedDescriptions(root);
+  const more = { group: 'Map of the code', when: { map: 'on' } };
+  return [
+    choice('map', 'Keep a map', now.html ? 'on' : 'off', ON_OFF('Each slice that closes redraws it, and your decisions link to it.', 'It is drawn only when asked.'), { group: more.group }),
+    choice('map-open', 'Open it when a slice closes', now.open ? 'on' : 'off', YES_NO('Your browser opens it by itself.', 'You open it when you want.'), more),
+    choice('map-descriptions', 'What each file is for', descriptions, [{ value: 'shared', label: 'Shared, in git', text: 'Written once for everyone who works here.' }, { value: 'clone', label: 'Only this copy', text: 'Nothing enters the repository. Each copy writes its own, which uses tokens.' }], more),
   ];
 }
 
@@ -208,11 +264,11 @@ function designRows(model) {
   const building = model.slices.find((s) => s.data.status === 'in_progress')?.data.id;
   const list = situation(model);
   const locked = building ? `It can change when ${building} closes.` : list && list.state !== 'ended' ? 'It can change when Auto ends, or when you stop it.' : null;
-  const row = (id, section, title, rest) => ({ id, section, group: 'Part of the design', title, design: true, ...(locked ? { locked } : {}), source: null, ...rest });
-  const choice = (id, section, title, options, value) => pick(row(id, section, title, { kind: 'choice', options }), value);
+  const row = (id, section, title, rest) => ({ id, section, group: MEETS, title, design: true, ...(locked ? { locked } : {}), source: null, ...rest });
+  const choice = (id, section, title, options, value, more) => pick(row(id, section, title, { kind: 'choice', options, ...more }), value);
   return [
-    row('size-limit', 'work', 'Size limit', { kind: 'text', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
-    choice('cycle', 'tests', 'Cycle', Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })), modeOf(bp)),
+    row('size-limit', 'planning', 'Size limit of a slice', { kind: 'text', brief: '', unit: 'lines', value: lines, label: `${lines} lines`, text: 'The most code one slice may have, without its tests.', placeholder: '200' }),
+    choice('cycle', 'tests', 'Cycle', Object.entries(CYCLES).map(([value, words]) => ({ value, ...words })), modeOf(bp), { brief: '' }),
     choice('tests-required', 'tests', 'Tests required', NEEDS_TESTS, testPolicy(bp)),
     choice('mutation-score', 'tests', 'Minimum mutation score', [{ value: 'none', label: 'None', text: 'No slice is stopped for its mutation score.' }, ...scores.map((n) => ({ value: String(n), label: `${Math.round(n * 1000) / 10}%`, text: 'A slice whose tests notice fewer of the small faults does not close.' }))], own === undefined ? 'none' : String(own)),
   ];
@@ -229,38 +285,39 @@ export function readSettings(root, { home = homedir(), env = process.env } = {})
   const recommended = recommend(bp, facts);
   const at = { list, recommended, bp, facts, model };
   const pace = readPace(root);
-  const map = readMapSettings(root);
-  const own = AREAS.filter((a) => practiceOf(root, a.id, { env }).from !== 'default').length;
   const [size, ...tests] = designRows(model);
-  const production = standardRow('production', 'git', at);
-  const settings = [
+  const production = standardRow('production', 'deploy', at);
+  const rows = [
     ...workRows(root, model),
     size,
-    { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: pace.test ?? '', label: pace.test ?? 'Not set', text: 'Runs before each slice closes.', placeholder: testFromPackage(root) ?? 'npm test', source: null },
-    mutationRow(at),
+    { id: 'test', section: 'tests', group: MEETS, brief: '', kind: 'text', title: 'Command that runs them all', value: pace.test ?? '', label: pace.test ?? 'Not set', text: 'Runs before each slice closes.', placeholder: testFromPackage(root) ?? 'npm test', source: null },
     ...tests,
-    ...['security', 'observability', 'experience', 'code-review'].map((id) => standardRow(id, 'quality', at)),
+    mutationRow(at),
+    ...Object.entries({ security: 'security', observability: 'monitoring', experience: 'interface', 'code-review': 'review' }).map(([id, section]) => standardRow(id, section, at)),
     standardRow('git', 'git', at),
     standardRow('ci', 'git', at),
     // adopting it takes the project's own commands, so it is set up in the chat, where each one is asked
     { ...production, kind: 'chat', action: production.source ? 'Change' : 'Set up', options: undefined, ...(production.source ? {} : { label: 'Not set', text: 'Optional. Only for a project that is deployed.' }), chat: '/pp-standards production' },
     ...toolRows(model, list, readInventory({ home, root, about: true })),
-    { id: 'practices', section: 'tools', group: 'Yours', kind: 'chat', action: 'Open', title: 'Practices', value: String(own), label: own ? `${own} of yours` : 'The defaults', text: 'How each kind of work is done here.', chat: '/pp-practices', source: null },
-    pick({ id: 'map', section: 'tools', group: 'Yours', kind: 'choice', title: 'Map of the code', options: ON_OFF('Each slice that closes redraws it, and your decisions link to it.', 'It is drawn only when asked.'), source: null }, map.html ? 'on' : 'off'),
+    ...instructionRows(root, env),
   ];
+  const order = (x) => SECTIONS.findIndex((a) => a.id === x.section) * 10 + GROUPS.indexOf(x.group);
+  const settings = rows.sort((a, b) => order(a) - order(b));
+  const has = new Set((bp.components ?? []).map((c) => c.kind));
+  const chosenIn = (id) => settings.some((x) => x.section === id && x.kind !== 'instructions' && x.source && !['none', 'not_needed'].includes(x.value));
   const auto = situation(loadProject(main));
   const profile = list.map((s) => s.from_profile).find((name) => Object.hasOwn(PROFILES, name ?? '')) ?? null;
   return {
     project: bp.project?.name,
     ...(main === root ? {} : { readOnly: main }),
     ...(pace.problem ? { problem: pace.problem } : {}),
-    seen: markOf(root, recommended),
+    seen: markOf(root, recommended, env),
     profile,
     own: PROFILE_STANDARDS.filter((id) => settings.find((s) => s.id === id).source === 'you'),
     profiles: Object.fromEntries(Object.entries(PROFILES).map(([name, { label, about }]) => [name, { label, about, values: Object.fromEntries(Object.entries(valuesOf(name, recommended)).map(([id, a]) => [id, { ...answerWords(id, a) }])) }])),
     leads: auto && auto.state !== 'ended' ? { value: 'auto', state: auto.state, done: auto.done, total: auto.total, line: auto.line, ...(auto.why ? { why: auto.why } : {}) } : { value: 'you' },
     auto: autoOf(root, model),
-    sections: SECTIONS,
+    sections: SECTIONS.map(({ kinds, ...x }) => (x.area ? { ...x, used: !kinds || kinds.some((k) => has.has(k)) || chosenIn(x.id) } : x)),
     needs: settings.filter((s) => s.needs).map(({ id, title, section, needs }) => ({ id, title, section, text: needs })),
     settings,
   };
@@ -279,18 +336,19 @@ function autoOf(root, model) {
 }
 
 /** A mark of everything the settings are read from, so that what is saved is what the person saw. */
-function markOf(root, recommended) {
+function markOf(root, recommended, env) {
   const hash = createHash('sha256').update(JSON.stringify(recommended));
   for (const file of [STANDARDS_FILE, PACE_FILE, AUTONOMY_FILE, TOOLS_FILE, MAP_SETTINGS, BLUEPRINT]) {
     const path = join(root, file);
     hash.update(`\n${file}\n`).update(existsSync(path) ? readFileSync(path) : '-');
   }
+  for (const a of AREAS) hash.update(`\n${a.id}\n`).update(JSON.stringify(writtenIn(root, a.id, { env })));
   return hash.digest('hex').slice(0, 12);
 }
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after }, reread: [slice ids] }`. */
+/** The changes as the person asked for them, or a refusal: `{ profile, all, use: [ids], set: { id: value }, auto: { slices: [{ id, text }], stop_after }, reread: [slice ids], instructions: { area: { project, personal } } }`. */
 export function parseChanges(text) {
   let asked;
   try {
@@ -299,9 +357,9 @@ export function parseChanges(text) {
     fail('the changes are not JSON, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
   }
   if (!isObject(asked)) fail('the changes are an object, such as {"profile":"strict"} or {"set":{"security":"strict"}}');
-  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto', 'reread'].includes(k));
-  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set, auto and reread`);
-  const { profile, all = false, use = [], set = {}, auto, reread: read = [] } = asked;
+  const extra = Object.keys(asked).find((k) => !['profile', 'all', 'use', 'set', 'auto', 'reread', 'instructions'].includes(k));
+  if (extra) fail(`unknown change "${extra}"; there are profile, all, use, set, auto, reread and instructions`);
+  const { profile, all = false, use = [], set = {}, auto, reread: read = [], instructions = {} } = asked;
   if (profile !== undefined && !Object.hasOwn(PROFILES, profile)) fail(`unknown profile ${profile}; there are ${Object.keys(PROFILES).join(', ')}`);
   if (typeof all !== 'boolean' || !Array.isArray(use) || !isObject(set) || !Array.isArray(read)) fail('all is true or false, use and reread are lists, and set is an object');
   if (profile === undefined && (all || use.length)) fail('all and use go with a profile');
@@ -309,16 +367,25 @@ export function parseChanges(text) {
   if (unknown) fail(`a profile does not set ${unknown}`);
   const odd = Object.entries(set).find(([, v]) => typeof v !== 'string');
   if (odd) fail(`${odd[0]}: a value is text`);
+  if (!isObject(instructions) || !Object.values(instructions).every(isObject)) fail('instructions are { "<area>": { "project": "<text>", "personal": "<text>" } }');
+  for (const [area, places] of Object.entries(instructions)) {
+    if (!Object.hasOwn(INSTRUCTIONS, area)) fail(`unknown area ${area}; there are ${Object.keys(INSTRUCTIONS).join(', ')}`);
+    for (const [place, text] of Object.entries(places)) {
+      if (!['project', 'personal'].includes(place)) fail(`instructions are for the project or personal, not "${place}"`);
+      if (typeof text !== 'string' || text.length > INSTRUCTIONS_MOST) fail(`the instructions of ${area} are a text of up to ${INSTRUCTIONS_MOST} characters`);
+    }
+  }
   const isStop = (n) => n === null || (Number.isInteger(n) && n > 0);
   if (auto !== undefined && !(isObject(auto) && Array.isArray(auto.slices) && auto.slices.every((s) => typeof s?.id === 'string' && typeof s.text === 'string') && isStop(auto.stop_after))) {
     fail('auto is { "slices": [{ "id", "text" }], "stop_after": a whole number, or null for not stopping }');
   }
-  return { profile, all, use, set, reread: read, ...(auto ? { auto } : {}) };
+  return { profile, all, use, set, reread: read, instructions, ...(auto ? { auto } : {}) };
 }
 
 const COST_MOST = 500;
 function textProblem(id, value) {
   if (id === 'size-limit') return /^\d+$/.test(value.trim()) && Number(value) >= LINES.least && Number(value) <= LINES.most ? null : `a whole number of lines, from ${LINES.least} to ${LINES.most}`;
+  if (id === 'sessions') return /^\d+$/.test(value.trim()) && Number(value) >= 1 && Number(value) <= 50 ? null : 'a whole number from 1 to 50';
   if (id !== 'cost') return commandProblem(value);
   return Number(value) > 0 && Number(value) <= COST_MOST && value.trim() ? null : `a figure in USD above 0, up to ${COST_MOST}`;
 }
@@ -356,6 +423,7 @@ export function previewChanges(root, asked, options) {
   for (const [id, value] of Object.entries(asked.set)) {
     const s = row.get(id) ?? fail(`unknown setting ${id}`);
     if (s.kind === 'chat') fail(`${s.title} is set up in the chat: ${s.chat}`);
+    if (s.kind === 'instructions') fail(`${id} goes in "instructions", with its text`);
     const to = resolve(s, value);
     if (s.locked && to.value !== s.value) fail(`${s.title} is part of the design. ${s.locked}`);
     if (to.value !== s.value) changes.push({ id, title: s.title, from: s.value, fromLabel: s.label, to: to.value, toLabel: to.label, text: to.text });
@@ -369,6 +437,10 @@ export function previewChanges(root, asked, options) {
       else if (to.value !== s.value) changes.push({ id, title: s.title, from: s.value, fromLabel: s.label, to: to.value, toLabel: to.label, text: to.text, profile: asked.profile });
       else if (now.profile !== asked.profile || s.source === 'you') relabelled.push(id);
     }
+  }
+  for (const [id, asks] of Object.entries(asked.instructions)) {
+    const change = instructionsChange(root, id, asks, row.get(`instructions:${id}`), options);
+    if (change) changes.push(change);
   }
   const cycle = row.get('cycle');
   const ofDesign = now.settings.filter((s) => s.design && changes.some((c) => c.id === s.id)).map((s) => s.id);
@@ -386,6 +458,20 @@ export function previewChanges(root, asked, options) {
     ...(asked.profile === 'strict' && cycle.value === 'light' && !cycle.locked && asked.set.cycle !== 'strict' ? { suggested: { id: 'cycle', value: 'strict', title: cycle.title, label: cycle.label, toLabel: CYCLES.strict.label, text: CYCLES.strict.text } } : {}),
     ...(auto ? { auto: { slices: auto.map((e) => ({ id: e.data.id, title: e.data.title, text: textOf(e) })), stop_after: asked.auto.stop_after } } : {}),
     warnings: newWarnings(root, changes),
+  };
+}
+
+/** What new instructions for an area would change, naming each file that is written or deleted, or null. */
+function instructionsChange(root, id, asks, s, options) {
+  const places = placesOf(root, id, options);
+  const writes = Object.entries(asks).map(([from, text]) => ({ from, text: text.trim(), file: places.find((p) => p.from === from)?.file ?? fail('this machine names no home folder (HOME), so there is no place for instructions of your own') })).filter((w) => w.text !== s.texts[w.from]);
+  if (!writes.length) return null;
+  const next = followed({ ...s.texts, ...Object.fromEntries(writes.map((w) => [w.from, w.text])) });
+  const label = followedLabel(AREAS.find((a) => a.id === id), next);
+  const { title } = SECTIONS.find((x) => x.id === s.section);
+  return {
+    id: s.id, title: `${title}: ${s.title[0].toLowerCase()}${s.title.slice(1)}`, from: s.value, fromLabel: s.label, to: next, toLabel: next === s.value ? `${label}, changed` : label,
+    text: writes.map((w) => (w.text ? `Written in ${w.file}.` : `${w.file} is deleted.`)).join(' '), writes,
   };
 }
 
@@ -452,9 +538,9 @@ function saveDesign(root, plan, fits, by) {
   return { request: change, names };
 }
 
-/** Run `work`, and put the design and the project rules back if it fails: the transaction of a transition covers `.sddpp/` only. */
-function keepingDesign(root, work) {
-  const before = [BLUEPRINT, CONSTITUTION_FILE].map((f) => join(root, f)).map((f) => [f, existsSync(f) ? readFileSync(f) : null]);
+/** Run `work`, and put these files back if it fails: the transaction of a transition covers `.sddpp/` only. */
+function keepingFiles(files, work) {
+  const before = files.map((f) => [f, existsSync(f) ? readFileSync(f) : null]);
   try {
     return work();
   } catch (error) {
@@ -509,7 +595,8 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
   const main = paceFolder(root);
   if (main !== root) fail(`the settings are changed in the main folder of the project: ${main}`);
   const before = changedFiles(root);
-  const done = keepingDesign(root, () => inTurn(root, () => {
+  const personal = Object.keys(asked.instructions).flatMap((id) => placesOf(root, id, options).filter((p) => p.from === 'personal').map((p) => p.path));
+  const done = keepingFiles([join(root, BLUEPRINT), join(root, CONSTITUTION_FILE), ...personal], () => inTurn(root, () => {
     const plan = previewChanges(root, asked, options);
     if (plan.seen !== seen) fail('a setting changed since you looked. Nothing was saved: look again and save', 'STALE');
     if (plan.auto?.slices.some(({ id, text }) => asked.auto.slices.find((s) => s.id === id).text !== text)) fail('a slice changed since you looked. Nothing was saved: look again and save', 'STALE');
@@ -529,32 +616,37 @@ export function applyChanges(root, asked, { by, seen, ...options } = {}) {
       if (value === 'none') decideTool(root, role, { by, notNeeded: true, reason: NOT_NEEDED });
       else decideTools(root, { by, use: `${role}=${value}` });
     }
-    if (to.has('map')) saveMap(root, to.get('map') === 'on');
+    if (['map', 'map-open', 'map-descriptions'].some((id) => to.has(id))) saveMap(root, to);
+    for (const c of plan.changes) for (const w of c.writes ?? []) writePractice(root, c.id.slice('instructions:'.length), w.from, w.text, options);
     const design = plan.design && saveDesign(root, plan, asked.reread, by);
     if (plan.auto) addList(root, plan.auto.slices.map((s) => s.id), { by, ...(plan.auto.stop_after === null ? { noStop: true } : { stopAfter: plan.auto.stop_after }) });
     return design ? { ...plan, design: { ...plan.design, ...design } } : plan;
   }));
   const left = whatIsLeft(root, done.changes);
   const uncommitted = done.design && commitDesign(root, done.design, before);
+  const open = changedFiles(root) ?? [];
+  const ours = done.changes.flatMap((c) => c.writes ?? []).filter((w) => w.from === 'project' && open.includes(w.file)).map((w) => w.file);
+  if (ours.length) left.push(`Commit ${ours.join(' and ')}: everyone who works here follows ${ours.length === 1 ? 'it' : 'them'} from then on.`);
   return { ...done, seen: readSettings(root, options).seen, left: uncommitted ? [uncommitted, ...left] : left };
 }
 
 const flagsOf = (a) => (a.decision === 'not_needed' ? { notNeeded: true, reason: a.reason } : { adopt: a.choice });
 
 function savePace(root, to, by) {
-  if (!['parallel', 'opens', 'chats', 'cost', 'install', 'test'].some((id) => to.has(id))) return;
+  if (!['parallel', 'opens', 'chats', 'sessions', 'cost', 'install', 'prepare', 'test'].some((id) => to.has(id))) return;
   const { pace } = readPace(root);
   const on = (to.get('parallel') ?? (pace === 'manual' ? 'off' : 'on')) === 'on';
   const opens = to.get('opens') ?? (pace === 'automatic' ? 'pp-suite' : 'you');
-  setPace(root, [on ? (opens === 'pp-suite' ? 'automatic' : 'assisted') : 'manual'], { by, install: to.get('install'), test: to.get('test'), chats: to.get('chats'), cost: to.get('cost') });
+  setPace(root, [on ? (opens === 'pp-suite' ? 'automatic' : 'assisted') : 'manual'], { by, install: to.get('install'), prepare: to.get('prepare'), sessions: to.get('sessions'), test: to.get('test'), chats: to.get('chats'), cost: to.get('cost') });
 }
 
-function saveMap(root, on) {
+function saveMap(root, to) {
   const before = readMapSettings(root);
-  // turned on for the first time, where the descriptions live is what ppc recommends; `ppc map --descriptions` changes it
-  const descriptions = on && !existsSync(join(root, MAP_SETTINGS)) ? recommendedDescriptions(root) : before.descriptions;
-  writeMapSettings(root, { ...before, html: on, descriptions });
-  if (on && descriptions === 'shared' && before.descriptions !== 'shared') shareDescriptions(root);
+  const html = (to.get('map') ?? (before.html ? 'on' : 'off')) === 'on';
+  // turned on for the first time, where the descriptions live is what ppc recommends, unless the person says it
+  const descriptions = to.get('map-descriptions') ?? (html && !existsSync(join(root, MAP_SETTINGS)) ? recommendedDescriptions(root) : before.descriptions);
+  writeMapSettings(root, { html, open: (to.get('map-open') ?? (before.open ? 'on' : 'off')) === 'on', descriptions });
+  if (html && descriptions === 'shared' && before.descriptions !== 'shared') shareDescriptions(root);
 }
 
 /** What saving does not do by itself, each in one line, after writing the project rules again. */

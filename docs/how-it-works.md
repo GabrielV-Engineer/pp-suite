@@ -401,6 +401,10 @@ extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. 
   the change. `ppc` records it as a change request, raises the revision and writes the project rules again, in a commit of its own. If `blueprint.yaml` or
   `CLAUDE.md` had other changes, the commit is left to you. The review lists the slices already planned: you say that they still fit, or you are
   asked before they start. While a slice is built, or Auto runs, these settings are only shown.
+- **Each subject is in one place.** *Work* is how the work moves: who leads, several slices at once, the map. *Areas* has the subjects, from Planning to Monitoring.
+  Each one says what it must meet, how Claude does it and what it uses.
+- **Instructions are written there**, for this project or for you in every project. They are the [practices](practices.md), in the same files. The review names each
+  file that is written or deleted, and a file of the project is left for you to commit.
 - **The list of tools is what you have.** Each one shows its kind and the description that its author wrote, read on your computer and kept nowhere. Of an MCP
   server only the name is read.
 
@@ -409,8 +413,8 @@ after each answer and also when the panel is closed. At the limit it runs `ppc d
 when no chat of the project is open, or when the panel cannot load; when pp-suite opens the chats itself, `ppc pace --cost` is the limit that counts.
 
 **What was tried.** On 2026-12-31, in Claude Code 2.1.358: a [trial panel](settings-spike.md) in VS Code and in the terminal, and then the real one in the terminal, where a
-weekly limit below the real use paused a list. On 2027-01-01 it was seen in VS Code, and then changed. The new version, with the
-design and the list of tools, was used in the terminal: two design settings saved at once, with `ppc check-git` passing. It has not been seen in VS Code yet, nor with the API, macOS or Windows.
+weekly limit below the real use paused a list. On 2027-01-01 it was seen in VS Code, and then changed. The version with the
+design and the list of tools was used in the terminal: two design settings saved at once, with `ppc check-git` passing. The areas have not been seen in VS Code yet, nor with the API, macOS or Windows.
 
 ## Two cycles: light and strict
 

@@ -2,8 +2,8 @@
 
 **Status: built**, on 2026-12-31, after a [trial](settings-spike.md) in VS Code and in the terminal of Claude Code 2.1.358. What it does is in
 [how it works](how-it-works.md#the-settings-panel), and how to use it in [the tutorial](how-to-use.md#step-5-choose-the-rules-and-the-tools). The owner saw the
-finished panel in VS Code on 2027-01-01 and asked for the [changes below](#after-seeing-it-in-vs-code). With them, it was used in the terminal. **Those changes have not been
-seen in VS Code yet.**
+finished panel in VS Code on 2027-01-01 and asked for the [changes below](#after-seeing-it-in-vs-code). With them, it was used in the terminal. On the same day the owner asked
+for the settings [by subject](#by-subject); the first of three parts is built.
 
 ## Why
 
@@ -21,7 +21,7 @@ commands. `/pp-settings` shows them together and lets the person change them.
 | **Tests**: mutation testing (no, at the close, at the close and in the CI) | `.sddpp/standards.yaml` | `ppc ask mutation` |
 | **Tests**: the minimum mutation score, and whether tests are required | `.architect/blueprint.yaml` | The same |
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
-| Practices | `.sddpp/practices/`, or the person's own folder | `/pp-practices` |
+| Practices, *Instructions* in the panel | `.sddpp/practices/`, or the person's own folder | `/pp-practices`, or the file by hand |
 | Map | `.sddpp/map/settings.json` | `ppc map --on` or `--off` |
 | Building several slices without asking ([plan](autonomy-plan.md)) | `.sddpp/autonomy.yaml` | `ppc delegate` |
 
@@ -89,6 +89,33 @@ Decided by the owner on 2027-01-01, with the finished panel open in VS Code:
 - **Closing with changes that are not saved asks first**, and names them. Closing again from that question goes, and the changes wait in the same chat.
   Nothing can ask when VS Code or the chat itself is closed.
 - **What was changed for Auto and is hidden by going back to You is neither counted nor saved.**
+
+### By subject
+
+Decided by the owner on 2027-01-01. The sections followed the files of pp-suite, so security was in three places: its level in *Quality*, its
+instructions in *Practices*, which went to the chat, and its tool in *Tools*. The panel now has three: **Overview**, **Work** and **Areas**. An area answers
+what it must meet, how Claude does it and what it uses.
+
+| Where | What is there | To come |
+|---|---|---|
+| **Work**: how the work moves | Who leads and its limits; several slices at once; the map of the code | — |
+| **Planning** | Size limit of a slice; instructions | Tools, such as the tracker of the team |
+| **Code** | Instructions; lean code | More tools |
+| **Tests** | Cycle, command, whether they are required, mutation testing and its score; instructions | A mutation command of the project's own; tools |
+| **Interface** | Experience; instructions for screens; design and capture | The command that opens the app, the one that measures it, and the tools allowed for it |
+| **Data** | Instructions; looking at the database | More tools |
+| **Security** | Security; instructions; security review | Semgrep in the CI; more tools |
+| **Review** | Code review at the close; instructions | Tools |
+| **Git & CI** | Git; CI | Tools |
+| **Deploy** | Production, set up in the chat; instructions | Its commands, in the panel; tools of the cloud |
+| **Monitoring** | Observability; instructions for logs and for errors | Where errors and alerts come from, in the panel; tools |
+
+- **The map is in Work**, and not in an area: it is drawn from the whole project as slices close, so it shows how the work goes. It is where it is opened too.
+- **An area the design does not need goes last**, under *Not in this design yet*. It is never hidden, and a choice in it brings it back.
+- **Three parts.** A, built: the areas and the instructions. B: several tools for each area, and adding one from what the person has, from the official catalog of Claude Code or by
+  hand. C: production and monitoring without going to the chat.
+- **Left out on purpose:** `test_paths` and `generated_paths`, which are globs of the design that a wrong character would open too much, and what
+  the product is (capabilities, components, goals). They change with `/pp-change`.
 
 The [question panel](images/settings-question-panel.png), recommended here on 2026-12-30, was not chosen: the questions stop the work, and
 setting up a whole project through them is tiring.
@@ -167,8 +194,8 @@ The form can change. These cannot: the switch starts nothing by itself, stopping
 
 ### Left for later
 
-Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the changes of
-2027-01-01 in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
+Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the areas
+in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
 
 ## What must hold
 

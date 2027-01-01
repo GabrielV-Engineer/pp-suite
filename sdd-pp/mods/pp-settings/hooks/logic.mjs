@@ -1,13 +1,10 @@
 // What the settings panel knows, apart from how it is drawn, so that it is tested without Claude Code (tools/ppc/test/panel.test.mjs).
 // `settings` is what `ppc settings --json` prints. The draft is what the person changed and has not saved:
-//   { profile, all, use: [ids], set: { id: value }, auto: null | { slices: [ids], stopAfter }, limits: null | { five_hour, seven_day, usd } }
+//   { profile, all, use: [ids], set: { id: value }, texts: { id: { project, personal } }, auto: null | { slices: [ids], stopAfter }, limits: null | { five_hour, seven_day, usd } }
 
-export const EMPTY = { profile: null, all: false, use: [], set: {}, auto: null, limits: null };
+export const EMPTY = { profile: null, all: false, use: [], set: {}, texts: {}, auto: null, limits: null };
 export const NO_LIMITS = { five_hour: '', seven_day: '', usd: '' };
-export const TABS = [
-  { id: 'overview', title: 'Overview' }, { id: 'work', title: 'Work' }, { id: 'tests', title: 'Tests' },
-  { id: 'quality', title: 'Quality' }, { id: 'git', title: 'Git & CI' }, { id: 'tools', title: 'Tools' },
-];
+export const TABS = [{ id: 'overview', title: 'Overview' }, { id: 'work', title: 'Work' }, { id: 'areas', title: 'Areas' }];
 
 const rowOf = (settings, id) => settings.settings.find((s) => s.id === id);
 const without = (set, id) => Object.fromEntries(Object.entries(set).filter(([k]) => k !== id));
@@ -32,6 +29,7 @@ function wordsOf(row, value) {
 /** A setting as the panel shows it: what it would be, whether that is not saved yet, and what it was. */
 export function shown(settings, draft, id) {
   const row = rowOf(settings, id);
+  if (row.kind === 'instructions') return shownInstructions(settings, draft, row);
   // a field that the person emptied keeps what was there: an empty text is not a value
   const own = Object.hasOwn(draft.set, id) && !(row.kind === 'text' && !draft.set[id].trim());
   const now = own ? wordsOf(row, draft.set[id]) : base(settings, draft, row);
@@ -109,6 +107,7 @@ export function changesOf(settings, draft) {
   else if (draft.use.length && settings.profile) Object.assign(out, { profile: settings.profile, use: draft.use });
   const set = Object.fromEntries(Object.entries(draft.set).filter(([id, value]) => rowOf(settings, id) && applies(settings, draft, rowOf(settings, id)) && (rowOf(settings, id).kind !== 'text' || value.trim())));
   if (Object.keys(set).length) out.set = set;
+  if (Object.keys(draft.texts).length) out.instructions = Object.fromEntries(Object.entries(draft.texts).map(([id, places]) => [id.slice('instructions:'.length), places]));
   if (draft.auto) out.auto = { slices: draft.auto.slices.map((id) => ({ id, text: settings.auto.slices.find((s) => s.id === id).text })), stop_after: draft.auto.stopAfter === 'end' ? null : Number(draft.auto.stopAfter) };
   return Object.keys(out).length ? out : null;
 }
@@ -116,7 +115,7 @@ export function changesOf(settings, draft) {
 const limitWords = (l) => [l.five_hour && `${l.five_hour}% of 5 h`, l.seven_day && `${l.seven_day}% of the week`, l.usd && `$${l.usd}`].filter(Boolean).join(', ') || 'None';
 /** The changes that are not saved, each with what it was and what it would be. */
 export function waiting(settings, draft, savedLimits) {
-  const out = settings.settings.filter((s) => applies(settings, draft, s)).map((s) => shown(settings, draft, s.id)).filter((s) => s.changed).map((s) => ({ title: s.title, from: s.was, to: s.label }));
+  const out = settings.settings.filter((s) => applies(settings, draft, s)).map((s) => shown(settings, draft, s.id)).filter((s) => s.changed).map((s) => ({ title: s.kind === 'instructions' ? `${titleOf(settings, s.section)}: ${s.title[0].toLowerCase()}${s.title.slice(1)}` : s.title, from: s.was, to: s.label }));
   if (draft.auto) out.push({ title: 'Who leads', from: 'You', to: `Auto, ${plural(draft.auto.slices.length, 'slice')}` });
   if (limitsChanged(settings, savedLimits, draft)) out.push({ title: 'Limits of Auto', from: limitWords(savedLimits), to: limitWords(draft.limits) });
   // a profile that changes nothing by itself can still be looked at, and saved as the one that is followed
@@ -130,17 +129,50 @@ export const countChanges = (settings, draft, savedLimits) => waiting(settings, 
 export const asksToClose = (settings, draft, savedLimits, screen) => Boolean(settings && !settings.noDesign && screen !== 'leave' && countChanges(settings, draft, savedLimits));
 export const plural = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
-/** The lines under "Now": one for each section. */
+/** The areas, the ones that this design needs first: `{ used, rest }`. */
+export const areasOf = (settings) => {
+  const areas = settings.sections.filter((x) => x.area);
+  return { used: areas.filter((x) => x.used), rest: areas.filter((x) => !x.used) };
+};
+export const titleOf = (settings, section) => settings.sections.find((x) => x.id === section)?.title ?? '';
+
+/** An area in one line: what it must meet, whose instructions it follows and what it uses. */
+export function areaLine(settings, draft, area) {
+  const rows = rowsOf(settings, draft, area);
+  const levels = rows.filter((r) => r.brief !== undefined).map((r) => (r.kind === 'text' && !r.value ? 'No command yet' : `${r.brief}${r.label}`));
+  const own = rows.some((r) => r.kind === 'instructions' && r.value !== 'default') ? ['your instructions'] : [];
+  const tools = rows.filter((r) => r.kind === 'tool' && isChosen(r)).map((r) => r.label);
+  const line = [...levels, ...own, ...(tools.length ? [tools.join(', ')] : [])].join(' · ');
+  return line ? `${line[0].toUpperCase()}${line.slice(1)}` : rows.some((r) => r.hasDefault) ? "pp-suite's instructions" : 'Nothing chosen yet';
+}
+const isChosen = (tool) => !['none', 'undecided', 'later'].includes(tool.value);
+
+/** The lines under "Now". */
 export function summary(settings, draft) {
-  const at = (id) => shown(settings, draft, id);
-  const tools = settings.settings.filter((s) => s.id.startsWith('tool:')).map((s) => at(s.id)).filter((s) => !['none', 'undecided', 'later'].includes(s.value)).length;
+  const tools = settings.settings.filter((s) => s.kind === 'tool').filter((s) => isChosen(shown(settings, draft, s.id))).length;
   return [
-    { tab: 'work', title: 'Work', label: at('parallel').value === 'on' ? 'Several slices at once' : 'One slice at a time' },
-    { tab: 'tests', title: 'Tests', label: at('test').value || 'No command yet' },
-    { tab: 'quality', title: 'Quality', label: at('security').value === 'undecided' ? 'Not decided' : at('security').value === 'not_needed' ? 'No security rule needed' : `${at('security').label} security` },
-    { tab: 'git', title: 'Git & CI', label: `${at('git').label}, CI ${at('ci').label.toLowerCase().replace('github', 'GitHub').replace('gitlab', 'GitLab')}` },
-    { tab: 'tools', title: 'Tools', label: tools ? `${tools} chosen` : 'None chosen' },
+    { title: 'Work', label: shown(settings, draft, 'parallel').value === 'on' ? 'Several slices at once' : 'One slice at a time' },
+    ...['tests', 'security', 'git'].map((id) => ({ title: titleOf(settings, id), label: areaLine(settings, draft, id) })),
+    { title: 'Tools', label: tools ? `${tools} chosen` : 'None chosen' },
   ];
+}
+
+// ── the instructions of an area ──────────────────────────────────
+/** The text of one place, as the draft has it or as it is saved. */
+export const writtenOf = (settings, draft, id, place) => draft.texts[id]?.[place] ?? rowOf(settings, id).texts[place] ?? '';
+/** Write the text of one place. The same as what is saved is no change. */
+export function write(settings, draft, id, place, text) {
+  const { [place]: _, ...others } = draft.texts[id] ?? {};
+  const mine = text.trim() === (rowOf(settings, id).texts[place] ?? '') ? others : { ...others, [place]: text };
+  return { ...draft, texts: Object.keys(mine).length ? { ...draft.texts, [id]: mine } : without(draft.texts, id) };
+}
+const FOLLOWED = { project: "This project's", personal: 'Yours, in every project' };
+/** Instructions as the panel shows them: whose are followed, the project's before the person's, and those before pp-suite's. */
+function shownInstructions(settings, draft, row) {
+  const value = ['project', 'personal'].find((p) => writtenOf(settings, draft, row.id, p).trim()) ?? 'default';
+  const changed = Object.hasOwn(draft.texts, row.id);
+  const label = FOLLOWED[value] ?? (row.hasDefault ? "pp-suite's" : 'None yet');
+  return { ...row, value, label: changed && value === row.value ? `${label}, changed` : label, changed, was: row.label, yours: false };
 }
 export function profileWords(settings, draft) {
   const name = draft.profile ?? settings.profile;

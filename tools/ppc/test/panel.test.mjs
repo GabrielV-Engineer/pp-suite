@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf, waiting } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
+import { areaLine, areasOf, asksToClose, autoProblem, changesOf, choiceOf, choose, chooseProfile, countChanges, draftProblem, EMPTY, giveAllBack, giveBack, leaveAuto, limitProblem, limitsChanged, NO_LIMITS, profileWords, reached, rowsOf, shown, spentMore, startAuto, startOf, summary, toggle, toolsOf, waiting, write, writtenOf } from '../../../sdd-pp/mods/pp-settings/hooks/logic.mjs';
 import { readSettings } from '../src/settings.mjs';
 import { repo } from './helpers.mjs';
 
@@ -159,7 +159,7 @@ test('panel: the tools are searched by name and description, and None is always 
 test('panel: what is not saved is named, with what it was', (t) => {
   const s = real(t);
   const d = choose(s, choose(s, EMPTY, 'security', 'strict'), 'size-limit', '320');
-  assert.deepEqual(waiting(s, d, NO_LIMITS).map((x) => `${x.title}: ${x.from} > ${x.to}`).sort(), ['Security: Basic > Strict', `Size limit: ${shown(s, EMPTY, 'size-limit').label} > 320 lines`]);
+  assert.deepEqual(waiting(s, d, NO_LIMITS).map((x) => `${x.title}: ${x.from} > ${x.to}`).sort(), ['Security: Basic > Strict', `Size limit of a slice: ${shown(s, EMPTY, 'size-limit').label} > 320 lines`]);
   assert.deepEqual(waiting(s, EMPTY, NO_LIMITS), []);
 });
 
@@ -171,4 +171,33 @@ test('panel: closing asks once, and only with something to lose', (t) => {
   assert.equal(asksToClose(s, EMPTY, NO_LIMITS, 'main'), false);
   assert.equal(asksToClose(null, d, NO_LIMITS, 'main'), false);
   assert.equal(asksToClose({ noDesign: true, settings: [] }, EMPTY, NO_LIMITS, 'main'), false);
+});
+
+test('panel: an area says in one line what it must meet, whose instructions it follows and what it uses', (t) => {
+  const s = real(t);
+  const { used, rest } = areasOf(s);
+  assert.equal(used.length + rest.length, 10);
+  for (const x of [...used, ...rest]) assert.ok(areaLine(s, EMPTY, x.id), x.id);
+  const line = (d) => areaLine(s, d, 'code');
+  assert.equal(line(EMPTY), "pp-suite's instructions");
+  const d = write(s, choose(s, EMPTY, 'tool:lean-code', 'skill:security-review'), 'instructions:code', 'project', 'Small functions.');
+  assert.equal(line(d), 'Your instructions · security-review');
+  assert.match(areaLine(s, choose(s, EMPTY, 'security', 'strict'), 'security'), /^Strict/, 'it follows what is not saved yet');
+});
+
+test('panel: instructions are one change for each area, and the same text again is none', (t) => {
+  const s = real(t);
+  const id = 'instructions:tests';
+  let d = write(s, EMPTY, id, 'project', 'Ours.');
+  d = write(s, d, id, 'personal', 'Mine.');
+  assert.equal(countChanges(s, d, NO_LIMITS), 1);
+  assert.deepEqual(waiting(s, d, NO_LIMITS), [{ title: 'Tests: instructions', from: "pp-suite's", to: "This project's" }]);
+  assert.deepEqual(changesOf(s, d), { instructions: { tests: { personal: 'Mine.', project: 'Ours.' } } });
+  assert.equal(writtenOf(s, d, id, 'personal'), 'Mine.');
+  d = write(s, write(s, d, id, 'project', ' '), id, 'personal', '');
+  assert.equal(changesOf(s, d), null);
+  const saved = { ...s, settings: s.settings.map((x) => (x.id === id ? { ...x, value: 'project', label: "This project's", texts: { project: 'Ours.', personal: '' } } : x)) };
+  assert.equal(shown(saved, write(saved, EMPTY, id, 'project', 'Ours, longer.'), id).label, "This project's, changed");
+  assert.equal(shown(saved, write(saved, EMPTY, id, 'project', ''), id).label, "pp-suite's");
+  assert.equal(changesOf(saved, write(saved, EMPTY, id, 'project', 'Ours.\n')), null);
 });

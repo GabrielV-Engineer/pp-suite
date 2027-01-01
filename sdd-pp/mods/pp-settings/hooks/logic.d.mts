@@ -1,5 +1,5 @@
 // The types of logic.mjs, which is plain JavaScript so that Node can test it without a build.
-import type { Data, Draft, Limits, Option, Row, Settings } from '../types'
+import type { Data, Draft, Limits, Option, Place, Row, Section, Settings } from '../types'
 
 export type Shown = Row & { changed: boolean; was: string; yours: boolean }
 export const EMPTY: Draft
@@ -27,7 +27,12 @@ export function countChanges(settings: Settings, draft: Draft, savedLimits: Limi
 export function waiting(settings: Settings, draft: Draft, savedLimits: Limits): { title: string; from: string; to: string }[]
 export function asksToClose(settings: Settings | null, draft: Draft, savedLimits: Limits, screen: string): boolean
 export function plural(n: number, one: string): string
-export function summary(settings: Settings, draft: Draft): { tab: string; title: string; label: string }[]
+export function summary(settings: Settings, draft: Draft): { title: string; label: string }[]
+export function areasOf(settings: Settings): { used: Section[]; rest: Section[] }
+export function areaLine(settings: Settings, draft: Draft, area: string): string
+export function titleOf(settings: Settings, section: string): string
+export function writtenOf(settings: Settings, draft: Draft, id: string, place: Place): string
+export function write(settings: Settings, draft: Draft, id: string, place: Place, text: string): Draft
 export function profileWords(settings: Settings, draft: Draft): string
 export function reached(limits: Limits, at: { list: string; windows: Data['windows']; spent: number }): { key: string; words: string } | null
 export function spentMore(before: number, last: number | null, now: number): number

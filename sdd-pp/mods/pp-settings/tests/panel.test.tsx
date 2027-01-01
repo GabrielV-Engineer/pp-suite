@@ -14,18 +14,20 @@ const SETTINGS = {
   },
   leads: { value: 'you' },
   auto: { cannot: null, most: 10, proposed: ['SL-001', 'SL-002'], slices: ['SL-001', 'SL-002'].map(id => ({ id, title: `Slice ${id}`, text: id })) },
-  sections: ['work', 'tests', 'quality', 'git', 'tools'].map(id => ({ id, title: id })), needs: [],
+  sections: [{ id: 'work', title: 'Work' }, ...[['code', 'Code'], ['tests', 'Tests'], ['security', 'Security'], ['git', 'Git & CI'], ['monitoring', 'Monitoring']].map(([id, title]) => ({ id, title, area: true, used: id !== 'monitoring' }))], needs: [],
   settings: [
     row('parallel', 'work', 'Build several slices at once', 'off', yes),
     { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: 'npm test', label: 'npm test', text: '', source: null },
-    row('security', 'quality', 'Security', 'basic'), row('git', 'git', 'Git', 'trunk', [option('trunk', 'Main branch')]), row('ci', 'git', 'CI', 'local', [option('local', 'Local')]),
+    row('security', 'security', 'Security', 'basic'), row('git', 'git', 'Git', 'trunk', [option('trunk', 'Main branch')]), row('ci', 'git', 'CI', 'local', [option('local', 'Local')]),
     { id: 'size-limit', section: 'work', kind: 'text', design: true, unit: 'lines', title: 'Size limit', value: '150', label: '150 lines', text: '', source: null },
     { ...row('cycle', 'tests', 'Cycle', 'light', [option('light', 'Light testing'), option('strict', 'Strict testing')]), design: true, source: null },
-    { ...row('observability', 'quality', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
-    { id: 'tool:lean-code', section: 'tools', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: '', about: 'Small changes.', source: null,
+    { ...row('observability', 'monitoring', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
+    { id: 'tool:lean-code', section: 'code', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: '', about: 'Small changes.', source: null,
       options: [option('none', 'None'), ...Array.from({ length: 12 }, (_, i) => ({ value: `skill:s${i}`, label: `s${i}`, type: 'Skill', text: i === 7 ? 'Writes less code' : 'Other' }))],
       known: { name: 'ponytail', type: 'Plugin', text: '', install: ['/plugin install ponytail'] } },
-    { id: 'practices', section: 'tools', kind: 'chat', action: 'Open', title: 'Practices', value: '0', label: 'The defaults', text: '', chat: '/pp-practices', source: null },
+    { id: 'production', section: 'git', kind: 'chat', action: 'Set up', title: 'Production', value: 'undecided', label: 'Not set', text: '', chat: '/pp-standards production', source: null },
+    { id: 'instructions:tests', section: 'tests', kind: 'instructions', title: 'Instructions', value: 'default', label: "pp-suite's", text: 'Which tests.', placeholder: 'Integration first.', texts: { project: '', personal: '' }, hasDefault: true, source: null },
+    row('map', 'work', 'Keep a map', 'on', yes),
   ],
 }
 const pane = (placement: 'dock' | 'inline', surface: 'terminal' | 'vscode') => ({
@@ -60,6 +62,8 @@ function engine(on: Parameters<Body>[1], answers: Record<string, { code: number;
   })
   return { calls, store, filled, toasts }
 }
+/** From anywhere in the panel, open an area. */
+const area = async (ui: { press: (at: { key: string }) => Promise<unknown> }, id: string) => { await ui.press({ key: 'tab-overview' }).catch(() => null); await ui.press({ key: 'tab-areas' }); await ui.press({ key: `area-${id}` }) }
 const open = async ($: Parameters<Body>[0]) => {
   await $.session.start({ cwd: '/shop', surface: 'vscode', isInteractive: true })
   await $.command.run({ command: 'pp-settings', args: '' } as never)
@@ -70,10 +74,15 @@ test('it draws every tab in both shapes and on both surfaces', async ($, on) => 
   await open($)
   for (const placement of ['dock', 'inline'] as const) for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await $.ui.mount(pane(placement, surface))
-    for (const [tab, text] of [['work', /Size limit/], ['tests', /Command that runs/], ['quality', /Security/], ['git', /Main branch|Git/], ['tools', /Tools/], ['overview', /Who leads/]] as const) {
+    for (const [tab, text] of [['work', /Size limit/], ['areas', /Monitoring/], ['overview', /Who leads/]] as const) {
       await ui.press({ key: `tab-${tab}` })
       expect(Boolean(await ui.find({ text }))).toBe(true)
     }
+    for (const [id, text] of [['code', /Lean code/], ['tests', /Command that runs/], ['security', /Security/], ['git', /Production/], ['monitoring', /Observability/]] as const) {
+      await area(ui, id)
+      expect(Boolean(await ui.find({ text }))).toBe(true)
+    }
+    await ui.press({ key: 'tab-overview' })
     await ui.unmount()
   }
 })
@@ -85,7 +94,7 @@ test('a change waits for the review, is saved with the mark that was seen, and t
   })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-quality' })
+  await area(ui, 'security')
   await ui.select({ key: 'set-security', value: 'strict' })
   expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
   expect(calls.some(c => c.includes('--apply'))).toBe(false)
@@ -116,7 +125,7 @@ test('something that changed in another chat is not overwritten, and the draft s
   engine(on, { 'settings --preview': { code: 0, out: { changes: [{ id: 'security', title: 'Security', fromLabel: 'Basic', toLabel: 'Strict', text: '' }], kept: [], relabelled: [], warnings: [] } }, 'settings --apply': { code: 3, err: 'old' } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-quality' })
+  await area(ui, 'security')
   await ui.select({ key: 'set-security', value: 'strict' })
   await ui.press({ key: 'review' })
   await ui.press({ key: 'save' })
@@ -129,9 +138,9 @@ test('what is set up in the chat goes to the chat, and never over what the perso
   const { filled } = engine(on)
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-tools' })
-  await ui.press({ key: 'chat-practices' })
-  expect(filled).toEqual(['/pp-practices'])
+  await area(ui, 'git')
+  await ui.press({ key: 'chat-production' })
+  expect(filled).toEqual(['/pp-standards production'])
   await ui.unmount()
 })
 
@@ -139,10 +148,10 @@ test('a prompt with text in it is left alone', async ($, on) => {
   const { filled } = engine(on, {}, 'half a sentence')
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-tools' })
-  await ui.press({ key: 'chat-practices' })
+  await area(ui, 'git')
+  await ui.press({ key: 'chat-production' })
   expect(filled).toEqual([])
-  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-practices/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-standards production/ }))).toBe(true)
   await ui.unmount()
 })
 
@@ -206,7 +215,7 @@ test('without ppc, without a design and in the folder of a slice it says so', as
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
   expect(Boolean(await ui.find({ text: /main folder: \/shop/ }))).toBe(true)
-  await ui.press({ key: 'tab-quality' })
+  await area(ui, 'security')
   expect(Boolean(await ui.find({ type: 'Select' }))).toBe(false)
   await ui.unmount()
 })
@@ -227,7 +236,7 @@ test('a part of the design is chosen like the rest, and the review asks about th
   const { calls } = engine(on, { 'settings --preview': { code: 0, out: designPreview }, 'settings --apply': { code: 0, out: { changes: [{}], left: [] } } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-tests' })
+  await area(ui, 'tests')
   expect(Boolean(await ui.find({ text: /Light testing text/ }))).toBe(true)
   expect(Boolean(await ui.find({ text: /Strict testing text/ }))).toBe(false)
   await ui.select({ key: 'set-cycle', value: 'strict' })
@@ -244,7 +253,7 @@ test('nobody says that the planned slices fit unless the person does', async ($,
   const { calls } = engine(on, { 'settings --preview': { code: 0, out: designPreview }, 'settings --apply': { code: 0, out: { changes: [{}], left: [] } } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-tests' })
+  await area(ui, 'tests')
   await ui.select({ key: 'set-cycle', value: 'strict' })
   await ui.press({ key: 'review' })
   await ui.press({ key: 'fits' })
@@ -260,7 +269,7 @@ test('a tool is chosen from a list with a search, and what is not installed is o
   await open($)
   for (const surface of ['terminal', 'vscode'] as const) {
     const ui = await $.ui.mount(pane('dock', surface))
-    if (await ui.find({ key: 'tab-tools' })) await ui.press({ key: 'tab-tools' })
+    await area(ui, 'code')
     await ui.press({ key: 'choose-tool:lean-code' })
     expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(true)
     expect(Boolean(await ui.find({ text: /plugin install ponytail/ }))).toBe(true)
@@ -278,7 +287,7 @@ test('a standard takes the rule of the person, or waits for something', async ($
   const { calls } = engine(on, { 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-quality' })
+  await area(ui, 'monitoring')
   await ui.select({ key: 'set-observability', value: 'later' })
   await ui.select({ key: 'wait-observability', value: 'later:infra_component' })
   await ui.press({ key: 'review' })
@@ -299,5 +308,44 @@ test('in VS Code what is chosen is an orange box, since a button there loses the
   expect(Boolean(await ui.find({ text: /✓ Basic/ }))).toBe(true)
   await ui.press({ key: 'profile-strict' })
   expect(Boolean(await ui.find({ key: 'profile-basic' }))).toBe(true)
+  await ui.unmount()
+})
+
+test('instructions are written in the panel, for the project or for the person, and saved with the rest', async ($, on) => {
+  const { calls, filled } = engine(on, {
+    'settings --preview': { code: 0, out: { changes: [{ id: 'instructions:tests', title: 'Tests: instructions', fromLabel: "pp-suite's", toLabel: "This project's", text: 'Written in x.' }], kept: [], relabelled: [], warnings: [] } },
+    'settings --apply': { code: 0, out: { changes: [{}], left: [] } },
+    'practices tests': { code: 0, out: { text: 'Watch it fail first.' } },
+  })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await area(ui, 'tests')
+  await ui.press({ key: 'write-instructions:tests' })
+  await ui.press({ key: 'ours' })
+  expect(Boolean(await ui.find({ text: /Watch it fail first/ }))).toBe(true)
+  await ui.press({ key: 'place-personal' })
+  await ui.input({ key: 'field-text-personal', text: 'Mine.', kind: 'change' })
+  await ui.press({ key: 'place-project' })
+  await ui.input({ key: 'field-text-project', text: 'Given/When/Then.\nNo mocks.', kind: 'change' })
+  await ui.press({ key: 'place-personal' })
+  expect(Boolean(await ui.find({ text: /This project has its own/ }))).toBe(true)
+  await ui.press({ key: 'text-clear' })
+  await ui.press({ key: 'text-done' })
+  expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+  await ui.press({ key: 'review' })
+  await ui.press({ key: 'save' })
+  expect(calls.find(c => c.includes('--apply'))?.[3]).toBe('{"instructions":{"tests":{"project":"Given/When/Then.\\nNo mocks."}}}')
+  expect(filled).toEqual([])
+  await ui.unmount()
+})
+
+test('the map is opened from Work, and a failure is said', async ($, on) => {
+  const { calls } = engine(on, { 'map --open': { code: 1, err: 'no map' } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-work' })
+  await ui.press({ key: 'open-map' })
+  expect(calls.at(-1)?.slice(1)).toEqual(['map', '--open', '--page-only'])
+  expect(Boolean(await ui.find({ text: /no map/ }))).toBe(true)
   await ui.unmount()
 })

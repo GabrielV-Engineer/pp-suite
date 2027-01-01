@@ -53,7 +53,7 @@ test('settings: reading writes nothing, and a project with nothing decided has n
   assert.equal(p.state(), before);
   assert.equal(s.profile, null);
   assert.equal(s.readOnly, undefined);
-  for (const section of ['work', 'tests', 'quality', 'git', 'tools']) assert.ok(s.settings.some((x) => x.section === section), section);
+  for (const section of s.sections) assert.ok(s.settings.some((x) => x.section === section.id), section.id);
   const security = s.settings.find((x) => x.id === 'security');
   assert.equal(security.value, 'undecided');
   assert.ok(security.options.every((o) => o.label && o.text));

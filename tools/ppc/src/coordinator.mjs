@@ -13,7 +13,7 @@ import { covers, listed, room, situation } from './autonomy.mjs';
 import { LifecycleError } from './lifecycle.mjs';
 import { loadProject } from './load.mjs';
 import { lock } from './lock.mjs';
-import { CHATS, paceFolder, readPace } from './pace.mjs';
+import { CHATS, SESSIONS, paceFolder, readPace } from './pace.mjs';
 import { propose, startFolders } from './parallel.mjs';
 import { dirOf, fileOf, testsOf } from './runfile.mjs';
 import { otherWorktrees } from './worktrees.mjs';
@@ -21,7 +21,6 @@ import { otherWorktrees } from './worktrees.mjs';
 const fail = (message) => {
   throw new LifecycleError(message);
 };
-export const SESSIONS = 10;
 const LEAST = 0.5; // starting a chat alone costs up to 0.19 USD (PAR-30): with less than this it would start and stop
 const HOURS = 2;
 const USD_A_MINUTE = 0.5; // for a chat that died with no report: a guess on the high side, not a measure
