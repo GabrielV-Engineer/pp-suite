@@ -104,11 +104,15 @@ test('settings: a tool says what it is and what it does, and the one pp-suite kn
   const skill = join(p.dir, '.claude/skills/neat');
   mkdirSync(skill, { recursive: true });
   writeFileSync(join(skill, 'SKILL.md'), '---\nname: neat\ndescription: "Writes less code. Use it always."\n---\nbody');
+  mkdirSync(join(p.dir, '.claude/skills/loose'));
+  writeFileSync(join(p.dir, '.claude/skills/loose/SKILL.md'), '---\nname: loose\ndescription: Use it: a colon and no quotes\n---\n');
   writeFileSync(join(p.dir, '.mcp.json'), JSON.stringify({ mcpServers: { db: { command: 'secret-command', env: { TOKEN: 'secret-token' } } } }));
   const printed = p.ok('settings', '--json');
   const row = JSON.parse(printed).settings.find((s) => s.id === 'tool:lean-code');
   const at = (value) => row.options.find((o) => o.value === value);
   assert.deepEqual([at('skill:neat').label, at('skill:neat').type, at('skill:neat').text], ['neat', 'Skill', 'Writes less code. Use it always.']);
+  assert.equal(at('skill:loose').text, 'Use it: a colon and no quotes');
+  assert.ok(!at('undecided'), 'not having chosen is not a tool');
   assert.equal(at('mcp:db:read-only').type, 'MCP, read only');
   assert.equal(at('skill:security-review').type, 'Built in');
   assert.doesNotMatch(printed, /secret-/);

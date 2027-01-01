@@ -155,7 +155,7 @@ function toolRows(model, standards, inventory) {
     const none = { value: 'none', label: 'None', text: about };
     const now = !own ? { value: 'undecided', label: 'None yet', text: about } : own.decision === 'later' ? { value: 'later', label: 'Later', text: about } : own.decision === 'not_needed' ? none : { value: toolValue(own), label: own.tool.name, text: about };
     // what is chosen and is not on this computer stays in the list, so that the choice is not lost by looking at it
-    const options = [none, ...(now.value === 'none' || have.some((o) => o.value === now.value) ? [] : [now]), ...have];
+    const options = [none, ...(own?.decision !== 'adopt' || have.some((o) => o.value === now.value) ? [] : [now]), ...have];
     const known = r.known && !have.some((o) => o.value === `${r.known.kind}:${r.known.name}`) ? { name: r.known.name, type: sentence(r.known.kind), text: r.known.about ?? '', install: r.known.install } : null;
     return { id: `tool:${r.id}`, section: 'tools', group: 'What this project can use', kind: 'tool', title: r.title, ...now, about, options, ...(known ? { known } : {}), source: own ? 'you' : null };
   });

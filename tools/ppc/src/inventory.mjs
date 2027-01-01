@@ -53,10 +53,13 @@ function short(text) {
   return line.length > ABOUT_MOST ? `${line.slice(0, ABOUT_MOST).replace(/\s+\S*$/, '')}…` : line;
 }
 function aboutSkill(dir, name) {
+  let front = '';
   try {
-    return short(parse(/^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(dir, name, 'SKILL.md'), 'utf8'))?.[1] ?? '')?.description);
+    front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(dir, name, 'SKILL.md'), 'utf8'))?.[1] ?? '';
+    return short(parse(front)?.description);
   } catch {
-    return '';
+    // Claude Code takes a description with a colon in it and no quotes, which is not YAML
+    return short(/^description:[ \t]*(.+)$/m.exec(front)?.[1]);
   }
 }
 function aboutPlugin(path) {

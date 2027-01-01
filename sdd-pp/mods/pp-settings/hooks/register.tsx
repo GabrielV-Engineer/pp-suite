@@ -389,7 +389,7 @@ export const register: Register = on => {
       const tool = (o: Option) => (
         <Box flexDirection="column">
           <Box flexDirection="row" gap={1} alignItems="center">{pick(`tool-${o.value}`, o.label, o.value === now.value, take(o.value))}{o.type && <Text dimColor>{o.type}</Text>}</Box>
-          {!isCompact && o.text !== '' && o !== none && <Text dimColor>{o.text}</Text>}
+          {!isCompact && o.text !== '' && o !== none && <Text dimColor wrap="truncate-end">{o.text}</Text>}
         </Box>
       )
       return (
