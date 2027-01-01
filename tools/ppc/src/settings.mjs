@@ -472,7 +472,7 @@ function instructionsChange(root, id, asks, s, options) {
   const { title } = SECTIONS.find((x) => x.id === s.section);
   return {
     id: s.id, title: `${title}: ${s.title[0].toLowerCase()}${s.title.slice(1)}`, from: s.value, fromLabel: s.label, to: next, toLabel: next === s.value ? `${label}, changed` : label,
-    text: writes.map((w) => (w.text ? `Written in ${w.file}.` : `${w.file} is deleted.`)).join(' '), writes,
+    text: writes.map((w) => (w.text ? `Goes in ${w.file}.` : `${w.file} is deleted.`)).join(' '), writes,
   };
 }
 
