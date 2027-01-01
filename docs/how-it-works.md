@@ -397,14 +397,20 @@ extension 2.1.299, in a folder you trusted. It holds no rule and keeps no copy. 
   read again and your changes stay in the panel.
 - **A profile never goes over your choice.** Each rule that a profile set says so in its file (`from_profile`). Without that mark the value is yours, and a
   profile changes it only if you ask.
-- **The design is not changed from here.** The cycle, the size limit and the rest of the design are shown, and the button leaves a `/pp-change` in your prompt for you to send.
+- **Four settings are part of the design**: the cycle, the size limit, whether tests are required and the minimum mutation score. Your *Save* accepts
+  the change. `ppc` records it as a change request, raises the revision and writes the project rules again, in a commit of its own. If `blueprint.yaml` or
+  `CLAUDE.md` had other changes, the commit is left to you. The review lists the slices already planned: you say that they still fit, or you are
+  asked before they start. While a slice is built, or Auto runs, these settings are only shown.
+- **The list of tools is what you have.** Each one shows its kind and the description that its author wrote, read on your computer and kept nowhere. Of an MCP
+  server only the name is read.
 
 **The limits of Auto** stay on your computer, not in the repository, because they say something about your plan. Claude Code tells the panel how much is used,
 after each answer and also when the panel is closed. At the limit it runs `ppc delegate --pause`. Dollars are an estimate at API prices. Nothing watches the limits
 when no chat of the project is open, or when the panel cannot load; when pp-suite opens the chats itself, `ppc pace --cost` is the limit that counts.
 
 **What was tried.** On 2026-12-31, in Claude Code 2.1.358: a [trial panel](settings-spike.md) in VS Code and in the terminal, and then the real one in the terminal, where a
-weekly limit below the real use paused a list. The finished panel has not been seen in VS Code yet, nor with the API, macOS or Windows.
+weekly limit below the real use paused a list. On 2027-01-01 it was seen in VS Code, and then changed. The new version, with the
+design and the list of tools, was used in the terminal: two design settings saved at once, with `ppc check-git` passing. It has not been seen in VS Code yet, nor with the API, macOS or Windows.
 
 ## Two cycles: light and strict
 

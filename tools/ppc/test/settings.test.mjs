@@ -4,38 +4,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { CLI, repo } from './helpers.mjs';
+import { CLI } from './helpers.mjs';
+import { project } from './settingsproject.mjs';
 import { PROFILES, PROFILE_STANDARDS, valuesOf } from '../src/profiles.mjs';
 import { recommend, STANDARDS, validChoice } from '../src/standards.mjs';
 
 // docs/settings-plan.md: one place to read every setting, and one command that saves several, all or nothing.
-
-/** The example in a git repository, with no decided standards unless `keep`, and the commands to use it. */
-function project(t, { remote = false, keep = false } = {}) {
-  const p = repo(t);
-  if (!keep) for (const f of ['standards', 'parallel', 'tools', 'autonomy']) rmSync(join(p.dir, `.sddpp/${f}.yaml`), { force: true });
-  if (remote) p.git('remote', 'add', 'origin', 'https://github.com/someone/something.git');
-  p.git('add', '-A');
-  p.git('commit', '-q', '--allow-empty', '-m', 'nothing decided');
-  p.run = (...args) => spawnSync('node', [CLI, ...args], { cwd: p.dir, encoding: 'utf8', env: { ...process.env, HOME: p.dir } });
-  p.ok = (...args) => {
-    const r = p.run(...args);
-    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`);
-    return r.stdout;
-  };
-  p.read = () => JSON.parse(p.ok('settings', '--json'));
-  p.row = (id) => p.read().settings.find((s) => s.id === id);
-  p.preview = (changes) => JSON.parse(p.ok('settings', '--preview', JSON.stringify(changes), '--json'));
-  p.apply = (changes, seen = p.read().seen) => p.run('settings', '--apply', JSON.stringify(changes), '--seen', seen, '--by', 'Owner', '--json');
-  p.save = (changes) => {
-    const r = p.apply(changes);
-    assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  p.standards = () => Object.fromEntries((parse(readFileSync(join(p.dir, '.sddpp/standards.yaml'), 'utf8')).standards ?? []).map((s) => [s.id, s]));
-  p.state = () => p.git('status', '--porcelain', '-uall') + p.git('diff');
-  return p;
-}
 
 // ── the profiles ─────────────────────────────────────────────────
 const shop = { components: [{ kind: 'frontend' }, { kind: 'backend' }, { kind: 'database' }] };
@@ -103,18 +77,6 @@ test('settings: each value is the one its own command wrote', (t) => {
   assert.equal(p.row('opens').value, 'you');
   p.ok('pace', 'manual', '--by', 'Owner');
   assert.equal(p.row('parallel').value, 'off');
-});
-
-test('settings: what belongs to the design is shown with the request that changes it, and cannot be saved', (t) => {
-  const p = project(t);
-  for (const id of ['cycle', 'size-limit', 'tests-required', 'mutation-score']) {
-    const row = p.row(id);
-    assert.equal(row.kind, 'design', id);
-    assert.match(row.chat, /^\/pp-change /);
-    const r = p.apply({ set: { [id]: 'x' } });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /part of the design/);
-  }
 });
 
 test('settings: a standard that waited for something that happened needs the person', (t) => {
@@ -291,10 +253,11 @@ test('settings: Strict suggests Strict testing and does not turn it on', (t) => 
   writeFileSync(file, readFileSync(file, 'utf8').replace(/^default_mode: .*\n/m, '').replace(/^budgets:/m, 'default_mode: light\nbudgets:'));
   const before = readFileSync(file, 'utf8');
   const seen = p.preview({ profile: 'strict' });
-  assert.match(seen.suggested.chat, /^\/pp-change /);
+  assert.deepEqual([seen.suggested.id, seen.suggested.value], ['cycle', 'strict']);
   p.save({ profile: 'strict' });
   assert.equal(readFileSync(file, 'utf8'), before);
   assert.equal(p.preview({ profile: 'light' }).suggested, undefined);
+  assert.equal(p.preview({ profile: 'strict', set: { cycle: 'strict' } }).suggested, undefined, 'it is among the changes already');
 });
 
 test('settings: from the folder of a slice it only shows', (t) => {

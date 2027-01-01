@@ -78,3 +78,14 @@ test('panel: what cannot be handed over is refused in the review', (t) => {
   refuse({ slices: [{ id: 'SL-003', text: 'a' }, { id: 'SL-999', text: 'b' }], stop_after: 1 }, /unknown slice/);
   for (const bad of [{ slices: 'all' }, { slices: [] , stop_after: 0 }, { slices: [{ id: 'SL-003' }], stop_after: 1 }, 'yes']) assert.throws(() => parseChanges(JSON.stringify({ auto: bad })), /auto/);
 });
+
+test('panel: Auto and a change to the design go together when the slices still fit, and not at all when nobody said so', (t) => {
+  const p = free(t);
+  const before = p.git('status', '--porcelain', '-uall') + p.git('diff') + p.git('rev-parse', 'HEAD');
+  const asked = { set: { 'size-limit': '320' }, auto: auto(p) };
+  assert.throws(() => give(p, asked), /still fit/);
+  assert.equal(p.git('status', '--porcelain', '-uall') + p.git('diff') + p.git('rev-parse', 'HEAD'), before, 'the design and the rules are as they were');
+  give(p, { ...asked, reread: ALL });
+  assert.match(now(p).settings.find((s) => s.id === 'size-limit').locked, /Auto/);
+  p.ok('start', 'SL-003');
+});

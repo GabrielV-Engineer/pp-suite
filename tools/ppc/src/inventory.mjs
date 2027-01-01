@@ -1,10 +1,12 @@
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { parse } from 'yaml';
 
 // What the person already has: skills, plugins and MCP servers, read from where Claude Code keeps them. It is read-only
 // and returns NAMES ONLY: a server's command, url, arguments and environment can hold tokens, so they are never copied
 // out of the file. Nothing here is written to a project: the inventory is about the machine, and the project's repository
-// can be public (see docs/tools.md). It never throws; a file it cannot read is a `problem` that quotes none of its text.
+// can be public (see docs/tools.md). The settings panel also asks for what a skill or a plugin says it does (`about`), which its author
+// wrote to be read; nothing more of a server is ever read. It never throws; a file it cannot read is a `problem` that quotes none of its text.
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
@@ -44,13 +46,37 @@ function skillNames(dir) {
   }
 }
 
+const ABOUT_MOST = 140;
+/** What a skill or a plugin says it does, in one short line, or nothing. */
+function short(text) {
+  const line = typeof text === 'string' ? text.replace(/\s+/g, ' ').trim() : '';
+  return line.length > ABOUT_MOST ? `${line.slice(0, ABOUT_MOST).replace(/\s+\S*$/, '')}…` : line;
+}
+function aboutSkill(dir, name) {
+  let front = '';
+  try {
+    front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(join(dir, name, 'SKILL.md'), 'utf8'))?.[1] ?? '';
+    return short(parse(front)?.description);
+  } catch {
+    // Claude Code takes a description with a colon in it and no quotes, which is not YAML
+    return short(/^description:[ \t]*(.+)$/m.exec(front)?.[1]);
+  }
+}
+function aboutPlugin(path) {
+  try {
+    return short(JSON.parse(readFileSync(join(path, '.claude-plugin/plugin.json'), 'utf8')).description);
+  } catch {
+    return '';
+  }
+}
+
 const byName = (a, b) => a.name.localeCompare(b.name) || String(a.scope ?? a.from).localeCompare(String(b.scope ?? b.from));
 
 /** `plugin:skill` as the Skill tool names a plugin's skill; a skill with no plugin is its own bare name. */
 export const bareName = (name) => String(name).slice(String(name).lastIndexOf(':') + 1);
 
 /**
- * @param {{ home: string, root: string }} where `home` is the person's home directory ('' to read only the project) and `root` the project.
+ * @param {{ home: string, root: string, about?: boolean }} where `home` is the person's home directory ('' to read only the project), `root` the project, and `about` asks for the description of each skill and plugin too.
  * @returns {{ skills: {name: string, from: 'user'|'project'|'plugin'}[], plugins: {name: string, scope: string}[], mcp: {name: string, scope: 'user'|'local'|'project'}[], problems: string[] }}
  */
 /**
@@ -60,15 +86,16 @@ export const bareName = (name) => String(name).slice(String(name).lastIndexOf(':
  */
 export const BUILT_IN_SKILLS = ['security-review'];
 
-export function readInventory({ home = '', root }) {
+export function readInventory({ home = '', root, about = false }) {
   const problems = [];
   const inHome = (...parts) => (home ? join(home, ...parts) : null);
   const skills = [];
   const plugins = [];
   const mcp = [];
+  const addSkills = (dir, from, prefix = '') => skillNames(dir).forEach((name) => skills.push({ name: `${prefix}${name}`, from, ...(about ? { about: aboutSkill(dir, name) } : {}) }));
 
-  skillNames(inHome('.claude/skills')).forEach((name) => skills.push({ name, from: 'user' }));
-  skillNames(join(root, '.claude/skills')).forEach((name) => skills.push({ name, from: 'project' }));
+  addSkills(inHome('.claude/skills'), 'user');
+  addSkills(join(root, '.claude/skills'), 'project');
 
   // A plugin counts when it is installed for the person or for this project, and no setting switched it off. The nearest setting wins.
   const enabled = {};
@@ -82,8 +109,8 @@ export function readInventory({ home = '', root }) {
     const mine = [].concat(entries).find((e) => isObject(e) && (e.scope === 'user' || e.scope === 'managed' || ((e.scope === 'project' || e.scope === 'local') && same(e.projectPath, root))));
     if (!mine) continue;
     const name = key.includes('@') ? key.slice(0, key.indexOf('@')) : key;
-    plugins.push({ name, scope: mine.scope });
-    if (typeof mine.installPath === 'string') skillNames(join(mine.installPath, 'skills')).forEach((skill) => skills.push({ name: `${name}:${skill}`, from: 'plugin' }));
+    plugins.push({ name, scope: mine.scope, ...(about ? { about: aboutPlugin(String(mine.installPath)) } : {}) });
+    if (typeof mine.installPath === 'string') addSkills(join(mine.installPath, 'skills'), 'plugin', `${name}:`);
   }
 
   // MCP servers: the user's, this project's in the user's file, and the project's own `.mcp.json`. Only the keys are read.

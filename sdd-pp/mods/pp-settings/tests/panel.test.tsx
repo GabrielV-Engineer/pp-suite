@@ -19,7 +19,13 @@ const SETTINGS = {
     row('parallel', 'work', 'Build several slices at once', 'off', yes),
     { id: 'test', section: 'tests', kind: 'text', title: 'Command that runs them all', value: 'npm test', label: 'npm test', text: '', source: null },
     row('security', 'quality', 'Security', 'basic'), row('git', 'git', 'Git', 'trunk', [option('trunk', 'Main branch')]), row('ci', 'git', 'CI', 'local', [option('local', 'Local')]),
-    { id: 'size-limit', section: 'work', kind: 'design', title: 'Size limit', value: '150 lines', label: '150 lines', text: '', chat: '/pp-change the size limit', source: null },
+    { id: 'size-limit', section: 'work', kind: 'text', design: true, unit: 'lines', title: 'Size limit', value: '150', label: '150 lines', text: '', source: null },
+    { ...row('cycle', 'tests', 'Cycle', 'light', [option('light', 'Light testing'), option('strict', 'Strict testing')]), design: true, source: null },
+    { ...row('observability', 'quality', 'Observability', 'errors', [option('errors', 'Errors'), option('later', 'Later'), option('custom', 'Your own rule')]), later: [{ value: 'git_remote', label: 'The repository gets a remote' }, { value: 'infra_component', label: 'The design gets an infra component' }] },
+    { id: 'tool:lean-code', section: 'tools', kind: 'tool', title: 'Lean code', value: 'undecided', label: 'None yet', text: '', about: 'Small changes.', source: null,
+      options: [option('none', 'None'), ...Array.from({ length: 12 }, (_, i) => ({ value: `skill:s${i}`, label: `s${i}`, type: 'Skill', text: i === 7 ? 'Writes less code' : 'Other' }))],
+      known: { name: 'ponytail', type: 'Plugin', text: '', install: ['/plugin install ponytail'] } },
+    { id: 'practices', section: 'tools', kind: 'chat', action: 'Open', title: 'Practices', value: '0', label: 'The defaults', text: '', chat: '/pp-practices', source: null },
   ],
 }
 const pane = (placement: 'dock' | 'inline', surface: 'terminal' | 'vscode') => ({
@@ -119,13 +125,13 @@ test('something that changed in another chat is not overwritten, and the draft s
   await ui.unmount()
 })
 
-test('a part of the design goes to the chat, and never over what the person writes', async ($, on) => {
+test('what is set up in the chat goes to the chat, and never over what the person writes', async ($, on) => {
   const { filled } = engine(on)
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-work' })
-  await ui.press({ key: 'chat-size-limit' })
-  expect(filled).toEqual(['/pp-change the size limit'])
+  await ui.press({ key: 'tab-tools' })
+  await ui.press({ key: 'chat-practices' })
+  expect(filled).toEqual(['/pp-practices'])
   await ui.unmount()
 })
 
@@ -133,10 +139,10 @@ test('a prompt with text in it is left alone', async ($, on) => {
   const { filled } = engine(on, {}, 'half a sentence')
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
-  await ui.press({ key: 'tab-work' })
-  await ui.press({ key: 'chat-size-limit' })
+  await ui.press({ key: 'tab-tools' })
+  await ui.press({ key: 'chat-practices' })
   expect(filled).toEqual([])
-  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-change/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Send this in the chat: \/pp-practices/ }))).toBe(true)
   await ui.unmount()
 })
 
@@ -212,5 +218,86 @@ test('a draft that another version left in the chat is dropped, and the panel is
   await open($)
   const ui = await $.ui.mount(pane('dock', 'vscode'))
   expect(Boolean(await ui.find({ text: /Who leads/ }))).toBe(true)
+  await ui.unmount()
+})
+
+const designPreview = { changes: [{ id: 'cycle', title: 'Cycle', fromLabel: 'Light testing', toLabel: 'Strict testing', text: '' }], kept: [], relabelled: [], warnings: [], design: { changes: ['cycle'], planned: [{ id: 'SL-003', title: 'Pay' }], commits: true } }
+
+test('a part of the design is chosen like the rest, and the review asks about the planned slices', async ($, on) => {
+  const { calls } = engine(on, { 'settings --preview': { code: 0, out: designPreview }, 'settings --apply': { code: 0, out: { changes: [{}], left: [] } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-tests' })
+  expect(Boolean(await ui.find({ text: /Light testing text/ }))).toBe(true)
+  expect(Boolean(await ui.find({ text: /Strict testing text/ }))).toBe(false)
+  await ui.select({ key: 'set-cycle', value: 'strict' })
+  expect(Boolean(await ui.find({ text: /Strict testing text/ }))).toBe(true)
+  await ui.press({ key: 'review' })
+  expect(Boolean(await ui.find({ text: /SL-003 Pay/ }))).toBe(true)
+  await ui.press({ key: 'fits' })
+  await ui.press({ key: 'save' })
+  expect(calls.find(c => c.includes('--apply'))?.[3]).toBe('{"set":{"cycle":"strict"},"reread":["SL-003"]}')
+  await ui.unmount()
+})
+
+test('nobody says that the planned slices fit unless the person does', async ($, on) => {
+  const { calls } = engine(on, { 'settings --preview': { code: 0, out: designPreview }, 'settings --apply': { code: 0, out: { changes: [{}], left: [] } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-tests' })
+  await ui.select({ key: 'set-cycle', value: 'strict' })
+  await ui.press({ key: 'review' })
+  await ui.press({ key: 'fits' })
+  await ui.press({ key: 'back' })
+  await ui.press({ key: 'review' })
+  await ui.press({ key: 'save' })
+  expect(calls.find(c => c.includes('--apply'))?.[3]).toBe('{"set":{"cycle":"strict"}}')
+  await ui.unmount()
+})
+
+test('a tool is chosen from a list with a search, and what is not installed is only told', async ($, on) => {
+  engine(on)
+  await open($)
+  for (const surface of ['terminal', 'vscode'] as const) {
+    const ui = await $.ui.mount(pane('dock', surface))
+    if (await ui.find({ key: 'tab-tools' })) await ui.press({ key: 'tab-tools' })
+    await ui.press({ key: 'choose-tool:lean-code' })
+    expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(true)
+    expect(Boolean(await ui.find({ text: /plugin install ponytail/ }))).toBe(true)
+    await ui.input({ key: 'field-find', text: 'less CODE' })
+    expect(Boolean(await ui.find({ key: 'tool-skill:s3' }))).toBe(false)
+    expect(Boolean(await ui.find({ key: 'tool-none' }))).toBe(true)
+    await ui.press({ key: 'tool-skill:s7' })
+    expect(Boolean(await ui.find({ text: /1 change not saved/ }))).toBe(true)
+    await ui.press({ key: 'discard' })
+    await ui.unmount()
+  }
+})
+
+test('a standard takes the rule of the person, or waits for something', async ($, on) => {
+  const { calls } = engine(on, { 'settings --preview': { code: 0, out: { changes: [], kept: [], relabelled: [], warnings: [] } } })
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  await ui.press({ key: 'tab-quality' })
+  await ui.select({ key: 'set-observability', value: 'later' })
+  await ui.select({ key: 'wait-observability', value: 'later:infra_component' })
+  await ui.press({ key: 'review' })
+  expect(calls.filter(c => c.includes('--preview')).at(-1)?.[3]).toBe('{"set":{"observability":"later:infra_component"}}')
+  await ui.press({ key: 'back' })
+  await ui.select({ key: 'set-observability', value: 'custom' })
+  await ui.input({ key: 'field-observability', text: 'Follow our guide' })
+  await ui.press({ key: 'review' })
+  expect(calls.filter(c => c.includes('--preview')).at(-1)?.[3]).toBe('{"set":{"observability":"custom:Follow our guide"}}')
+  await ui.unmount()
+})
+
+test('in VS Code what is chosen is an orange box, since a button there loses the color of its words', async ($, on) => {
+  engine(on)
+  await open($)
+  const ui = await $.ui.mount(pane('dock', 'vscode'))
+  expect(Boolean(await ui.find({ key: 'profile-basic' }))).toBe(false)
+  expect(Boolean(await ui.find({ text: /✓ Basic/ }))).toBe(true)
+  await ui.press({ key: 'profile-strict' })
+  expect(Boolean(await ui.find({ key: 'profile-basic' }))).toBe(true)
   await ui.unmount()
 })

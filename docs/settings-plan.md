@@ -1,8 +1,9 @@
 # Plan: one place for the settings, `/pp-settings`
 
 **Status: built**, on 2026-12-31, after a [trial](settings-spike.md) in VS Code and in the terminal of Claude Code 2.1.358. What it does is in
-[how it works](how-it-works.md#the-settings-panel), and how to use it in [the tutorial](how-to-use.md#step-5-choose-the-rules-and-the-tools). The finished panel was
-used in the terminal. **It has not been seen in VS Code yet**: there, only the trial panel was.
+[how it works](how-it-works.md#the-settings-panel), and how to use it in [the tutorial](how-to-use.md#step-5-choose-the-rules-and-the-tools). The owner saw the
+finished panel in VS Code on 2027-01-01 and asked for the [changes below](#after-seeing-it-in-vs-code). With them, it was used in the terminal. **Those changes have not been
+seen in VS Code yet.**
 
 ## Why
 
@@ -14,11 +15,11 @@ commands. `/pp-settings` shows them together and lets the person change them.
 | Setting | Where it lives | How it changes |
 |---|---|---|
 | Pace: manual, assisted or automatic | `.sddpp/parallel.yaml` | `ppc ask pace`, then `ppc pace <pace>` |
-| Cycle (light or strict) and size limit | `.architect/blueprint.yaml` | A change request. They are part of the design, so never directly |
+| Cycle (light or strict) and size limit | `.architect/blueprint.yaml` | A change request, since they are part of the design. Saving in the panel opens it, accepts it and carries it out |
 | Security, observability, git, CI, experience, code review | `.sddpp/standards.yaml` | `ppc ask <standard>`, then `ppc decide-standard` |
 | **Tests**: the command that runs them all | `.sddpp/parallel.yaml` | `ppc ask test` |
 | **Tests**: mutation testing (no, at the close, at the close and in the CI) | `.sddpp/standards.yaml` | `ppc ask mutation` |
-| **Tests**: the minimum mutation score, and whether tests are required | `.architect/blueprint.yaml` | A change request. They are part of the design, so they are only shown |
+| **Tests**: the minimum mutation score, and whether tests are required | `.architect/blueprint.yaml` | The same |
 | Tools | `.sddpp/tools.yaml` | `ppc ask <role>`, then `ppc decide-tool` |
 | Practices | `.sddpp/practices/`, or the person's own folder | `/pp-practices` |
 | Map | `.sddpp/map/settings.json` | `ppc map --on` or `--off` |
@@ -72,12 +73,29 @@ The finished panel in a terminal: [Overview](images/settings/panel-overview.png)
 - **After saving Auto, `/pp` is left in the prompt** for the person to send. The panel starts nothing by itself.
 - **The dollars of Auto are counted from when the list began**, and not for each run.
 
+### After seeing it in VS Code
+
+Decided by the owner on 2027-01-01, with the finished panel open in VS Code:
+
+- **The cycle, the size limit, the minimum mutation score and whether tests are required are chosen in the panel**, and saved with everything else.
+  Before, a button left a `/pp-change` in the prompt, so a change took two screens. *Save* is now the acceptance. The review says that it is a
+  change to the design and asks whether the slices already planned still fit. While a slice is built, or Auto runs, they are only shown.
+- **Only the explanation of the chosen option is shown.**
+- **A tool is chosen in a list of its own**, with its kind and one line of what it does, and a search when there are more than 8. Nothing is sorted or
+  hidden by guessing what fits a role. The tool that pp-suite knows for the role is told apart when it is not installed, with its command.
+- **The standards have every answer that `ppc` takes**: also *Later*, with what it waits for, and *Your own rule*, with its text.
+- **What is chosen is orange.** VS Code drops the color of the words in a button, and fills a primary one with the color of the theme. So there, what is
+  chosen is an orange box and not a button, and the button that goes on has an orange frame.
+- **Closing with changes that are not saved asks first**, and names them. Closing again from that question goes, and the changes wait in the same chat.
+  Nothing can ask when VS Code or the chat itself is closed.
+- **What was changed for Auto and is hidden by going back to You is neither counted nor saved.**
+
 The [question panel](images/settings-question-panel.png), recommended here on 2026-12-30, was not chosen: the questions stop the work, and
 setting up a whole project through them is tiring.
 
 ### Two choices first
 
-**How much checking** is a profile: a set of starting values.
+**Profile** (*How much checking* in the mockups) is a set of starting values.
 
 | Profile | Code review | Experience | Security | Observability | Git |
 |---|---|---|---|---|---|
@@ -89,7 +107,7 @@ setting up a whole project through them is tiring.
   does not need stays out, and without a remote there is no pull request.
 - A profile never touches tools, skills, MCP servers, plugins, commands, limits, CI, mutation testing or production.
 - What you chose yourself stays when you change the profile, and the review shows it apart.
-- The cycle is part of the design. Strict suggests *Strict testing*, and does not turn it on.
+- The cycle is part of the design. Strict suggests *Strict testing*, and adds it only if you press *Add it* in the review.
 
 **Who leads** is You, Auto or Software Factory.
 
@@ -149,13 +167,13 @@ The form can change. These cannot: the switch starts nothing by itself, stopping
 
 ### Left for later
 
-Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the finished panel
-in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
+Software Factory, profiles of your own, limits in tokens, and opening the panel in one section. And these, to see and not to build: the changes of
+2027-01-01 in VS Code, and a list that reaches its limit while a slice is under way. Both parts have tests.
 
 ## What must hold
 
 - The agent cannot change a setting without the person's answer, as with the standards today. Test: the guard refuses it.
-- The cycle and the size limit never change from here: the person is offered a change request.
+- What belongs to the design changes only with a change request that the person accepted and a new revision, also from here. `ppc check-git` passes after a save.
 - A project that never opens `/pp-settings` works as before.
 - A profile never changes what the person chose, nor anything outside its table.
 - `ppc settings` shows the same values as the command that owns each one. Test: change each setting through its own command and read it here.
