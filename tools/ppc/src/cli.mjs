@@ -346,9 +346,9 @@ const flags = new Set();
 const options = new Map();
 const unknown = [];
 for (let i = 0; i < rest.length; i++) {
-  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change; `--files` takes a list in mutation, and is a plain flag in show
+  // `--accept` takes a reason in approve-debt, and is a plain flag in decide-change; `--apply` takes changes in settings, and is a plain flag in init; `--files` takes a list in mutation, and is a plain flag in show
   const known = OPTIONS[command]?.includes(rest[i]);
-  const plain = (rest[i] === '--accept' && command === 'decide-change') || (rest[i] === '--files' && command === 'show') || (rest[i] === '--offer' && command === 'ask');
+  const plain = (rest[i] === '--apply' && command === 'init') || (rest[i] === '--accept' && command === 'decide-change') || (rest[i] === '--files' && command === 'show') || (rest[i] === '--offer' && command === 'ask');
   if (VALUE_OPTIONS.has(rest[i]) && !plain) options.set(rest[i].slice(2), rest[++i]);
   else if (rest[i].startsWith('-') && rest[i].length > 1) flags.add(rest[i]);
   else positionals.push(rest[i]);

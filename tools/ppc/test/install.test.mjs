@@ -994,3 +994,14 @@ test('apply: in a project with a .venv, what Spec Kit writes during the install 
   apply(fresh, env(machine()), { run });
   assert.ok(!commands(readFileSync(join(fresh, '.claude/settings.json'), 'utf8')).some((c) => /^\.venv.*sddpp/.test(c)));
 });
+
+// `--apply` takes a value in `ppc settings` and none here: read as one, it installed nothing, ended well, and lost the folder after it
+test('CLI: ppc init --apply installs, or says why not, with the folder before or after it', (t) => {
+  for (const order of [(dir) => ['--apply', dir], (dir) => [dir, '--apply'], (dir) => [dir, '--apply', '--update']]) {
+    const dir = project(t);
+    const out = spawnSync(process.execPath, [CLI, 'init', ...order(dir)], { encoding: 'utf8', cwd: tmpdir(), env: { ...process.env, PATH: '/usr/bin:/bin' } });
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /specify/i);
+    assert.doesNotMatch(out.stdout, /would run/, 'it is the plan that runs, not the one that is shown');
+  }
+});
